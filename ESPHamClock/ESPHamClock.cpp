@@ -1547,6 +1547,11 @@ static void drawRotatingMessage(bool force)
 
         case ROTM_LIP: {
 
+#if defined(__EMSCRIPTEN__)
+            // browser: pages can not learn their local IP; say where we are instead of "No Network"
+            strcpy (str, "Web browser");
+            break;
+#endif
             IPAddress ip = WiFi.localIP();
             bool net_ok = ip[0] != '\0';
             if (net_ok) {
@@ -1612,6 +1617,11 @@ static void drawRotatingMessage(bool force)
             break;
 
         case ROTM_BEIP: {
+#if defined(__EMSCRIPTEN__)
+            // browser: getaddrinfo() returns made-up addresses, and the page fetches via its own origin
+            strcpy (str, getenv("HC_BACKEND_BASE") ? getenv("HC_BACKEND_BASE") : "BE via browser");
+            break;
+#endif
             if (backend_host[0]) {
                 struct addrinfo hints, *res;
                 memset(&hints, 0, sizeof(hints));

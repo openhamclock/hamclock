@@ -133,6 +133,10 @@ IPAddress WiFi::localIP(void)
 {
 	static IPAddress a;                     // cache once found
 
+#if defined(__EMSCRIPTEN__)
+        return (a);                             // browser: no local IP to discover, and no raw sockets
+#endif
+
         // try cache first
         if (a[0] != 0)
             return (a);
@@ -412,6 +416,10 @@ bool WiFi::RSSI(int &value, bool &is_dbm)
 
 int WiFi::status(void)
 {
+#if defined(__EMSCRIPTEN__)
+        // browser: no interfaces to enumerate; if the page loaded, we have a network
+        return (WL_CONNECTED);
+#endif
 	// get list of all interfaces
 	struct ifaddrs *ifp0;
 	if (getifaddrs(&ifp0) < 0) {
