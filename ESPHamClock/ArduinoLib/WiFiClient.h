@@ -90,6 +90,7 @@ private:
     char m_host[128];                       // host as given to connect()
     int m_port;                             // port as given to connect()
     char *m_req;                            // accumulated request text
+    char *m_xhdrs;                          // curl mode: extra "Name: value\r\n" request headers
     int m_req_len, m_req_max;
     uint8_t *m_resp;                        // malloced synthesized response
     int m_resp_len, m_resp_pos;
