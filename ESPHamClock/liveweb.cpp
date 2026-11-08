@@ -1112,6 +1112,27 @@ void setLiveWebKbNav (bool on)
     pthread_mutex_unlock (&lw_url_lock);
 }
 
+#if defined(__EMSCRIPTEN__)
+/* browser build: there is no Live Web client to poll for staged urls, so wasm_glue.cpp collects
+ * them here instead. If one is staged, copy it into buf as "open URL" or "embed URL", the same
+ * verbs sendURL() sends, clear it and return true; else return false.
+ */
+bool takeLiveWebURL (char *buf, size_t buf_len)
+{
+    bool got = false;
+    pthread_mutex_lock (&lw_url_lock);
+    if (liveweb_openurl) {
+        snprintf (buf, buf_len, "%s%s", liveweb_openurl_embed ? "embed " : "open ", liveweb_openurl);
+        free (liveweb_openurl);
+        liveweb_openurl = NULL;
+        liveweb_openurl_embed = false;
+        got = true;
+    }
+    pthread_mutex_unlock (&lw_url_lock);
+    return (got);
+}
+#endif
+
 /* record desire for most recent touch client to paste from clipboard.
  */
 void requestLiveWebPaste (void)

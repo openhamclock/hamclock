@@ -8,6 +8,10 @@
  * which deadlocks. So the page only appends events to a lock-free single-producer queue in shared
  * memory, and an input thread here drains it and does exactly what liveweb.cpp does for a Live
  * Web client.
+ *
+ * URLs go the other way through a one-entry slot: openURL() stages a url exactly as for a Live
+ * Web touch, the input thread moves it into url_slot, and the page takes it with hc_url_take() /
+ * hc_url_done(), again with atomics only.
  */
 
 #if defined(__EMSCRIPTEN__)
@@ -51,10 +55,18 @@ static void dispatch (const HCEvent &e)
     }
 }
 
+// one staged url for the page, as "open URL" or "embed URL"; url_ready says url_slot is full
+static char url_slot[2048];
+static std::atomic<int> url_ready;
+
 static void *inputThread (void *unused)
 {
     (void) unused;
     for (;;) {
+        // hand over a staged url once the page has taken the previous one
+        if (url_ready.load (std::memory_order_acquire) == 0 && takeLiveWebURL (url_slot, sizeof(url_slot)))
+            url_ready.store (1, std::memory_order_release);
+
         int h = ev_head.load (std::memory_order_relaxed);
         while (h != ev_tail.load (std::memory_order_acquire)) {
             dispatch (evq[h]);
@@ -104,6 +116,18 @@ EMSCRIPTEN_KEEPALIVE int hc_event (int type, int a, int b, int c)
     evq[t].c = c;
     ev_tail.store (nt, std::memory_order_release);
     return (1);
+}
+
+// return "open URL" or "embed URL" if openURL() has one for the page, else NULL.
+// the page must call hc_url_done() after copying it.
+EMSCRIPTEN_KEEPALIVE const char *hc_url_take (void)
+{
+    return (url_ready.load (std::memory_order_acquire) ? url_slot : NULL);
+}
+
+EMSCRIPTEN_KEEPALIVE void hc_url_done (void)
+{
+    url_ready.store (0, std::memory_order_release);
 }
 
 } // extern "C"
