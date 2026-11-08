@@ -228,6 +228,12 @@ help:
 	@printf "    hamclock-fb0-2400x1440    RPi stand-alone /dev/fb0, larger yet\n"
 	@printf "    hamclock-fb0-3200x1920    RPi stand-alone /dev/fb0, huge\n"
 	@printf "\n";
+	@printf "    hamclock-wasm-800x480     web browser (WebAssembly), AKA hamclock-wasm\n"
+	@printf "    hamclock-wasm-1600x960    web browser (WebAssembly), larger\n"
+	@printf "    hamclock-wasm-2400x1440   web browser (WebAssembly), larger yet\n"
+	@printf "    hamclock-wasm-3200x1920   web browser (WebAssembly), huge\n"
+	@printf "                              (these need Emscripten: source emsdk_env.sh first)\n"
+	@printf "\n";
 	@printf "Optional command line variables which may be set before the desired target:\n"
 	@printf "    FB_DEPTH=16 or 32         - Specify a given frame buffer pixel size (default is 32 on all but fb0)\n"
 	@printf "    WIFI_NEVER=1              - Disable WiFi fields in setup (already the default on all but fb0)\n"
@@ -237,9 +243,9 @@ help:
 
 # supporting libs
 hclibs:
-	$(MAKE) -C ArduinoLib libarduino.a
-	$(MAKE) -C wsServer libws.a
-	$(MAKE) -C zlib-hc libzlib-hc.a
+	$(MAKE) -C ArduinoLib libarduino.a $(WASM_TOOLS)
+	$(MAKE) -C wsServer libws.a $(WASM_TOOLS)
+	$(MAKE) -C zlib-hc libzlib-hc.a $(WASM_TOOLS)
 
 
 
@@ -359,12 +365,85 @@ install:
 		&& chmod u+s $$TARGET; \
 	fi
 
+# browser (WebAssembly) versions of the web-only build, one per size like the others:
+#   make hamclock-wasm-800x480   (AKA hamclock-wasm), hamclock-wasm-1600x960, -2400x1440, -3200x1920
+# They need Emscripten (https://emscripten.org): run "source <emsdk>/emsdk_env.sh" first. These
+# targets then use em++, emcc, emar and emranlib by themselves, here and in the supporting libs.
+# Output is wasm-build/<size>/hamclock.js and hamclock.wasm. They need a host page (index.html)
+# and must be served with COOP/COEP headers so SharedArrayBuffer works.
+# Only one size can be built at a time: all sizes share the object files, so building a different
+# size, or with a different compiler, cleans first.
+# PROXY_TO_PTHREAD runs all of HamClock in a Web Worker so its blocking network reads work.
+# FETCH is Emscripten's Fetch API, which WiFiClient uses for HTTP; its IndexedDB cache is not
+# needed because HamClock keeps its own in ~/.hamclock.
+WASM_SIZES = 800x480 1600x960 2400x1440 3200x1920
+WASM_TARGETS = $(addprefix hamclock-wasm-,$(WASM_SIZES))
+WASM_OUT = wasm-build
+WASM_LDFLAGS = -sPROXY_TO_PTHREAD -sPTHREAD_POOL_SIZE=16 -sALLOW_MEMORY_GROWTH=1 \
+	-sINITIAL_MEMORY=268435456 -sSTACK_SIZE=8388608 -sDEFAULT_PTHREAD_STACK_SIZE=2097152 \
+	-sEXIT_RUNTIME=0 -sINVOKE_RUN=0 -lidbfs.js -sFETCH -sFETCH_SUPPORT_INDEXEDDB=0 \
+	-sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,UTF8ToString,stringToNewUTF8,callMain,ENV \
+	-sEXPORTED_FUNCTIONS=_main,_malloc,_free
+
+# the size being built, from the goal: hamclock-wasm means 800x480
+WASM_SIZE := $(sort $(patsubst hamclock-wasm-%,%,$(patsubst hamclock-wasm,hamclock-wasm-800x480, \
+	$(filter hamclock-wasm $(WASM_TARGETS),$(MAKECMDGOALS)))))
+
+# compile-time switches: a browser can't upgrade HamClock or reboot or shut down the computer, and a
+# page can't exit, so leave those out of the menus. (Restart works: doReboot() reloads the page.)
+WASM_DEFINES = -D_WEB_ONLY $(if $(filter-out 800x480,$(WASM_SIZE)),-D_CLOCK_$(WASM_SIZE)) \
+	-DNO_UPGRADE -DNO_SYSTEM_CONTROLS -DNO_HAMCLOCK_CONTROLS
+
+ifneq ($(filter hamclock-wasm hamclock-wasm-%,$(MAKECMDGOALS)),)
+    # Emscripten's tools, unless given on the command line; hclibs passes them on
+    CXX = em++
+    CC = emcc
+    AR = emar
+    RANLIB = emranlib
+    WASM_TOOLS = CXX="$(CXX)" CC="$(CC)" AR="$(AR)" RANLIB="$(RANLIB)"
+    ifeq ($(shell command -v $(firstword $(CXX)) 2>/dev/null),)
+        $(error $(CXX) not found: the hamclock-wasm targets need Emscripten. Run "source <emsdk>/emsdk_env.sh" first)
+    endif
+endif
+
+ifneq ($(WASM_SIZE),)
+    ifneq ($(words $(WASM_SIZE)),1)
+        $(error build one hamclock-wasm size at a time: they share object files)
+    endif
+    # objects don't record the size, defines or compiler they were built with, so start clean
+    # whenever any of them changes or the tree was last built natively (no .wasm-size yet)
+    WASM_ID := $(firstword $(shell printf '%s' '$(WASM_SIZE) $(WASM_DEFINES) $(shell $(CXX) --version 2>/dev/null | sed -n 1p)' | cksum))
+    ifneq ($(shell cat .wasm-size 2>/dev/null),$(WASM_ID))
+        $(info hamclock-wasm: new size, defines or compiler, cleaning first)
+        $(shell $(MAKE) --no-print-directory clean >/dev/null 2>&1; echo $(WASM_ID) > .wasm-size)
+    endif
+endif
+
+# and the other way round: objects left by a browser build can't link into a native one
+ifneq ($(MAKECMDGOALS),)
+ifeq ($(filter hamclock-wasm hamclock-wasm-% clean clobber help,$(MAKECMDGOALS)),)
+    ifneq ($(wildcard .wasm-size),)
+        $(info last build was hamclock-wasm, cleaning first)
+        $(shell $(MAKE) --no-print-directory clean >/dev/null 2>&1)
+    endif
+endif
+endif
+
+.PHONY: hamclock-wasm $(WASM_TARGETS)
+hamclock-wasm: hamclock-wasm-800x480
+
+$(WASM_TARGETS): CXXFLAGS+=$(WASM_DEFINES)
+$(WASM_TARGETS): $(OBJS) wasm_glue.o hclibs
+	mkdir -p $(WASM_OUT)/$(WASM_SIZE)
+	$(CXX) $(LDXXFLAGS) $(OBJS) wasm_glue.o -o $(WASM_OUT)/$(WASM_SIZE)/hamclock.js $(LIBS) $(WASM_LDFLAGS)
+	@echo "built $(WASM_OUT)/$(WASM_SIZE)/hamclock.js and hamclock.wasm"
+
 clean clobber:
 	$(MAKE) -C ArduinoLib clean
 	$(MAKE) -C wsServer clean
 	$(MAKE) -C zlib-hc clean
 	touch x.o x.dSYM hamclock hamclock-
-	rm -rf *.o *.dSYM hamclock hamclock-*
+	rm -rf *.o *.dSYM hamclock hamclock-* .wasm-size
 
 
 .PHONY: test test-eeprom

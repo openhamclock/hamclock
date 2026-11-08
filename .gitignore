@@ -14,3 +14,7 @@ tmp/
 
 # Local editor settings
 .vscode/
+
+# browser (WebAssembly) build output
+ESPHamClock/wasm-build/
+ESPHamClock/.wasm-size
