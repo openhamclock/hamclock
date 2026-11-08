@@ -12,6 +12,10 @@
  * URLs go the other way through a one-entry slot: openURL() stages a url exactly as for a Live
  * Web touch, the input thread moves it into url_slot, and the page takes it with hc_url_take() /
  * hc_url_done(), again with atomics only.
+ *
+ * Restarts: a program can't re-exec itself in a browser, so doReboot() calls wasmRestart(), which
+ * raises restart_req; the page saves ~/.hamclock to IndexedDB and reloads itself, passing -K/-0 on
+ * to the next start (see index.html).
  */
 
 #if defined(__EMSCRIPTEN__)
@@ -53,6 +57,25 @@ static void dispatch (const HCEvent &e)
         tft.putChar ((char)e.a, e.b != 0, e.c != 0);
         break;
     }
+}
+
+// restart request for the page: 0 none, else RESTART_REQ | RESTART_K | RESTART_0
+#define RESTART_REQ 1
+#define RESTART_K   2                           // skip the startup countdown (-K)
+#define RESTART_0   4                           // restore default settings (-0)
+static std::atomic<int> restart_req;
+
+/* ask the page to restart HamClock by reloading itself, carrying -K/-0 as ESP::restart() would.
+ * never returns, like ESP::restart(): this thread just waits for the page to go away.
+ */
+void wasmRestart (bool minus_K, bool minus_0)
+{
+    Serial.printf ("Restart: asking the page to reload%s%s\n", minus_K ? " with -K" : "",
+                                                                minus_0 ? " with -0" : "");
+    restart_req.store (RESTART_REQ | (minus_K ? RESTART_K : 0) | (minus_0 ? RESTART_0 : 0),
+                                                                std::memory_order_release);
+    for (;;)
+        usleep (1000000);
 }
 
 // one staged url for the page, as "open URL" or "embed URL"; url_ready says url_slot is full
@@ -128,6 +151,12 @@ EMSCRIPTEN_KEEPALIVE const char *hc_url_take (void)
 EMSCRIPTEN_KEEPALIVE void hc_url_done (void)
 {
     url_ready.store (0, std::memory_order_release);
+}
+
+// return 0, or the RESTART_* bits if HamClock wants the page to reload
+EMSCRIPTEN_KEEPALIVE int hc_restart_req (void)
+{
+    return (restart_req.load (std::memory_order_acquire));
 }
 
 } // extern "C"
