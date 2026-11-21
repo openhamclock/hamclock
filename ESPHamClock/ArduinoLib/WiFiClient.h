@@ -96,6 +96,13 @@ private:
     int m_resp_len, m_resp_pos;
     void wasmReset();
     bool wasmPerform();
+
+    // other ports: a TCP connection through the page server's relay, if it has one
+    int m_relayId;                          // the relay's connection id, 0 if none
+    unsigned m_relayGen;                    // which use of that id is ours
+    bool relayConnect (const char *host, int port);
+    int relayAvailable (int pending_ms);
+    void relayStop();
 #endif
 
 };
