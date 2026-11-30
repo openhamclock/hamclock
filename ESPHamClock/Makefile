@@ -232,6 +232,8 @@ help:
 	@printf "    hamclock-wasm-1600x960    web browser (WebAssembly), larger\n"
 	@printf "    hamclock-wasm-2400x1440   web browser (WebAssembly), larger yet\n"
 	@printf "    hamclock-wasm-3200x1920   web browser (WebAssembly), huge\n"
+	@printf "    hamclock-wasm-all-with-launcher\n"
+	@printf "                              all four browser sizes, stripped, with ../wasm/launcher.py\n"
 	@printf "                              (these need Emscripten: source emsdk_env.sh first)\n"
 	@printf "\n";
 	@printf "Optional command line variables which may be set before the desired target:\n"
@@ -369,8 +371,10 @@ install:
 #   make hamclock-wasm-800x480   (AKA hamclock-wasm), hamclock-wasm-1600x960, -2400x1440, -3200x1920
 # They need Emscripten (https://emscripten.org): run "source <emsdk>/emsdk_env.sh" first. These
 # targets then use em++, emcc, emar and emranlib by themselves, here and in the supporting libs.
-# Output is wasm-build/<size>/hamclock.js and hamclock.wasm. They need a host page (index.html)
-# and must be served with COOP/COEP headers so SharedArrayBuffer works.
+# Output is wasm-build/<size>/: hamclock.js and hamclock.wasm, plus the page (index.html) and the
+# server that runs it (devserver.py) from ../wasm/. Run "python3 wasm-build/<size>/devserver.py"
+# and open http://localhost:8000/. hamclock-wasm-all-with-launcher builds all four sizes in turn,
+# strips their debug info (about 9 MB down to 2), and adds ../wasm/launcher.py to wasm-build/.
 # Only one size can be built at a time: all sizes share the object files, so building a different
 # size, or with a different compiler, cleans first.
 # PROXY_TO_PTHREAD runs all of HamClock in a Web Worker so its blocking network reads work.
@@ -429,14 +433,39 @@ ifeq ($(filter hamclock-wasm hamclock-wasm-% clean clobber help,$(MAKECMDGOALS))
 endif
 endif
 
-.PHONY: hamclock-wasm $(WASM_TARGETS)
+# stripping needs Binaryen's wasm-opt, which emsdk has but doesn't put on the PATH: ask Emscripten
+# where it is, and check now rather than after four builds
+ifneq ($(filter hamclock-wasm-all-with-launcher,$(MAKECMDGOALS)),)
+    WASM_OPT := $(shell command -v wasm-opt 2>/dev/null)
+    ifeq ($(WASM_OPT),)
+        WASM_OPT := $(shell em-config BINARYEN_ROOT 2>/dev/null)/bin/wasm-opt
+    endif
+    ifeq ($(wildcard $(WASM_OPT)),)
+        $(error wasm-opt not found: it comes with Emscripten, in emsdk's upstream/bin)
+    endif
+endif
+WASM_OPT_FLAGS = --enable-threads --enable-bulk-memory --enable-mutable-globals --enable-sign-ext \
+	--strip-debug -O2
+
+.PHONY: hamclock-wasm $(WASM_TARGETS) hamclock-wasm-all-with-launcher
 hamclock-wasm: hamclock-wasm-800x480
 
 $(WASM_TARGETS): CXXFLAGS+=$(WASM_DEFINES)
 $(WASM_TARGETS): $(OBJS) wasm_glue.o hclibs
 	mkdir -p $(WASM_OUT)/$(WASM_SIZE)
 	$(CXX) $(LDXXFLAGS) $(OBJS) wasm_glue.o -o $(WASM_OUT)/$(WASM_SIZE)/hamclock.js $(LIBS) $(WASM_LDFLAGS)
-	@echo "built $(WASM_OUT)/$(WASM_SIZE)/hamclock.js and hamclock.wasm"
+	cp ../wasm/index.html ../wasm/devserver.py $(WASM_OUT)/$(WASM_SIZE)/
+	@echo "built $(WASM_OUT)/$(WASM_SIZE)/: run python3 $(WASM_OUT)/$(WASM_SIZE)/devserver.py"
+
+# one size at a time (they share the object files); each make cleans when the size changes
+hamclock-wasm-all-with-launcher:
+	@set -e; for size in $(WASM_SIZES); do \
+	    $(MAKE) --no-print-directory hamclock-wasm-$$size; \
+	    echo "stripping $(WASM_OUT)/$$size/hamclock.wasm"; \
+	    "$(WASM_OPT)" $(WASM_OPT_FLAGS) $(WASM_OUT)/$$size/hamclock.wasm -o $(WASM_OUT)/$$size/hamclock.wasm; \
+	done
+	cp ../wasm/launcher.py $(WASM_OUT)/
+	@echo "built all sizes in $(WASM_OUT)/: run python3 $(WASM_OUT)/launcher.py"
 
 clean clobber:
 	$(MAKE) -C ArduinoLib clean
