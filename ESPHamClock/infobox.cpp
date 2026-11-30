@@ -697,8 +697,9 @@ void drawInfoBox()
     SBox minfo_b = {tx, ty, (uint16_t)(view_btn_b.w-1), IB_LINEDY*IB_NLINES+2};
     ty += 2;                                            // top border
 
-    // then set size and location of the city names bar at same y
-    const uint16_t names_y = view_btn_b.y;
+    // city names bar goes just below the View row: that row also holds the on-map badges
+    // (Borders, Fires, WEFAX, Wind, ADS-B), which are drawn after us and would cover it
+    const uint16_t names_y = view_btn_b.y + view_btn_b.h;
     const uint16_t names_h = 14;
     static uint16_t names_w = 500;                      // might be updated via getNearestCity()
     uint16_t names_x = map_b.x + (map_b.w-names_w)/2;   // centered also "

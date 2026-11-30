@@ -258,3 +258,4 @@ Addr,Name,Len,Type,Description
 0xDA9,NV_PSK_SHOWONMAP,1,i,"whether Live Spots are drawn on the map at all (paths, dots"
 0xDAB,NV_ONTA_SHOWSTATE,1,i,whether ONTA rows show the 2-letter state/country column;
 0xDAD,NV_BIGDIALOGS,1,i,"whether menus use the large, full-screen, touch friendly layout"
+0xDAF,NV_MAPBADGES,1,i,"whether to show the on-map badges (Borders, Fires, WEFAX, Wind, ADS-B)"

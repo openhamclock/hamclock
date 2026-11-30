@@ -702,6 +702,7 @@ typedef enum {
     WEFAX_ENABLE_BPR,
 
     BIGDIALOGS_BPR,
+    MAPBADGES_BPR,
 
     // page "6" -- color editor
 
@@ -1035,6 +1036,9 @@ static BoolPrompt bool_pr[N_BPR] = {
 
     {4, { 10, R2Y(13), 190, PR_H}, {200, R2Y(13), 170, PR_H}, false, "Big dialogs?", "No", "Yes", NOMATE,
                     "Whether menus fill the screen with large, touch-friendly rows (menus with text entry stay normal size)"},
+
+    {4, {400, R2Y(13), 190, PR_H}, {590, R2Y(13), 170, PR_H}, false, "Map badges?", "No", "Yes", NOMATE,
+                    "Whether to show the Borders, Fires, WEFAX, Wind and ADS-B buttons along the top of the map"},
 
 
 
@@ -4943,6 +4947,13 @@ static void initSetup()
     }
     bool_pr[BIGDIALOGS_BPR].state = (big_dialogs != 0);
 
+    uint8_t map_badges;
+    if (!NVReadUInt8 (NV_MAPBADGES, &map_badges)) {
+        map_badges = 1;                             // default Yes, matching prior behavior
+        NVWriteUInt8 (NV_MAPBADGES, map_badges);
+    }
+    bool_pr[MAPBADGES_BPR].state = (map_badges != 0);
+
     uint8_t wefax_enable;
     if (!NVReadUInt8 (NV_WEFAX_ENABLE, &wefax_enable)) {
         wefax_enable = 1;                          // default On -- NVWriteUInt8 below makes this
@@ -5876,6 +5887,7 @@ static void saveParams2NV()
     NVWriteUInt8 (NV_SHOWPIP, showPIP());
     NVWriteUInt8 (NV_SHOWPLANETS, showPlanets());
     NVWriteUInt8 (NV_BIGDIALOGS, bigDialogs());
+    NVWriteUInt8 (NV_MAPBADGES, mapBadges());
     NVWriteUInt8 (NV_WEFAX_ENABLE, wefaxEnabled());
     NVWriteUInt8 (NV_AUTOMAP, autoMap());
     NVWriteUInt8 (NV_GRAYDPY, (uint8_t)getGrayDisplay());
@@ -6860,6 +6872,13 @@ bool showPlanets()
 bool bigDialogs()
 {
     return (bool_pr[BIGDIALOGS_BPR].state);
+}
+
+/* return whether to show the on-map badges: Borders, Fires, WEFAX, Wind, ADS-B
+ */
+bool mapBadges()
+{
+    return (bool_pr[MAPBADGES_BPR].state);
 }
 
 /* return whether the WEFAX feature is enabled at all (Setup screen master switch)

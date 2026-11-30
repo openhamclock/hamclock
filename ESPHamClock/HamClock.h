@@ -3314,6 +3314,7 @@ extern int getPaneRotationPeriod (void);
 extern bool showPIP(void);
 extern bool showPlanets(void);
 extern bool bigDialogs(void);
+extern bool mapBadges(void);
 extern bool wefaxEnabled(void);
 extern bool autoMap(void);
 extern int getMapRotationPeriod(void);

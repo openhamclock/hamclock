@@ -20,7 +20,7 @@ SBox windmap_btn_b;                    // extern; badge box, geometry set each d
  */
 bool windBadgeVisible(void)
 {
-    return (core_map == CM_WX || core_map == CM_CLOUDS);
+    return (mapBadges() && (core_map == CM_WX || core_map == CM_CLOUDS));
 }
 
 /* draw (or blank) the on-map "Wind" badge.

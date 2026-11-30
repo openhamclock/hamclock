@@ -26,7 +26,7 @@ SBox adsbmap_btn_b;                    // extern; badge box, geometry set each d
  */
 bool adsbBadgeVisible(void)
 {
-    return true;
+    return mapBadges();
 }
 
 /* draw (or blank) the on-map "ADS-B" badge.

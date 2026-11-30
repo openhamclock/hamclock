@@ -208,7 +208,7 @@ void initWefax (void)
  */
 bool wefaxBadgeVisible (void)
 {
-    return ((core_map == CM_WX || core_map == CM_CLOUDS) && wefaxEnabled());
+    return (mapBadges() && (core_map == CM_WX || core_map == CM_CLOUDS) && wefaxEnabled());
 }
 
 
