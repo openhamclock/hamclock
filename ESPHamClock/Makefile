@@ -83,6 +83,9 @@ endif
 # make CXXFLAGS available to sub makes
 export CXXFLAGS
 
+# emit .d files so a changed header rebuilds every object that includes it
+CPPFLAGS += -MMD -MP
+
 
 OBJS = \
 	BME280.o \
@@ -366,7 +369,7 @@ clean clobber:
 	$(MAKE) -C wsServer clean
 	$(MAKE) -C zlib-hc clean
 	touch x.o x.dSYM hamclock hamclock-
-	rm -rf *.o *.dSYM hamclock hamclock-*
+	rm -rf *.o *.d *.dSYM hamclock hamclock-*
 
 
 .PHONY: test test-eeprom
@@ -375,3 +378,5 @@ test: test-eeprom
 
 test-eeprom:
 	$(PYTHON) ../tests/test_eeprom.py
+
+-include $(OBJS:.o=.d)
