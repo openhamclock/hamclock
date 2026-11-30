@@ -242,7 +242,7 @@ void initFires (void)
  */
 void updateFires (void)
 {
-    if (!fires_on)
+    if (!fires_on || !mapBadges())          // badges hidden: overlay can't draw (see drawFiresOnMap) so don't fetch
         return;
 
     time_t t0 = myNow();
