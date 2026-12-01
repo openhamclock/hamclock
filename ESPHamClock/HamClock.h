@@ -2058,7 +2058,6 @@ extern void openLiveWebURL (const char *url);
 extern void openLiveWebURLEmbedded (const char *url);
 #if defined(__EMSCRIPTEN__)
 extern bool takeLiveWebURL (char *buf, size_t buf_len);
-extern void wasmRestart (bool minus_K, bool minus_0);
 #endif
 extern void requestLiveWebPaste (void);
 extern bool isLiveWebTouch (void);

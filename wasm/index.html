@@ -224,7 +224,7 @@ canvas.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 
-// restart: doReboot() raised hc_restart_req (see wasm_glue.cpp). Save ~/.hamclock first: HamClock
+// restart: HamClock's restart hook raised hc_restart_req (see wasm_glue.cpp). Save ~/.hamclock first: HamClock
 // may have just written new settings, eg after restoring a saved configuration.
 const RESTART_K = 2, RESTART_0 = 4;
 let restarting = false;

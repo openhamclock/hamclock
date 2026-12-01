@@ -13,9 +13,11 @@
  * Web touch, the input thread moves it into url_slot, and the page takes it with hc_url_take() /
  * hc_url_done(), again with atomics only.
  *
- * Restarts: a program can't re-exec itself in a browser, so doReboot() calls wasmRestart(), which
- * raises restart_req; the page saves ~/.hamclock to IndexedDB and reloads itself, passing -K/-0 on
- * to the next start (see index.html).
+ * Restarts: a program can't re-exec itself in a browser, so this installs hamclock_restart_hook,
+ * the generic hook ESP::restart() offers hosts that run HamClock in their own process (as Vega
+ * does). ESP::restart() works out the new arguments as for any restart; the hook notes -K and -0
+ * in them and raises restart_req; the page saves ~/.hamclock to IndexedDB and reloads itself,
+ * passing -K/-0 on to the next start (see index.html). The page supplies the other arguments.
  *
  * Only the hamclock-wasm targets compile this file (see ESPHamClock/Makefile), so it needs no
  * __EMSCRIPTEN__ guard. HamClock.h comes from ESPHamClock/, which is on the include path there.
@@ -66,11 +68,20 @@ static void dispatch (const HCEvent &e)
 #define RESTART_0   4                           // restore default settings (-0)
 static std::atomic<int> restart_req;
 
-/* ask the page to restart HamClock by reloading itself, carrying -K/-0 as ESP::restart() would.
- * never returns, like ESP::restart(): this thread just waits for the page to go away.
+/* hamclock_restart_hook: ESP::restart() calls this with the arguments for the next run instead of
+ * execvp(). Ask the page to restart HamClock by reloading itself, carrying over -K and -0 (the
+ * page passes both, when wanted, as separate arguments, and ESP::restart() keeps or adds them that
+ * way). Never returns, as the hook must not: this thread just waits for the page to go away.
  */
-void wasmRestart (bool minus_K, bool minus_0)
+static void restartHook (char *argv[])
 {
+    bool minus_K = false, minus_0 = false;
+    for (int i = 1; argv[i] != NULL; i++) {
+        if (strcmp (argv[i], "-K") == 0)
+            minus_K = true;
+        else if (strcmp (argv[i], "-0") == 0)
+            minus_0 = true;
+    }
     Serial.printf ("Restart: asking the page to reload%s%s\n", minus_K ? " with -K" : "",
                                                                 minus_0 ? " with -0" : "");
     restart_req.store (RESTART_REQ | (minus_K ? RESTART_K : 0) | (minus_0 ? RESTART_0 : 0),
@@ -78,6 +89,11 @@ void wasmRestart (bool minus_K, bool minus_0)
     for (;;)
         usleep (1000000);
 }
+
+// install the hook before HamClock starts (it is a plain pointer, so it's set before main() runs)
+static struct InstallRestartHook {
+    InstallRestartHook() { hamclock_restart_hook = restartHook; }
+} install_restart_hook;
 
 // one staged url for the page, as "open URL" or "embed URL"; url_ready says url_slot is full
 static char url_slot[2048];

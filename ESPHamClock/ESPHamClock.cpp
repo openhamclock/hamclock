@@ -2847,10 +2847,7 @@ static void runShutdownMenu(void)
 void doReboot(bool minus_K, bool minus_0)
 {
     defaultState();
-#if defined(__EMSCRIPTEN__)
-    // browser: a program can't re-exec itself, but the page can reload -- see wasm_glue.cpp
-    wasmRestart (minus_K, minus_0);
-#elif defined(_IS_ANDROID)
+#if defined(_IS_ANDROID)
     android_request_restart(minus_K);
     for(;;);
 #else
