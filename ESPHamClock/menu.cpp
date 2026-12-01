@@ -829,6 +829,9 @@ static int tapNavigation (MenuInfo &menu, SBox *pick_boxes, int m_index, const S
  */
 static bool menuStateOk (MenuInfo &menu)
 {
+    if (menu.ok_check && !menu.ok_check (&menu))
+        return (false);
+
     // check each group that contains at least one MENU_AL1OFN
     for (int i = 0; i < menu.n_items; i++) {
         if (menu.items[i].type == MENU_AL1OFN) {

@@ -2321,6 +2321,9 @@ typedef struct {
                                  // column is only as wide as its own widest label, so a short column
                                  // (eg a lone checkbox) doesn't cost a full-width one. Ignored if
                                  // n_cols > 8. Set it after initialization.
+    bool (*ok_check)(const void *menu); // optional, NULL (default) means none. else called with this
+                                 // MenuInfo after every change; Ok is disabled while it returns false.
+                                 // Set it after initialization.
 } MenuInfo;
 
 extern bool runMenu (MenuInfo &menu);
