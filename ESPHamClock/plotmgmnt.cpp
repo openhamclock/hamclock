@@ -748,7 +748,7 @@ static bool askPaneCategoryAccordion (PlotPane pp, SBox box, MenuItem *mitems, i
                 hmi.textf = NULL;
 
                 SBox hb = {(uint16_t)(vis_box.x + ACC_LM), (uint16_t)(vis_box.y + ACC_TBM + row*ACC_RH),
-                           (uint16_t)(vis_box.w - ACC_LM - ACC_RM), ACC_RH};
+                           (uint16_t)(vis_box.w - ACC_LM - ACC_RM), (uint16_t)ACC_RH};
                 bool hdr_has_focus = have_focus && focus_is_header && focus_key == c;
                 if (hdr_has_focus)
                     focus_row = n_row_boxes;
@@ -772,7 +772,7 @@ static bool askPaneCategoryAccordion (PlotPane pp, SBox box, MenuItem *mitems, i
                         int row_in_col = n_ccols > 1 ? j%rows_per_col : j;
                         SBox cb = {(uint16_t)(vis_box.x + ACC_LM + col*col_w),
                                    (uint16_t)(vis_box.y + ACC_TBM + (row+row_in_col)*ACC_RH),
-                                   (uint16_t)col_w, ACC_RH};
+                                   (uint16_t)col_w, (uint16_t)ACC_RH};
                         bool child_has_focus = have_focus && !focus_is_header
                                                     && focus_key == exp_children[j];
                         if (child_has_focus)
@@ -789,7 +789,7 @@ static bool askPaneCategoryAccordion (PlotPane pp, SBox box, MenuItem *mitems, i
 
             // footer: live running total, directly beneath whatever's currently visible
             SBox footer_b = {(uint16_t)(vis_box.x + ACC_LM), (uint16_t)(vis_box.y + ACC_TBM + row*ACC_RH),
-                              (uint16_t)(vis_box.w - ACC_LM - ACC_RM), ACC_RH};
+                              (uint16_t)(vis_box.w - ACC_LM - ACC_RM), (uint16_t)ACC_RH};
             char footer[64];
             snprintf (footer, sizeof(footer), "Total Selections (%d/%d)", total_selected, n_mitems);
             if (big)
