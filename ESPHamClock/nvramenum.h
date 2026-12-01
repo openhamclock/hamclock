@@ -461,6 +461,7 @@ typedef enum {
     // 272
     NV_BIGDIALOGS,                  // whether menus use the large, full-screen, touch friendly layout
     NV_MAPBADGES,                   // whether to show the on-map badges (Borders, Fires, WEFAX, Wind, ADS-B)
+    NV_ONTA_REGIONMASK,             // ONTA region filter, bit (1<<ContinentId) per continent shown
 
     NV_N
 

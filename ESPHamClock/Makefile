@@ -170,6 +170,7 @@ OBJS = \
 	natzones_data.o \
 	nmea.o \
 	nvram.o \
+	continent.o \
 	ontheair.o \
 	parsespot.o \
 	passwd.o \

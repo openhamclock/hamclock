@@ -374,6 +374,7 @@ extern const char *auxtime_names[AUXT_N];
  * N.B. the entries here must match those in nv_sizes[]
  */
 #include "nvramenum.h"
+#include "continent.h"
 
 #define NV_NONE NV_N            // handy alias
 
