@@ -330,7 +330,7 @@ class Launcher:
         folder = self.builds[self.size.get()]
         cmd = [sys.executable, '-u', os.path.join(folder, 'devserver.py'), '--port', str(self.port),
                '--backend-url', 'http://' + self.hostport,
-               '--show-hamclock-log', '--exit-on-stdin-close']
+               '--show-hamclock-log', '--exit-on-stdin-close', '--launcher']
         env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1')
         flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
         self.say(f'Starting HamClock {self.size.get()} with backend {self.hostport}')

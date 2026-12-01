@@ -333,21 +333,31 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---- notices covering the page --------------------------------------------------------------
+// how to start the server again depends on what started it: the launcher says so (see 'config'
+// below); until the server has said, mention both
+let startedBy = '';                     // '', 'launcher' or 'terminal'
+function howToStart() {
+  if (startedBy === 'launcher')
+    return "<p>Click <b>Start HamClock</b> in the HamClock Launcher and HamClock carries on here, " +
+           "or close this tab.</p>";
+  if (startedBy === 'terminal')
+    return "<p>Start it again and HamClock carries on here, or close this tab.</p>" +
+           "<p>From a terminal, in the folder with this page: <code>python3 devserver.py</code></p>";
+  return "<p>Start it again and HamClock carries on here, or close this tab.</p>" +
+         "<p>From the HamClock Launcher: <b>Start HamClock</b>. From a terminal, in the folder with " +
+         "this page: <code>python3 devserver.py</code></p>";
+}
+const SAVED = "<p>Your settings are saved in this browser.</p>";
 const NOTICES = {
-  stopped: ["HamClock's local communication process has stopped",
-            "<p>Start it again and HamClock carries on here, or close this tab.</p>" +
-            "<p>If you started it from a terminal: <code>python3 devserver.py</code></p>" +
-            "<p>Your settings are saved in this browser.</p>"],
+  stopped: ["HamClock's local communication process has stopped", () => howToStart() + SAVED],
   lost:    ["Can't reach HamClock's local communication process",
-            "<p>Waiting for it to come back. If you stopped it, start it again, or close this tab.</p>" +
-            "<p>If you started it from a terminal: <code>python3 devserver.py</code></p>" +
-            "<p>Your settings are saved in this browser.</p>"],
+            () => "<p>Waiting for it to come back.</p>" + howToStart() + SAVED],
   busy:    ["HamClock is already open in another tab",
-            "<p>Use that tab, or close it and HamClock will start here.</p>"],
+            () => "<p>Use that tab, or close it and HamClock will start here.</p>"],
 };
 function showNotice(kind) {
   $('notice-title').textContent = NOTICES[kind][0];
-  $('notice-text').innerHTML = NOTICES[kind][1];
+  $('notice-text').innerHTML = NOTICES[kind][1]();
   $('notice').style.display = 'flex';
 }
 function hideNotice() { $('notice').style.display = 'none'; }
@@ -401,6 +411,7 @@ function watchServer() {
       let c = {};
       try { c = JSON.parse(e.data); } catch (err) {}
       logOn = !!c.log;
+      startedBy = c.launcher ? 'launcher' : 'terminal';
       if (!logOn) logLines = [];
       if (c.build && build && c.build !== build) {
         console.log('the server has a different HamClock build: reloading');

@@ -68,6 +68,8 @@ ap.add_argument('--show-hamclock-log', action='store_true',
                 help="print HamClock's own output, sent by the page, prefixed HC:")
 ap.add_argument('--exit-on-stdin-close', action='store_true',
                 help='stop cleanly when standard input closes (for a launcher running this)')
+ap.add_argument('--launcher', action='store_true',
+                help='started by launcher.py: tell the page, so its notices say to restart from there')
 args = ap.parse_args()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -339,7 +341,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             n = events_open
         sys.stderr.write(f'PAGE connected ({n} open)\n')
         try:
-            config = json.dumps({'log': args.show_hamclock_log, 'build': build_id()})
+            config = json.dumps({'log': args.show_hamclock_log, 'build': build_id(),
+                                 'launcher': args.launcher})
             self.wfile.write(b'retry: 2000\n: hello\n\n')      # reconnect every 2 s when lost
             self.wfile.write(f'event: config\ndata: {config}\n\n'.encode())
             last = time.time()
