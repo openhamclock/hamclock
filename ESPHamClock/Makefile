@@ -233,8 +233,9 @@ help:
 	@printf "    hamclock-wasm-2400x1440   web browser (WebAssembly), larger yet\n"
 	@printf "    hamclock-wasm-3200x1920   web browser (WebAssembly), huge\n"
 	@printf "    hamclock-wasm-all-with-launcher\n"
-	@printf "                              all four browser sizes, stripped, with ../wasm/launcher.py\n"
-	@printf "                              (these need Emscripten: source emsdk_env.sh first)\n"
+	@printf "                              all four browser sizes, stripped, with the launcher\n"
+	@printf "                              (these need Emscripten: source emsdk_env.sh first;\n"
+	@printf "                               they build into ../wasm/build/)\n"
 	@printf "\n";
 	@printf "Optional command line variables which may be set before the desired target:\n"
 	@printf "    FB_DEPTH=16 or 32         - Specify a given frame buffer pixel size (default is 32 on all but fb0)\n"
@@ -371,10 +372,12 @@ install:
 #   make hamclock-wasm-800x480   (AKA hamclock-wasm), hamclock-wasm-1600x960, -2400x1440, -3200x1920
 # They need Emscripten (https://emscripten.org): run "source <emsdk>/emsdk_env.sh" first. These
 # targets then use em++, emcc, emar and emranlib by themselves, here and in the supporting libs.
-# Output is wasm-build/<size>/: hamclock.js and hamclock.wasm, plus the page (index.html) and the
-# server that runs it (devserver.py) from ../wasm/. Run "python3 wasm-build/<size>/devserver.py"
-# and open http://localhost:8000/. hamclock-wasm-all-with-launcher builds all four sizes in turn,
-# strips their debug info (about 9 MB down to 2), and adds ../wasm/launcher.py to wasm-build/.
+# Output is ../wasm/build/<size>/, like android/ and vega/ build into their own build/ folders:
+# hamclock.js and hamclock.wasm, plus the page (index.html) and the server that runs it
+# (devserver.py) from ../wasm/. Run "python3 ../wasm/build/<size>/devserver.py" and open
+# http://localhost:8000/. hamclock-wasm-all-with-launcher builds all four sizes in turn, strips
+# their debug info (about 9 MB down to 2), and adds launcher.py to ../wasm/build/. The object files
+# stay here with the native ones.
 # Only one size can be built at a time: all sizes share the object files, so building a different
 # size, or with a different compiler, cleans first.
 # PROXY_TO_PTHREAD runs all of HamClock in a Web Worker so its blocking network reads work.
@@ -382,7 +385,7 @@ install:
 # needed because HamClock keeps its own in ~/.hamclock.
 WASM_SIZES = 800x480 1600x960 2400x1440 3200x1920
 WASM_TARGETS = $(addprefix hamclock-wasm-,$(WASM_SIZES))
-WASM_OUT = wasm-build
+WASM_OUT = ../wasm/build
 WASM_LDFLAGS = -sPROXY_TO_PTHREAD -sPTHREAD_POOL_SIZE=16 -sALLOW_MEMORY_GROWTH=1 \
 	-sINITIAL_MEMORY=268435456 -sSTACK_SIZE=8388608 -sDEFAULT_PTHREAD_STACK_SIZE=2097152 \
 	-sEXIT_RUNTIME=0 -sINVOKE_RUN=0 -lidbfs.js -sFETCH -sFETCH_SUPPORT_INDEXEDDB=0 \

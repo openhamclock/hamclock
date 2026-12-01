@@ -47,9 +47,9 @@ PROBLEM_LINE = re.compile(r'refused|failed|error|Traceback|Can not listen|Is ano
 
 def find_builds():
     """{size: folder} for each size folder next to this launcher, or where builds go in a source
-    tree: dist/ in hamclock-wasm, ESPHamClock/wasm-build/ in HamClock's own repository"""
-    for base in (HERE, os.path.join(HERE, 'dist'), os.path.join(HERE, '..', 'dist'),
-                 os.path.join(HERE, '..', 'ESPHamClock', 'wasm-build')):
+    tree: build/ in HamClock's wasm/ folder, dist/ in hamclock-wasm"""
+    for base in (HERE, os.path.join(HERE, 'build'), os.path.join(HERE, 'dist'),
+                 os.path.join(HERE, '..', 'dist')):
         found = {s: os.path.join(base, s) for s in SIZES
                  if os.path.isfile(os.path.join(base, s, 'hamclock.wasm'))
                  and os.path.isfile(os.path.join(base, s, 'devserver.py'))}

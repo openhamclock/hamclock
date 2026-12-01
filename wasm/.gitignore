@@ -1,0 +1,3 @@
+# build output (make hamclock-wasm-<size> in ESPHamClock/)
+build/
+__pycache__/

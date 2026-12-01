@@ -19,13 +19,15 @@ make hamclock-wasm-800x480                 # or -1600x960, -2400x1440, -3200x192
 make hamclock-wasm-all-with-launcher       # all four sizes, stripped, plus launcher.py
 ```
 
-Each size goes to `ESPHamClock/wasm-build/<size>/` with `index.html` and `devserver.py`. Building a
-different size cleans first, because all sizes share the object files.
+Each size goes to `wasm/build/<size>/` with `index.html` and `devserver.py`; the all-sizes target
+also puts `launcher.py` there, so `wasm/build/` can be copied elsewhere as it is. `build/` is
+ignored by git. Building a different size cleans first, because all sizes share the object files in
+`ESPHamClock/`.
 
 ## Run
 
 ```sh
-python3 ESPHamClock/wasm-build/800x480/devserver.py      # then open http://localhost:8000/
+python3 wasm/build/800x480/devserver.py                  # then open http://localhost:8000/
 python3 wasm/launcher.py                                  # or use the launcher (Windows: py)
 ```
 
