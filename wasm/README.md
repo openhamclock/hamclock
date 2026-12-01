@@ -7,6 +7,7 @@ canvas on a web page. This folder holds the parts that aren't C++:
 |---|---|
 | `index.html` | The page: canvas, mouse and keyboard, links, saved settings, status notices |
 | `devserver.py` | A small local server (Python standard library only): the headers browsers need for HamClock's threads, a proxy to the backend, and a relay for the TCP connections browsers can't make (HamAlert, DX clusters, APRS-IS) |
+| `wasm_glue.cpp` | The C++ entry points the page calls: the framebuffer, a lock-free input queue drained by an input thread, links going out, and restart requests. Built by the `hamclock-wasm` targets only |
 | `launcher.py` | An optional window (Python with tkinter) to choose a size and a backend, start and stop HamClock, and see its output |
 
 ## Build

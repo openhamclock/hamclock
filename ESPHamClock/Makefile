@@ -377,7 +377,8 @@ install:
 # (devserver.py) from ../wasm/. Run "python3 ../wasm/build/<size>/devserver.py" and open
 # http://localhost:8000/. hamclock-wasm-all-with-launcher builds all four sizes in turn, strips
 # their debug info (about 9 MB down to 2), and adds launcher.py to ../wasm/build/. The object files
-# stay here with the native ones.
+# stay here with the native ones, including wasm_glue.o from ../wasm/wasm_glue.cpp, the entry points
+# the page calls (the way android/ and vega/ keep their own glue code).
 # Only one size can be built at a time: all sizes share the object files, so building a different
 # size, or with a different compiler, cleans first.
 # PROXY_TO_PTHREAD runs all of HamClock in a Web Worker so its blocking network reads work.
@@ -451,6 +452,10 @@ WASM_OPT_FLAGS = --enable-threads --enable-bulk-memory --enable-mutable-globals 
 	--strip-debug -O2
 
 .PHONY: hamclock-wasm $(WASM_TARGETS) hamclock-wasm-all-with-launcher
+
+# the browser glue lives with the rest of the browser build; HamClock.h is found through -I.
+wasm_glue.o: ../wasm/wasm_glue.cpp
+	$(COMPILE.cpp) $(OUTPUT_OPTION) $<
 hamclock-wasm: hamclock-wasm-800x480
 
 $(WASM_TARGETS): CXXFLAGS+=$(WASM_DEFINES)

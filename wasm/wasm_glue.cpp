@@ -16,9 +16,10 @@
  * Restarts: a program can't re-exec itself in a browser, so doReboot() calls wasmRestart(), which
  * raises restart_req; the page saves ~/.hamclock to IndexedDB and reloads itself, passing -K/-0 on
  * to the next start (see index.html).
+ *
+ * Only the hamclock-wasm targets compile this file (see ESPHamClock/Makefile), so it needs no
+ * __EMSCRIPTEN__ guard. HamClock.h comes from ESPHamClock/, which is on the include path there.
  */
-
-#if defined(__EMSCRIPTEN__)
 
 #include <atomic>
 #include <emscripten.h>
@@ -160,5 +161,3 @@ EMSCRIPTEN_KEEPALIVE int hc_restart_req (void)
 }
 
 } // extern "C"
-
-#endif // __EMSCRIPTEN__
