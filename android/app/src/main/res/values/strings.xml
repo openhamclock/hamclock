@@ -65,8 +65,8 @@
     <string name="update_in_appstore">Update in Appstore</string>
     <string name="update_view_release">View Release</string>
     <string name="update_downloaded_title">Update Ready</string>
-    <string name="update_downloaded_msg">A new version of HamClock has finished downloading. Restart now to apply the update?</string>
-    <string name="update_restart_now">Restart Now</string>
+    <string name="update_downloaded_msg">A new version of HamClock is ready. HamClock will close to install the update.</string>
+    <string name="update_install_now">Install &amp; Close</string>
     <string name="update_later">Later</string>
     <string name="update_never">Never</string>
     <string name="auto_update_label">Check for updates automatically</string>
