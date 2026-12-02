@@ -3,6 +3,7 @@
  */
 
 #include "Arduino.h"
+#include <stdlib.h>                     // exit(), realloc(): no longer reached through <string> in libc++ 23
 
 
 /* store category and hashed password pairs

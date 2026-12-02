@@ -79,6 +79,32 @@ private:
     bool m_isPipe;
     FILE* m_pipe;
 
+#if defined(__EMSCRIPTEN__)
+    // browser build: no raw sockets. HTTP "connections" are virtual: writes accumulate the
+    // request, the first read performs it with emscripten_fetch() in synchronous mode (legal
+    // because HamClock runs in a Web Worker under PROXY_TO_PTHREAD), and reads then drain the
+    // synthesized response.
+    bool m_isHttp;                          // this is a virtual HTTP connection
+    bool m_bodyOnly;                        // curl-style: deliver body without headers
+    bool m_fetched;                         // request has been performed
+    char m_host[128];                       // host as given to connect()
+    int m_port;                             // port as given to connect()
+    char *m_req;                            // accumulated request text
+    char *m_xhdrs;                          // curl mode: extra "Name: value\r\n" request headers
+    int m_req_len, m_req_max;
+    uint8_t *m_resp;                        // malloced synthesized response
+    int m_resp_len, m_resp_pos;
+    void wasmReset();
+    bool wasmPerform();
+
+    // other ports: a TCP connection through the page server's relay, if it has one
+    int m_relayId;                          // the relay's connection id, 0 if none
+    unsigned m_relayGen;                    // which use of that id is ours
+    bool relayConnect (const char *host, int port);
+    int relayAvailable (int pending_ms);
+    void relayStop();
+#endif
+
 };
 
 

@@ -750,6 +750,10 @@ int hamclock_main (int ac, char *av[])
 
     #define TVUSEC(tv0,tv1) (((tv1).tv_sec-(tv0).tv_sec)*1000000 + ((tv1).tv_usec-(tv0).tv_usec))
 
+#if defined(__EMSCRIPTEN__)
+    // browser: no getrusage() to throttle with; the minimum idle cadence keeps the worker polite
+    max_cpu_usage = 1;
+#endif
     if (max_cpu_usage == 1) {
 
         // pure loop, but still yield briefly when loop() returns faster than our minimum idle cadence.
