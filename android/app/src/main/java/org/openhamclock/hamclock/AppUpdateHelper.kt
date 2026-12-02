@@ -187,11 +187,15 @@ class AppUpdateHelper(private val activity: AppCompatActivity) {
                         )
                     } catch (e: Exception) {
                         Log.w(TAG, "Failed to start Google Play update flow: ${e.message}")
+                        checkBackendUpdate(getInstallSource())
                     }
                 } else if (appUpdateInfo.installStatus() == InstallStatus.DOWNLOADED) {
                     if (!isDismissedThisSession("downloaded")) {
                         showDownloadedPrompt()
                     }
+                } else if (appUpdateInfo.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE) {
+                    Log.i(TAG, "Google Play update available but flexible flow not allowed; falling back to backend check.")
+                    checkBackendUpdate(getInstallSource())
                 } else {
                     Log.i(TAG, "Google Play reports up to date (status: ${appUpdateInfo.updateAvailability()})")
                 }
