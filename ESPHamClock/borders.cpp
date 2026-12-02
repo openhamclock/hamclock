@@ -380,6 +380,6 @@ void drawCountryBorders(void)
  */
 bool bordersBadgeVisible(void)
 {
-    return ((core_map == CM_CLOUDS || core_map == CM_TERRAIN || core_map == CM_PHYSICAL)
+    return (mapBadges() && (core_map == CM_CLOUDS || core_map == CM_TERRAIN || core_map == CM_PHYSICAL)
                         && (map_proj == MAPP_MERCATOR || map_proj == MAPP_ROB));
 }

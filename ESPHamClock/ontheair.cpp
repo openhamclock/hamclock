@@ -195,6 +195,11 @@ static const ONTASortInfo onta_sorts[ONTAS_N] = {
 // such ceiling no matter how many orgs get added later.
 static uint32_t onta_orgmask;
 
+// region filter: bit (1<<ContinentId) for each continent to show, judged by where the activation is
+// (tx_ll), not by callsign. CONT_ALLMASK passes everything, including spots in open ocean that
+// ll2Continent() can't place.
+static uint8_t onta_regionmask = CONT_ALLMASK;
+
 
 // ages
 static const uint8_t onta_ages[] = {10, 20, 40, 60};    // possible ages, minutes
@@ -271,6 +276,16 @@ static bool isSpotOrgOk (const DXSpot &s)
     return ((onta_orgmask & ontaOrgBit (s.rx_grid)) != 0);
 }
 
+/* return whether the given spot's activation location is in a selected region
+ */
+static bool isSpotRegionOk (const DXSpot &s)
+{
+    if (onta_regionmask == CONT_ALLMASK)
+        return (true);
+    ContinentId c = ll2Continent (s.tx_ll.lat_d, s.tx_ll.lng_d);
+    return (c < CONT_N && (onta_regionmask & (1U << c)) != 0);
+}
+
 
 /* return whether the given spot passes the current mode+band filter.
  * a blank mode or a frequency outside any known ham band always passes -- we don't
@@ -342,6 +357,8 @@ static void ontaOrgCounts (uint32_t counts[], bool *modeband_filtered)
             continue;
         if (!ontaModeBandOk (spot))
             continue;
+        if (!isSpotRegionOk (spot))
+            continue;
         if (checkWatchListSpot (WLID_ONTA, spot) == WLS_NO)
             continue;
         uint32_t bit = ontaOrgBit (spot.rx_grid);
@@ -360,6 +377,30 @@ static void ontaOrgCounts (uint32_t counts[], bool *modeband_filtered)
     }
 }
 
+
+/* fill counts[CONT_N] with how many currently-fetched spots would be visible in each region if it
+ * alone were checked -- like ontaOrgCounts(), respects every filter except region itself
+ */
+static void ontaRegionCounts (uint32_t counts[])
+{
+    memset (counts, 0, CONT_N * sizeof(counts[0]));
+
+    time_t oldest = myNow() - 60*onta_age;
+    for (int i = 0; i < n_ontaspots; i++) {
+        DXSpot &spot = onta_spots[i];
+        if (spot.spotted < oldest)
+            continue;
+        if (!isSpotOrgOk (spot))
+            continue;
+        if (!ontaModeBandOk (spot))
+            continue;
+        if (checkWatchListSpot (WLID_ONTA, spot) == WLS_NO)
+            continue;
+        ContinentId c = ll2Continent (spot.tx_ll.lat_d, spot.tx_ll.lng_d);
+        if (c < CONT_N)
+            counts[c]++;
+    }
+}
 
 /* insure our settings are loaded
  */
@@ -400,6 +441,12 @@ static void loadONTASettings (void)
     }
     onta_showstate = (showst != 0);
 
+    if (!NVReadUInt8 (NV_ONTA_REGIONMASK, &onta_regionmask) || (onta_regionmask & CONT_ALLMASK) == 0) {
+        onta_regionmask = CONT_ALLMASK;
+        NVWriteUInt8 (NV_ONTA_REGIONMASK, onta_regionmask);
+    }
+    onta_regionmask &= CONT_ALLMASK;
+
     // determine onta_showbio
     uint8_t bio = 0;
     if (getQRZId() != QRZ_NONE) {
@@ -420,6 +467,7 @@ static void saveONTASettings (void)
     NVWriteUInt8 (NV_ONTA_MODES, onta_modes);
     NVWriteUInt32 (NV_ONTA_BANDS, onta_bands);
     NVWriteUInt8 (NV_ONTA_SHOWSTATE, onta_showstate);
+    NVWriteUInt8 (NV_ONTA_REGIONMASK, onta_regionmask);
 }
 
 /* fill out[3] with the 2-letter state/province for the given reference if we have
@@ -599,6 +647,25 @@ static void ontaOrgLabelAbbrev (char *f, size_t f_len)
         quietStrncpy (f, "All", f_len);
 }
 
+/* append " EU+AF" etc to f[] if the region filter is narrower than everything
+ */
+static void ontaAppendRegionLabel (char *f, size_t f_len)
+{
+    if (onta_regionmask == CONT_ALLMASK)
+        return;
+    size_t off = strlen (f);
+    bool first = true;
+    for (int c = 0; c < CONT_N; c++) {
+        if (!(onta_regionmask & (1U << c)))
+            continue;
+        int n = snprintf (f+off, off < f_len ? f_len-off : 0, "%s%s", first ? " " : "+",
+                                                    continentCode ((ContinentId)c));
+        if (n > 0)
+            off += (size_t)n;
+        first = false;
+    }
+}
+
 /* print a short message centered in the *listing* portion of an ONTA-style pane, ie below
  * the title/subtitle. deliberately does NOT call prepPlotBox() like plotMessage() does --
  * that would erase the title/subtitle and draw an unwanted inner border. the listing area
@@ -750,9 +817,10 @@ static void drawONTAVisSpots (const SBox &box)
         // POTA is unlikely to ever hit this, but SOTA/WWFF/IOTA can go quiet for a while.
         char f[ONTA_ORGLABEL_LEN];
         ontaOrgLabel (f, sizeof(f));
+        ontaAppendRegionLabel (f, sizeof(f));
         if (strcmp (f, "All")) {
             char msg[ONTA_ORGLABEL_LEN+50];
-            snprintf (msg, sizeof(msg), "No '%s' org spots found - watch here for more", f);
+            snprintf (msg, sizeof(msg), "No '%s' spots found - watch here for more", f);
             drawONTAEmptyMsg (box, msg);
         }
     }
@@ -805,6 +873,7 @@ static void drawONTAPane (const SBox &box)
     // against onta_orgarrow_b, set below)
     char f[ONTA_ORGLABEL_LEN];
     ontaOrgLabel (f, sizeof(f));
+    ontaAppendRegionLabel (f, sizeof(f));
     selectFontStyle (LIGHT_FONT, FAST_FONT);
     uint16_t avail_w = box.w >= 2 ? box.w-2 : 0;
     uint16_t arrow_room = ONTA_ORGARROW_GAP + ONTA_ORGARROW_W;
@@ -812,6 +881,7 @@ static void drawONTAPane (const SBox &box)
     if (f_l + arrow_room > avail_w) {
         // full names (+ arrow) don't fit -- try the abbreviated form instead
         ontaOrgLabelAbbrev (f, sizeof(f));
+        ontaAppendRegionLabel (f, sizeof(f));
         f_l = getTextWidth (f);
     }
     // last-resort truncation -- same safety net the old code always relied on, in case even
@@ -1101,13 +1171,15 @@ static void rebuildONTAWatchList(void)
     // extract qualifying spots from onta_spots into ontawl_spots
     time_t oldest = myNow() - 60*onta_age;               // minutes to seconds
     onta_ss.n_data = 0;                                  // reset count, don't bother to resize ontawl_spots
-    int n_old = 0, n_no_org = 0, n_no_modeband = 0, n_no_wl = 0;
+    int n_old = 0, n_no_org = 0, n_no_region = 0, n_no_modeband = 0, n_no_wl = 0;
     for (int i = 0; i < n_ontaspots; i++) {
         DXSpot &spot = onta_spots[i];
         if (spot.spotted < oldest)
             n_old++;
         else if (!isSpotOrgOk (spot))
             n_no_org++;
+        else if (!isSpotRegionOk (spot))
+            n_no_region++;
         else if (!ontaModeBandOk (spot))
             n_no_modeband++;
         else if (checkWatchListSpot (WLID_ONTA, spot) == WLS_NO)
@@ -1121,8 +1193,8 @@ static void rebuildONTAWatchList(void)
         }
     }
 
-    Serial.printf ("ONTA: %d total - %d too-old - %d not-org - %d not-mode/band - %d not-WL = %d showing\n",
-                    n_ontaspots, n_old, n_no_org, n_no_modeband, n_no_wl, onta_ss.n_data);
+    Serial.printf ("ONTA: %d total - %d too-old - %d not-org - %d not-region - %d not-mode/band - %d not-WL = %d showing\n",
+                    n_ontaspots, n_old, n_no_org, n_no_region, n_no_modeband, n_no_wl, onta_ss.n_data);
 
     // sort as desired
     qsort (ontawl_spots, onta_ss.n_data, sizeof(DXSpot), onta_sorts[onta_sortby].qsf);
@@ -1459,9 +1531,14 @@ static void runONTAOrgMenu (const SBox &box)
     // runMenu() below, since MenuItem.label is just a pointer, not a copy
     char org_labels[N_ONTAORGINFO][24];
 
+    // same for the per-region labels, with counts that respect every filter but region
+    uint32_t reg_counts[CONT_N];
+    ontaRegionCounts (reg_counts);
+    char reg_labels[CONT_N][16];
+
     // two columns, filled top to bottom: header + one row per org on the left, then the
-    // "State?" checkbox on the first org's row in the right column, padded with blanks to the
-    // same height so it lands there. The header is split across the two top cells -- "Show
+    // "State?" checkbox on the first org's row in the right column, followed by "Region:" and one
+    // checkbox per continent, which exactly fill the rest of that column. The header is split across the two top cells -- "Show
     // orgs:" on the left, "(filtered)" (if applicable) on the right -- because runMenu() sizes
     // every column to the widest label, so one long header would make the whole 2-column
     // dialog about twice as wide as the pane. Each org label gets that org's own marker color as its
@@ -1488,6 +1565,18 @@ static void runONTAOrgMenu (const SBox &box)
         mitems[ONTAORGMENU_COL] = {MENU_LABEL, false, 0, 2, "(filtered)", NULL, false};
     mitems[ONTAORGMENU_STATE_I] = {MENU_TOGGLE, onta_showstate, 2, 2, "State?", NULL, false};
 
+    // the rest of the right column: "Region:" then one checkbox per continent, by activation location
+    #define ONTAORGMENU_REGLBL_I (ONTAORGMENU_STATE_I + 1)
+    #define ONTAORGMENU_REG0_I   (ONTAORGMENU_REGLBL_I + 1)
+    static_assert (ONTAORGMENU_REG0_I + CONT_N <= ONTAORGMENU_N, "ONTA org menu: no room for regions");
+    mitems[ONTAORGMENU_REGLBL_I] = {MENU_LABEL, false, 0, 2, "Region:", NULL, false};
+    for (int c = 0; c < CONT_N; c++) {
+        snprintf (reg_labels[c], sizeof(reg_labels[c]), "%s (%u)", continentCode ((ContinentId)c),
+                                                    (unsigned)reg_counts[c]);
+        mitems[ONTAORGMENU_REG0_I + c] = {MENU_AL1OFN, (onta_regionmask & (1U << c)) != 0, 3, 12,
+                                                    reg_labels[c], NULL, false};
+    }
+
     MenuInfo menu = {menu_b, ok_b, UF_CLOCKSOK, M_CANCELOK, 2, ONTAORGMENU_N, mitems};
     menu.no_parent = true;                      // indents are visual only, State? is not a child of anything
     menu.label_bgs = label_bgs;
@@ -1501,6 +1590,12 @@ static void runONTAOrgMenu (const SBox &box)
         // rather than ever persist a mask that would hide every spot
         onta_orgmask = new_mask ? new_mask : ONTA_ORGMASK_ALL;
         onta_showstate = mitems[ONTAORGMENU_STATE_I].set;
+
+        uint8_t new_regions = 0;
+        for (int c = 0; c < CONT_N; c++)
+            if (mitems[ONTAORGMENU_REG0_I + c].set)
+                new_regions |= (1U << c);
+        onta_regionmask = new_regions ? new_regions : CONT_ALLMASK;     // never hide everything
 
         saveONTASettings();
 
