@@ -1,2 +1,8 @@
 Changes with latest release:
-- reset for 4.35 beta series
+- NA Time Zones map grid
+- Big dialogs menu option
+- hide extra map badges option
+- ONTA spot region filter
+- Android battery indicator
+- remove dashboard.html
+- fix NCDXF/SpcWx menu & clipping

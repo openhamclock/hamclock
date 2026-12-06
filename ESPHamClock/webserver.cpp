@@ -2737,23 +2737,6 @@ void antennas_supported_values (
 
 
 /*
- * remote command to serve the mobile dashboard
- */
-
-static bool getWiFiDashboardGui (WiFiClient &client, char line[], size_t line_len)
-{
-    client.println ("HTTP/1.0 200 OK");
-    sendUserAgent (client);
-    client.println ("Content-Type: text/html; charset=utf-8");
-    client.println ("Cache-Control: no-store");
-    client.println ("Connection: close\r\n");
-    client.print (dashboard_html);
-    Serial.printf ("Served dashboard.html\n");
-    return (true);
-}
-
-
-/*
  * remote command to list antennas
  */
 
@@ -5213,7 +5196,6 @@ static const CmdTble command_table[] = {
     { "adif.html ",         getWiFiADIFGui,        "upload your ADIF log from a browser" },
     { "parks.html ",        getWiFiParksGui,       "upload your POTA hunted parks CSV from a browser" },
     { "antennas.html ",     getWiFiAntennasGui,    "antennas widget to administer antenna information" },	
-    { "dashboard.html ",    getWiFiDashboardGui,   "mobile dashboard for HamClock REST data" },
     { "get_adif.txt ",      getWiFiADIFStatus,     "get ADIF log status" },
     { "get_antennas.txt ",  getWiFiAntennas,       "Get antenna information from hamclock and backend" },
     { "get_aprs.txt ",      getWiFiAPRS,           "get nearby APRS stations" },
