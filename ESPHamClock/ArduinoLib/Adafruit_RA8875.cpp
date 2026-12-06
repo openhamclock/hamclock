@@ -1782,11 +1782,10 @@ void Adafruit_RA8875::plotfb (int16_t x, int16_t y, fbpix_t color)
             break;
         }
 
-        int index = y*FB_XRES + x;
-        if (index < 0 || index >= FB_XRES*FB_YRES)
-            ::printf ("no! %d %d\n", x, y);
-        else
-            fb_canvas[index] = color;
+        // clip each axis, else a pixel past the right edge wraps to the left edge of the next row
+        if (x < 0 || x >= FB_XRES || y < 0 || y >= FB_YRES)
+            return;
+        fb_canvas[y*FB_XRES + x] = color;
 }
 
 /* plot hi res earth lat0,lng0 at app's screen location x0,y0.
