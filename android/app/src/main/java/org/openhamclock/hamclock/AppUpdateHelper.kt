@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.text.TextUtils
 import android.util.Log
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -186,11 +187,15 @@ class AppUpdateHelper(private val activity: AppCompatActivity) {
                         )
                     } catch (e: Exception) {
                         Log.w(TAG, "Failed to start Google Play update flow: ${e.message}")
+                        checkBackendUpdate(getInstallSource())
                     }
                 } else if (appUpdateInfo.installStatus() == InstallStatus.DOWNLOADED) {
                     if (!isDismissedThisSession("downloaded")) {
                         showDownloadedPrompt()
                     }
+                } else if (appUpdateInfo.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE) {
+                    Log.i(TAG, "Google Play update available but flexible flow not allowed; falling back to backend check.")
+                    checkBackendUpdate(getInstallSource())
                 } else {
                     Log.i(TAG, "Google Play reports up to date (status: ${appUpdateInfo.updateAvailability()})")
                 }
@@ -272,10 +277,10 @@ class AppUpdateHelper(private val activity: AppCompatActivity) {
             }
             activeDialog?.dismiss()
 
-            activeDialog = AlertDialog.Builder(activity, androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert)
+            val builder = AlertDialog.Builder(activity, androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert)
                 .setTitle(R.string.update_downloaded_title)
                 .setMessage(R.string.update_downloaded_msg)
-                .setPositiveButton(R.string.update_restart_now) { _, _ ->
+                .setPositiveButton(R.string.update_install_now) { _, _ ->
                     completeUpdate()
                 }
                 .setNegativeButton(R.string.update_later) { _, _ ->
@@ -288,7 +293,7 @@ class AppUpdateHelper(private val activity: AppCompatActivity) {
                 .setOnCancelListener {
                     dismissForSession("downloaded")
                 }
-                .show()
+            activeDialog = showUpdateDialog(builder)
         }
     }
 
@@ -310,7 +315,7 @@ class AppUpdateHelper(private val activity: AppCompatActivity) {
             }
             val msg = activity.getString(msgRes, remoteVersion)
 
-            activeDialog = AlertDialog.Builder(activity, androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert)
+            val builder = AlertDialog.Builder(activity, androidx.appcompat.R.style.Theme_AppCompat_Dialog_Alert)
                 .setTitle(R.string.update_available_title)
                 .setMessage(msg)
                 .setPositiveButton(positiveTextRes) { _, _ ->
@@ -330,15 +335,43 @@ class AppUpdateHelper(private val activity: AppCompatActivity) {
                 .setOnCancelListener {
                     dismissForSession(remoteVersion)
                 }
-                .show()
+            activeDialog = showUpdateDialog(builder)
         }
+    }
+
+    /**
+     * Show an AlertDialog and keep action buttons single-line so ButtonBarLayout
+     * stacks them vertically on narrow screens instead of wrapping button labels.
+     */
+    private fun showUpdateDialog(builder: AlertDialog.Builder): AlertDialog {
+        val dialog = builder.show()
+        listOf(
+            AlertDialog.BUTTON_POSITIVE,
+            AlertDialog.BUTTON_NEGATIVE,
+            AlertDialog.BUTTON_NEUTRAL
+        ).forEach { which ->
+            dialog.getButton(which)?.apply {
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+            }
+        }
+        return dialog
     }
 
     fun completeUpdate() {
         try {
-            appUpdateManager?.completeUpdate()
+            val task = appUpdateManager?.completeUpdate()
+            if (task == null) {
+                openGooglePlayStore()
+                return
+            }
+            task.addOnFailureListener { e ->
+                Log.e(TAG, "Failed to complete in-app update: ${e.message}")
+                openGooglePlayStore()
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to complete in-app update: ${e.message}")
+            openGooglePlayStore()
         }
     }
 

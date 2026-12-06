@@ -163,6 +163,18 @@ static void sortSpaceWx()
     }
 }
 
+/* runNCDXFSpcWxMenu() ok_check: allow either Auto alone or up to NCDXF_B_NFIELDS stats, the most the box holds
+ */
+static bool spcWxMenuOk (const void *menu)
+{
+    const MenuInfo *mp = (const MenuInfo *) menu;
+    int n_set = 0;
+    for (int i = 0; i < SPCWX_N; i++)
+        n_set += mp->items[i].set;
+    bool automatic = mp->items[SPCWX_N+1].set;
+    return (automatic ? n_set == 0 : n_set <= NCDXF_B_NFIELDS);
+}
+
 /* present menu of all Space Weather choices in NCDXF_b, allow op to choose up to four or Auto.
  */
 static void runNCDXFSpcWxMenu (void)
@@ -170,9 +182,9 @@ static void runNCDXFSpcWxMenu (void)
     // build menu of all SPCWX_N plus gap plus Auto
     MenuItem mitems[SPCWX_N+2];
     for (int i = 0; i < SPCWX_N; i++)
-        mitems[i] = {MENU_0OFN, (spcwx_chmask & (1<<i)) != 0, 1, 1, space_wx[i].name, 0};
+        mitems[i] = {MENU_AL1OFN, (spcwx_chmask & (1<<i)) != 0, 1, 1, space_wx[i].name, 0};
     mitems[SPCWX_N]   = {MENU_BLANK, 0, 0, 0, 0, 0};
-    mitems[SPCWX_N+1] = {MENU_TOGGLE, spcwx_chmask == SPCWX_AUTO, 2, 1, "Auto", 0};
+    mitems[SPCWX_N+1] = {MENU_AL1OFN, spcwx_chmask == SPCWX_AUTO, 1, 1, "Auto", 0};    // same group: Ok needs Auto or a stat
             
     // its box  
     SBox menu_b = NCDXF_b;                      // copy, not ref!
@@ -182,6 +194,7 @@ static void runNCDXFSpcWxMenu (void)
     // run          
     SBox ok_b;      
     MenuInfo menu = {menu_b, ok_b, UF_CLOCKSOK, M_NOCANCEL, 1, NARRAY(mitems), mitems};
+    menu.ok_check = spcWxMenuOk;
     if (runMenu (menu)) {
                 
         // set mask bits and ascending rank to implement chosen params unless explicit Auto
@@ -201,8 +214,6 @@ static void runNCDXFSpcWxMenu (void)
                     space_wx[i].rank = SPCWX_N;   // impossible rank
                 }
             }       
-            if (rank > NCDXF_B_NFIELDS)
-                Serial.printf ("SPCWX: NDXCF table using only first %d selections\n", NCDXF_B_NFIELDS);
         }
 
         // save mask

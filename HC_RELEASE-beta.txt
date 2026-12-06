@@ -1,16 +1,8 @@
 Changes with latest release:
-- Amazon Fire TV Vega OS
-- Podman support
-- new Android settings
-- Next Up pane & ADIF upload
-- mode on tune & new-park flag
-- geomag in DX cluster pane
-- better OTA/POTA spot matching
-- ONTA all bands & long calls
-- RFC 6762 mDNS support
-- sibling menus in info panes
-- preset Android DE via GeoIP
-- Fire TV arrow pointer
-- fix PSKR band/age & map holes
-- fix GPSD & rotctld title
-- fix Android save & update
+- NA Time Zones map grid
+- Big dialogs menu option
+- hide extra map badges option
+- ONTA spot region filter
+- Android battery indicator
+- remove dashboard.html
+- fix NCDXF/SpcWx menu & clipping

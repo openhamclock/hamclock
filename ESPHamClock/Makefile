@@ -83,6 +83,9 @@ endif
 # make CXXFLAGS available to sub makes
 export CXXFLAGS
 
+# emit .d files so a changed header rebuilds every object that includes it
+CPPFLAGS += -MMD -MP
+
 
 OBJS = \
 	BME280.o \
@@ -123,7 +126,6 @@ OBJS = \
 	cfg_info.o \
 	contests.o \
 	cputemp.o \
-	dashboard-html.o \
 	debug.o \
 	drawextra.o \
 	dxcluster.o \
@@ -163,8 +165,11 @@ OBJS = \
 	moonpane.o \
 	motd.o \
 	ncdxf.o \
+	natzones.o \
+	natzones_data.o \
 	nmea.o \
 	nvram.o \
+	continent.o \
 	ontheair.o \
 	parsespot.o \
 	passwd.o \
@@ -480,7 +485,7 @@ clean clobber:
 	$(MAKE) -C wsServer clean
 	$(MAKE) -C zlib-hc clean
 	touch x.o x.dSYM hamclock hamclock-
-	rm -rf *.o *.dSYM hamclock hamclock-* .wasm-size
+	rm -rf *.o *.d *.dSYM hamclock hamclock-* .wasm-size
 
 
 .PHONY: test test-eeprom
@@ -489,3 +494,6 @@ test: test-eeprom
 
 test-eeprom:
 	$(PYTHON) ../tests/test_eeprom.py
+
+-include $(OBJS:.o=.d)
+-include wasm_glue.d
