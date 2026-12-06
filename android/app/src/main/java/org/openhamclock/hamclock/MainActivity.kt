@@ -105,6 +105,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnErrorSettings: Button
     @Volatile private var isEmbedVisible = false
     internal lateinit var appUpdateHelper: AppUpdateHelper
+    private lateinit var batteryIndicatorController: BatteryIndicatorController
 
     private var settingsPanelController: SettingsPanelController? = null
     val isSettingsDialogOpen: Boolean
@@ -148,6 +149,13 @@ class MainActivity : AppCompatActivity() {
         progressBar = findViewById(R.id.progress_bar)
         statusText = findViewById(R.id.status_text)
         btnSettings = findViewById(R.id.btn_settings)
+        batteryIndicatorController = BatteryIndicatorController(
+            context = this,
+            isTvDevice = isFireTvOrTv(),
+            container = findViewById(R.id.ll_battery_indicator),
+            iconView = findViewById(R.id.iv_battery_icon),
+            percentText = findViewById(R.id.tv_battery_percent)
+        )
         loadingContainer = findViewById(R.id.loading_container)
         errorContainer = findViewById(R.id.error_container)
         btnCleanRestart = findViewById(R.id.btn_clean_restart)
@@ -1212,6 +1220,11 @@ class MainActivity : AppCompatActivity() {
         return super.onKeyLongPress(keyCode, event)
     }
 
+    override fun onStart() {
+        super.onStart()
+        batteryIndicatorController.start()
+    }
+
     override fun onResume() {
         super.onResume()
         appUpdateHelper.onResume()
@@ -1230,6 +1243,11 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         mainHandler.removeCallbacks(dpadCenterLongPressRunnable)
+    }
+
+    override fun onStop() {
+        batteryIndicatorController.stop()
+        super.onStop()
     }
 
     override fun onDestroy() {

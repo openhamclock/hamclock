@@ -106,21 +106,65 @@
         </LinearLayout>
     </LinearLayout>
 
-    <ImageButton
-        android:id="@+id/btn_settings"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
+    <LinearLayout
+        android:id="@+id/ll_corner_controls"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_margin="10dp"
-        android:padding="6dp"
-        android:scaleType="fitCenter"
-        android:background="@drawable/btn_settings_focus"
-        android:focusable="true"
-        android:focusableInTouchMode="false"
-        android:contentDescription="@string/settings_title"
-        android:src="@android:drawable/ic_menu_preferences"
-        app:tint="@color/white"
-        android:alpha="0.8" />
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/ll_battery_indicator"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:alpha="0.80"
+            android:background="@drawable/battery_pill_background"
+            android:clickable="false"
+            android:focusable="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="7dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="4dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/iv_battery_icon"
+                android:layout_width="16dp"
+                android:layout_height="11dp"
+                android:contentDescription="@null" />
+
+            <TextView
+                android:id="@+id/tv_battery_percent"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:textColor="@color/hamclock_text"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btn_settings"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:background="@drawable/btn_settings_focus"
+            android:focusable="true"
+            android:focusableInTouchMode="false"
+            android:contentDescription="@string/settings_title"
+            android:src="@android:drawable/ic_menu_preferences"
+            app:tint="@color/white"
+            android:alpha="0.8" />
+    </LinearLayout>
 
 </FrameLayout>
 
