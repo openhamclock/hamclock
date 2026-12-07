@@ -122,6 +122,8 @@
     <string name="location_setting_granted">Granted (Coordinates available)</string>
     <string name="location_setting_not_granted">Not granted (Manual setup in HamClock)</string>
     <string name="btn_refresh_location">Update Location</string>
+    <string name="location_updated">Station location updated</string>
+    <string name="location_unavailable">Location unavailable on this device</string>
 </resources>
 
 
