@@ -31,6 +31,9 @@
 #include "IPAddress.h"
 #include "timeout.h"
 
+// look up host as IPv4 without blocking long; see WiFiClient.cpp
+extern bool resolveIPv4 (const char *host, int port, struct sockaddr_in *sa);
+
 class WiFiClient {
 
 public:
