@@ -17,8 +17,11 @@
 // max cpu usage, throttle with -t
 #define DEF_CPU_USAGE 0.8F
 static float max_cpu_usage = DEF_CPU_USAGE;
-// even at 100% throttle, don't busy-spin the host when loop() has nothing to do
+// even at 100% throttle, don't busy-spin the host when loop() has nothing to do:
+// a pass quicker than DEF_MIN_IDLE_LOOP_US was idle, so rest IDLE_REST_US unless a map sweep is under way
 #define DEF_MIN_IDLE_LOOP_US 1000
+#define IDLE_REST_US 20000
+extern bool mapSweepActive (void);
 
 char **our_argv;                // our argv for restarting
 volatile bool hamclock_stop_requested;          // see Arduino.h
@@ -752,7 +755,7 @@ int hamclock_main (int ac, char *av[])
 
     if (max_cpu_usage == 1) {
 
-        // pure loop, but still yield briefly when loop() returns faster than our minimum idle cadence.
+        // pure loop, but rest when loop() had nothing to do.
         for (;;) {
             if (hamclock_stop_requested)
                 break;
@@ -762,66 +765,73 @@ int hamclock_main (int ac, char *av[])
             struct timeval tv1;
             gettimeofday (&tv1, NULL);
             int loop_us = TVUSEC(tv0, tv1);
-            if (loop_us < DEF_MIN_IDLE_LOOP_US)
-                usleep (DEF_MIN_IDLE_LOOP_US - loop_us);
+            // a sweep draws one row per pass, so don't rest between rows
+            if (loop_us < DEF_MIN_IDLE_LOOP_US && !mapSweepActive())
+                usleep (IDLE_REST_US);
         }
 
     } else {
 
-        // init performance metrics in order to throttle usage
-        int cpu_us = 0, et_us = 0;      // cpu and elapsed time
-        int sleep_us = 100;             // initial sleep, usecs
-        const int sleep_dt = 10;        // sleep adjustment, usecs
-        const int max_sleep = 50000;    // max sleep each loop, usecs
+        // throttle by measuring cpu over a window of many loop() passes, not each pass: some kernels
+        // count cpu time in whole ticks (eg 4 ms at HZ=250), far coarser than one idle pass.
+        const int window_us = 1000000;  // measuring window, usecs
+        const int min_sleep = 10000;    // sleep in chunks at least this long so short passes don't wake us thousands of times a second
+        const int max_sleep = 50000;    // max sleep owed each loop, usecs
+        float sleep_per_loop = 0;       // sleep owed for each loop() pass, usecs
+        float owed_us = 0;              // sleep owed but not yet taken, usecs
+        int n_loops = 0;                // loop() passes this window
+        int slept_us = 0;               // time actually spent in usleep this window
+        struct rusage ru0;
+        getrusage (RUSAGE_SELF, &ru0);
+        struct timeval tv0;
+        gettimeofday (&tv0, NULL);
 
         for (;;) {
 
             if (hamclock_stop_requested)
                 break;
 
-            // get time and usage before calling loop()
-            struct rusage ru0;
-            getrusage (RUSAGE_SELF, &ru0);
-            struct timeval tv0;
-            gettimeofday (&tv0, NULL);
-
             // Ardino loop
+            struct timeval tvp;
+            gettimeofday (&tvp, NULL);
             loop();
+            n_loops++;
+            owed_us += sleep_per_loop;
 
-            // cap cpu usage by sleeping controlled by a simple integral controller
-            if (cpu_us > et_us*max_cpu_usage) {
-                // back off
-                if (sleep_us < max_sleep)
-                    sleep_us += sleep_dt;
-            } else {
-                // more!
-                if (sleep_us < sleep_dt)
-                    sleep_us = 0;
-                else
-                    sleep_us -= sleep_dt;
-            }
-            if (sleep_us > 0)
-                usleep (sleep_us);
-
-            // get time and usage after running loop() and our usleep
-            struct rusage ru1;
-            getrusage (RUSAGE_SELF, &ru1);
             struct timeval tv1;
             gettimeofday (&tv1, NULL);
+            if (TVUSEC(tvp,tv1) < DEF_MIN_IDLE_LOOP_US && !mapSweepActive())
+                owed_us = fmaxf (owed_us, IDLE_REST_US);
+            if (owed_us >= min_sleep) {
+                usleep ((useconds_t)owed_us);
+                struct timeval ts;
+                gettimeofday (&ts, NULL);
+                int s_us = TVUSEC(tv1,ts);
+                slept_us += s_us;
+                owed_us = fmaxf (0, owed_us - s_us);
+                tv1 = ts;
+            }
 
-            // find cpu time used
-            struct timeval &ut0 = ru0.ru_utime;
-            struct timeval &ut1 = ru1.ru_utime;
-            struct timeval &st0 = ru0.ru_stime;
-            struct timeval &st1 = ru1.ru_stime;
-            int ut_us = TVUSEC(ut0,ut1);
-            int st_us = TVUSEC(st0,st1);
-            cpu_us = ut_us + st_us;
+            int et_us = TVUSEC(tv0,tv1);
+            if (et_us < window_us)
+                continue;
 
-            // find elapsed time
-            et_us = TVUSEC(tv0,tv1);
+            // window complete: find cpu time used
+            struct rusage ru1;
+            getrusage (RUSAGE_SELF, &ru1);
+            int cpu_us = TVUSEC(ru0.ru_utime,ru1.ru_utime) + TVUSEC(ru0.ru_stime,ru1.ru_stime);
 
-            // printf ("sleep_us= %10d cpu= %10d et= %10d %g\n", sleep_us, cpu_us, et_us, fmin(100,100.0*cpu_us/et_us));
+            // owe each pass the sleep that would have held this window to max_cpu_usage
+            int want_us = (int)(cpu_us/max_cpu_usage) - (et_us - slept_us);
+            sleep_per_loop = want_us <= 0 ? 0 : fminf (max_sleep, (float)want_us/n_loops);
+
+            // printf ("sleep/loop= %10g cpu= %10d et= %10d n= %6d %g\n", sleep_per_loop, cpu_us, et_us, n_loops, 100.0*cpu_us/et_us);
+
+            // start next window
+            ru0 = ru1;
+            tv0 = tv1;
+            n_loops = 0;
+            slept_us = 0;
         }
     }
     return 0;

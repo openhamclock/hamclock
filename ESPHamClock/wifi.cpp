@@ -1,6 +1,8 @@
 /* manage most wifi uses, including pane and map updates.
  */
 
+#include <pthread.h>
+
 #include "HamClock.h"
 
 #define DEFAULT_HOST "clearskyinstitute.com"
@@ -770,8 +772,13 @@ void checkBGMap(void)
     bool time_to_refresh = myNow() > next_map;
 
     // check for rotating, but not if just scheduled
-    if (next_map != 0 && time_to_refresh && mapIsRotating())
+    if (next_map != 0 && time_to_refresh && mapIsRotating()) {
+        if (!nextRotMapReady()) {
+            next_map = myNow() + 2;             // keep this map while the next downloads in the background
+            return;
+        }
         rotateNextMap();
+    }
 
     // note whether BC is up
     PlotPane bc_pp = findPaneChoiceNow (PLOT_CH_BC);
@@ -782,7 +789,7 @@ void checkBGMap(void)
     bool bc_now = bc_up && bc_map && tdiff(map_time,bc_time) >= 3600;
 
     // update if time or to stay in sync with BC or it's been over an hour
-    if (time_to_refresh || bc_now || tdiff(nowWO(),map_time)>=3600) {
+    if (time_to_refresh || bc_now || tdiff(nowWO(),map_time)>=3600 || staleMapRefreshed()) {
 
         // show busy if BC up and we are updating its map
         if (bc_up && bc_map)
@@ -806,6 +813,7 @@ void checkBGMap(void)
             // fresh
             map_time = nowWO();                                         // map is now current
             initEarthMap();                                             // restart fresh
+            prefetchNextRotMap();
 
         } else {
             if (isVOACAPMap(core_map))
@@ -1260,6 +1268,21 @@ bool getTCPChar (WiFiClient &client, char *cp)
  */
 void sendUserAgent (WiFiClient &client)
 {
+    // building ua reads settings owned by the main thread, so the background thread sends its last copy
+    static pthread_mutex_t ua_lock = PTHREAD_MUTEX_INITIALIZER;
+    static char ua_copy[400];
+    if (onBGThread()) {
+        char ua[sizeof(ua_copy)];
+        pthread_mutex_lock (&ua_lock);
+        if (ua_copy[0])
+            strcpy (ua, ua_copy);
+        else
+            snprintf (ua, sizeof(ua), "User-Agent: %s/%s\r\n", platform, hc_version);
+        pthread_mutex_unlock (&ua_lock);
+        client.print(ua);
+        return;
+    }
+
     // don't send full list until first time main page is up to insure all subsystems are up.
     static bool ready;
     if (mainpage_up)
@@ -1486,6 +1509,9 @@ void sendUserAgent (WiFiClient &client)
     // send
     client.print(ua);
 
+    pthread_mutex_lock (&ua_lock);
+    strcpy (ua_copy, ua);
+    pthread_mutex_unlock (&ua_lock);
 }
 
 /* issue an HTTP Get for an arbitary page, with optional If-Modified-Since
