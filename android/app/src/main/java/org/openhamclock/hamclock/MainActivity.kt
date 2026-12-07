@@ -135,6 +135,9 @@ class MainActivity : AppCompatActivity() {
             startNativeBackend()
         } else {
             settingsPanelController?.onLocationPermissionResult()
+            if (hasLocationPermission()) {
+                refreshDeLocationFromHost()
+            }
         }
     }
 
@@ -523,6 +526,44 @@ class MainActivity : AppCompatActivity() {
         }
 
         return bestLocation?.let { Pair(it.latitude, it.longitude) }
+    }
+
+    internal fun refreshDeLocationFromHost(showToast: Boolean = false) {
+        val loc = getHostLocation()
+        if (loc == null || actualRestPort <= 0) {
+            if (showToast) {
+                Toast.makeText(this, R.string.location_unavailable, Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        val (lat, lng) = loc
+        executor.execute {
+            var ok = false
+            try {
+                val urlStr = String.format(
+                    java.util.Locale.US,
+                    "http://127.0.0.1:%d/set_newde?lat=%.6f&lng=%.6f",
+                    actualRestPort,
+                    lat,
+                    lng
+                )
+                val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 2000
+                    readTimeout = 2000
+                }
+                ok = conn.responseCode in 200..299
+                conn.disconnect()
+                Log.i(TAG, "Refreshed DE location via REST (ok=$ok, lat=$lat, lng=$lng)")
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to refresh DE location via REST: ${e.message}")
+            }
+            if (showToast) {
+                mainHandler.post {
+                    val msg = if (ok) R.string.location_updated else R.string.location_unavailable
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
 

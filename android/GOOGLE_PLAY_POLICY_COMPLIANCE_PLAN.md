@@ -1,6 +1,6 @@
 # Google Play Developer Policy Compliance Plan
 **Analysis, Audit, and Roadmap for HamClock Android**
-*Document Version: 1.0 — Date: November 2026*
+*Document Version: 1.1 — Date: December 2026*
 *Policy Reference: [Google Play Policy Updates (Answer 18100766)](https://support.google.com/googleplay/android-developer/answer/18100766)*
 
 ---
@@ -15,7 +15,7 @@ This document audits the **HamClock Android** project (`android/`) against these
 
 | Policy Area | Key Mandate | Target Android Version | Enforcement Deadline | HamClock Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Location Permission Minimum Scope & Declaration** | Apps must use the minimum necessary location scope. Precise location (`ACCESS_FINE_LOCATION`) requires a mandatory Google Play Console declaration form justifying why coarse location is insufficient. Infrequent/one-time requests on Android 17+ must use the Android Location Button. Apps must not prompt sensitive permissions on cold start without prominent in-app context. | All target SDKs (`ACCESS_FINE_LOCATION` declaration); Android 17+ (Location Button) | **January 27, 2027** | ✅ **Code Implemented & Verified**<br>• Custom in-app Prominent Disclosure dialog (`dialog_location_disclosure.xml`) implemented matching dark theme.<br>• Cold launch no longer pops runtime prompts without context.<br>• Users who skip/decline are never interrupted again on subsequent boots.<br>• Added Location status & refresh controls to Settings Panel Page 2.<br>• *Remaining:* Developer Play Console declaration submission. |
+| **Location Permission Minimum Scope & Declaration** | Apps must use the minimum necessary location scope. Precise location (`ACCESS_FINE_LOCATION`) requires a mandatory Google Play Console declaration form justifying why coarse location is insufficient. Infrequent/one-time requests on Android 17+ must use the Android Location Button. Apps must not prompt sensitive permissions on cold start without prominent in-app context. | All target SDKs (`ACCESS_FINE_LOCATION` declaration); Android 17+ (Location Button) | **January 27, 2027** | ✅ **Code Implemented; Play Console Queued**<br>• Custom in-app Prominent Disclosure dialog (`dialog_location_disclosure.xml`) implemented matching dark theme.<br>• Cold launch no longer pops runtime prompts without context.<br>• Users who skip/decline are never interrupted again on subsequent boots.<br>• Added Location status & refresh controls to Settings Panel Page 2.<br>• *Remaining:* Send queued Play Console declaration for review once `v4.34.0` finishes review. |
 | **16 KB Memory Page Size Support** | All apps distributed via Google Play targeting Android 15+ containing native C/C++ libraries must be compiled and aligned to 16 KB memory boundaries (`0x4000`). Unaligned updates will be blocked. | Android 15 (API 35)+ | **February 1, 2027** | ✅ **Compliant & Automated**<br>• NDK r27 + `-Wl,-z,max-page-size=16384` verified.<br>• `libhamclock.so` & `libc++_shared.so` are 16 KB aligned (`Align 0x4000`).<br>• Automated `verify16KbAlignment` task validates all 64-bit binaries in APK/AAB during Gradle builds. |
 | **Local Network Permission (`ACCESS_LOCAL_NETWORK`)** | Restricted permission for apps communicating over LAN (raw sockets, mDNS, HTTP servers). Requires Play Console declaration showing it is required for core functionality when system pickers are insufficient. | Android 17 (API 37)+ | August 2027 (when targeting API 37) | ℹ️ **Future Phase**<br>• App targets API 36 today.<br>• Pre-plan declaration for mDNS and local HTTP/WebSocket daemon. |
 | **Target API Level Requirement** | New apps and updates must target at least Android 16 (API 36). | Android 16 (API 36) | Active (August 31, 2026) | ✅ **Compliant**<br>• `compileSdk = 36`, `targetSdk = 36`. |
@@ -85,20 +85,20 @@ This document audits the **HamClock Android** project (`android/`) against these
 
 ```mermaid
 flowchart TD
-    subgraph Phase 1: High Priority (Deadline: Jan 27, 2027) [Phase 1: Location & Prominent Disclosure - Code Completed]
+    subgraph Phase1["Phase 1: Location & Prominent Disclosure (Deadline: Jan 27, 2027) - Code Completed"]
         A1["Location Prominent Disclosure UX ✅"] --> A2["Play Console Location Declaration Draft ✅"]
         A2 --> A3["Play Console Data Safety Form Update ✅"]
     end
 
-    subgraph Phase 2: Medium Priority (Security & Hardening) [Phase 2: Security & Packaging Hardening - Completed]
+    subgraph Phase2["Phase 2: Security & Packaging Hardening - Completed"]
         B1["Network Security Config (Restricted Cleartext) ✅"] --> B2["CI Automated 16 KB Page Alignment Check ✅"]
     end
 
-    subgraph Phase 3: Future Proofing (Target SDK 37 in 2027) [Phase 3: Android 17 Preparation]
+    subgraph Phase3["Phase 3: Android 17 Preparation (Target SDK 37 in 2027)"]
         C1["Local Network Permission (ACCESS_LOCAL_NETWORK)"] --> C2["Android 17 Location Button Integration"]
     end
 
-    Phase 1 --> Phase 2 --> Phase 3
+    Phase1 --> Phase2 --> Phase3
 ```
 
 ---
@@ -115,7 +115,10 @@ flowchart TD
   - Added persistent preference `location_disclosure_seen` so users who decline or skip are not badgered on subsequent launches.
   - Added Station Location status and "Update Location" action button to Page 2 of the Settings Panel ([`SettingsPanelController.kt`](file:///home/davek/devel/hamclock/android/app/src/main/java/org/openhamclock/hamclock/SettingsPanelController.kt) & [`view_settings_panel_settings.xml`](file:///home/davek/devel/hamclock/android/app/src/main/res/layout/view_settings_panel_settings.xml)).
 
-#### Task 1.2: Play Console Declaration for `ACCESS_FINE_LOCATION` (Ready for Developer Submission)
+#### Task 1.2: Play Console Declaration for `ACCESS_FINE_LOCATION` (Queued; Send After `v4.34.0` Clears Review)
+* **User-facing features selection:** `Other`
+* **"Please specify the other user-facing features" (< 500 chars):**
+  > Amateur radio station telemetry: HamClock optionally reads device location once after user opt-in to initialize station coordinates. These are used on-device to compute 6-character Maidenhead grid squares, solar elevation/azimuth, satellite pass predictions, and directional antenna beam headings. Location is processed strictly on-device, never uploaded or shared, and can also be entered manually.
 * **Google Play Question:** *Why does your app require precise location (`ACCESS_FINE_LOCATION`) instead of approximate location (`ACCESS_COARSE_LOCATION`)?*
 * **Official Justification Text for HamClock:**
   > "HamClock is an amateur radio station dashboard. It performs astronomical and radio propagation calculations, including solar elevation/azimuth, satellite tracking passes, antenna rotator bearing headings, and exact 6-character Maidenhead locator grid squares (which require sub-mile precision). While the app allows approximate coordinates, access to precise GPS coordinates allows amateur radio operators to accurately aim directional HF/VHF antennas and track orbiting satellites in real-time without manual grid entry."
@@ -186,13 +189,17 @@ flowchart TD
 
 ## 5. Summary of Decisions & Next Steps
 
-1. **Immediate Execution Focus:**
-   - Implement Task 1.1 (Prominent Location Disclosure dialog) in `MainActivity.kt` and `SettingsPanelController.kt`.
-   - Prepare the Play Console Location Declaration text (Task 1.2) for the developer account owner to paste into the Google Play Console ahead of the **January 27, 2027** deadline.
-2. **Recorded Key Learnings:**
+1. **Immediate Next Steps (After `v4.34.0` Publishes):**
+   - Submit the queued `ACCESS_FINE_LOCATION` declaration (Task 1.2) and verify Data Safety (Task 1.3) in Play Console **after** `v4.34.0` finishes review (so the active release review clock is not reset) and before **January 27, 2027**.
+   - If Play review pushes back on `ACCESS_FINE_LOCATION`, fallback is dropping `ACCESS_FINE_LOCATION` in `AndroidManifest.xml` / `MainActivity.kt` to use `ACCESS_COARSE_LOCATION` only.
+2. **Next Release / Beta Polish:**
+   - Optional UX fix: in `SettingsPanelController.kt`, make the "Update Location" button re-read `getHostLocation()` when location permission is already granted (currently shows a Toast).
+3. **2027 Target SDK 37 Cycle (Phase 3):**
+   - Add `ACCESS_LOCAL_NETWORK` permission + Play Console declaration for the LAN HTTP/WebSocket server and mDNS (`MdnsResponder.kt` + `NsdManager`).
+   - Evaluate Android 17 Location Button (`onlyForLocationButton`) if keeping `ACCESS_FINE_LOCATION` for one-time setup.
+4. **Recorded Key Learnings:**
    - 16 KB page size support is **already solved and verified** for HamClock's native C++ binaries (`libhamclock.so` has `Align 0x4000`).
    - HamClock already targets **Android 16 (API 36)**, satisfying the current API level mandate.
-   - The primary immediate policy action is the **Location Permission Minimum Scope Declaration and cold-start UX improvement**.
 
 ---
 *Refer to this plan across conversations as work progresses.*
