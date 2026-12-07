@@ -722,7 +722,7 @@ class SettingsPanelController(private val activity: MainActivity) {
             if (!activity.hasLocationPermission()) {
                 activity.requestLocationPermission()
             } else {
-                Toast.makeText(activity, R.string.location_setting_granted, Toast.LENGTH_SHORT).show()
+                activity.refreshDeLocationFromHost(showToast = true)
             }
         }
 
