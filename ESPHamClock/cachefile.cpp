@@ -177,6 +177,7 @@ static std::vector<BGEntry> bg_entries;
 static pthread_mutex_t bg_lock = PTHREAD_MUTEX_INITIALIZER;
 static thread_local bool on_bg_thread;
 #define BG_RETRY_S 30                           // min secs between forced refreshes of one file
+#define BG_SAME_WANT_S 10                       // wants this close together count as one
 
 /* return whether we are running on the background refresh thread
  */
@@ -293,7 +294,7 @@ int force)
     b->min_size = min_size;
     b->to_ms = to_ms;
     bool tracked = b->last_want != 0;
-    if (now != b->last_want) {
+    if (now - b->last_want >= BG_SAME_WANT_S) {         // closer wants are one caller reading twice per update
         b->prev_want = b->last_want;
         b->last_want = now;
     }
