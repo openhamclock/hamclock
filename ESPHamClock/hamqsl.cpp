@@ -122,7 +122,7 @@ static bool retrieveHamQSL (HamQSLData &hq)
         return (true);
     }
 
-    WiFiClient hq_client;
+    FILE *hq_fp = NULL;
     char line[HQ_MAXLINE];
     bool ok = false;
     int n_hf = 0;
@@ -132,16 +132,10 @@ static bool retrieveHamQSL (HamQSLData &hq)
     for (int i = 0; i < 4; i++) { hq_cache.hf[i][0] = HQ_UNK; hq_cache.hf[i][1] = HQ_UNK; }
 
     Serial.println (hq_page);
-    if (hq_client.connect (backend_host, backend_port)) {
-        updateClocks (false);
-        httpHCGET (hq_client, backend_host, hq_page);
-        if (!httpSkipHeader (hq_client)) {
-            Serial.print ("HAMQSL: header short\n");
-            goto out;
-        }
+    if ((hq_fp = openCachedFile ("hamqsl-cond.csv", hq_page, HQ_INTERVAL, 1)) != NULL) {
         ok = true;                                      // transaction itself worked
 
-        while (getTCPLine (hq_client, line, sizeof(line), NULL)) {
+        while (getFileLine (hq_fp, line, sizeof(line), NULL)) {
             if (line[0] == '#' || line[0] == '\0')      // skip comments / blanks
                 continue;
 
@@ -197,10 +191,11 @@ static bool retrieveHamQSL (HamQSLData &hq)
         Serial.println ("HAMQSL: connection failed");
     }
 
-out:
     hq_cache.next_update = ok ? nextRetrieval (PLOT_CH_HFCOND, HQ_INTERVAL)
                               : nextWiFiRetry (PLOT_CH_HFCOND);
     hq = hq_cache;
+    if (hq_fp)
+        fclose (hq_fp);
     return (ok && hq_cache.data_ok);
 }
 
