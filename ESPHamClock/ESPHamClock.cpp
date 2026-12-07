@@ -1416,14 +1416,28 @@ static void drawVersion (bool draw)
 
 #if !defined(NO_UPGRADE)
 
-    // occasionally check for new version, much more often if beta
+    // occasionally check for new version, much more often if beta.
+    // the background thread asks the server so the main thread never waits on the network.
     const uint32_t checkv_dt = weAreBeta() ? 5*60*1000UL : 6*3600*1000UL;   // millis
     static uint32_t checkv_t;
-    if (!new_avail && timesUp (&checkv_t, checkv_dt)) {
-        new_avail = newVersionIsAvailable (new_version, sizeof(new_version));
-        if (new_avail) {
-            Serial.printf ("found new version %s available\n", new_version);
-            draw = true;
+    static time_t checkv_asked;                 // when we first asked, time(NULL)
+    static time_t checkv_mtime;                 // mtime of the answer we last read
+    if (!new_avail) {
+        std::string fn_path = our_dir + "version-check.txt";
+        if (timesUp (&checkv_t, checkv_dt)) {
+            bgFetchNow (fn_path.c_str(), "/version.pl", bgVersionCheck, checkv_dt/1000);
+            if (!checkv_asked)
+                checkv_asked = time(NULL);      // ignore any answer left from an earlier run
+        }
+        char *ver = bgReadChanged (fn_path.c_str(), checkv_asked, &checkv_mtime, sizeof(new_version)-1);
+        if (ver) {
+            if (ver[0]) {
+                strcpy (new_version, ver);
+                new_avail = true;
+                Serial.printf ("found new version %s available\n", new_version);
+                draw = true;
+            }
+            free (ver);
         }
     }
 
@@ -1493,6 +1507,28 @@ static void drawVersion (bool draw)
         // drawSBox (version_b, RA8875_GREEN);         // RBF
         tft.print (ver);
     }
+}
+
+/* resolve host to an IPv4 address and write it to fn_path, or "?" if it won't resolve.
+ * N.B. runs on the background thread so it must not draw.
+ */
+static bool bgResolveBackend (const char *fn_path, const char *host, int min_size, int to_ms)
+{
+    (void) min_size;
+    (void) to_ms;
+
+    struct addrinfo hints, *res;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET; // Force IPv4 for a simple string
+    hints.ai_socktype = SOCK_STREAM;
+
+    char be_addr[INET_ADDRSTRLEN] = "?";
+    if (getaddrinfo(host, NULL, &hints, &res) == 0) {
+        struct sockaddr_in *ipv4 = (struct sockaddr_in *)res->ai_addr;
+        inet_ntop(AF_INET, &(ipv4->sin_addr), be_addr, sizeof(be_addr));
+        freeaddrinfo(res);
+    }
+    return (bgWriteFile (fn_path, be_addr));
 }
 
 /* draw one of several possible rotating message beneath the call sign.
@@ -1614,23 +1650,27 @@ static void drawRotatingMessage(bool force)
             break;
 
         case ROTM_BEIP: {
+            // resolving can wait on DNS, so the background thread does it about once an hour
+            static time_t ip_asked, ip_mtime;
+            static char be_addr[INET_ADDRSTRLEN];
             if (backend_host[0]) {
-                struct addrinfo hints, *res;
-                memset(&hints, 0, sizeof(hints));
-                hints.ai_family = AF_INET; // Force IPv4 for a simple string
-                hints.ai_socktype = SOCK_STREAM;
-
-                // Attempt to resolve the hostname
-                if (getaddrinfo(backend_host, NULL, &hints, &res) == 0) {
-                    struct sockaddr_in *ipv4 = (struct sockaddr_in *)res->ai_addr;
-                    char be_addr[INET_ADDRSTRLEN];
-                    inet_ntop(AF_INET, &(ipv4->sin_addr), be_addr, sizeof(be_addr));
-                    snprintf (str, sizeof(str), "BE-IP %s", be_addr);
-                    freeaddrinfo(res);
-                } else {
+                std::string fn_path = our_dir + "backend-ip.txt";
+                if (!ip_asked || time(NULL) - ip_asked >= 3600) {
+                    bgFetchNow (fn_path.c_str(), backend_host, bgResolveBackend, 3600);
+                    ip_asked = time(NULL);
+                }
+                char *got = bgReadChanged (fn_path.c_str(), ip_asked, &ip_mtime, sizeof(be_addr)-1);
+                if (got) {
+                    strcpy (be_addr, got);
+                    free (got);
+                }
+                if (!be_addr[0])
+                    strcpy (str, "BE-IP ...");
+                else if (strcmp (be_addr, "?") == 0) {
                     strcpy(str, "Res Err");
                     tft.setTextColor(RA8875_RED);
-                }
+                } else
+                    snprintf (str, sizeof(str), "BE-IP %s", be_addr);
             } else {
                 strcpy(str, "No host");
                 tft.setTextColor(RA8875_RED);
