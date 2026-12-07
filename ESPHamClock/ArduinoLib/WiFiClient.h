@@ -34,6 +34,9 @@
 // look up host as IPv4 without blocking long; see WiFiClient.cpp
 extern bool resolveIPv4 (const char *host, int port, struct sockaddr_in *sa);
 
+// whether the most recent WiFiClient::connect() to host, from any thread, failed
+extern bool hostUnreachable (const char *host);
+
 class WiFiClient {
 
 public:
@@ -76,6 +79,7 @@ private:
     int next_peek;                          // next peek[] index to use
 
     int connect_to (int sockfd, struct sockaddr *serv_addr, int addrlen, int to_ms);
+    bool connectHost (const char *host, int port);
     int tout (int to_ms, int fd);
     bool pending(int ms);
     void logBuffer (const uint8_t *buf, int nbuf);

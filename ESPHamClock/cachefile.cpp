@@ -395,6 +395,12 @@ FILE *openCachedFile (const char *fn, const char *url, int max_age, int min_size
                 Serial.printf ("Cache: using stale %s while refreshing in background\n", fn);
                 return (fp);
             }
+            if (hostUnreachable (backend_host)) {
+                // don't freeze trying to download now: any age beats nothing while the backend is down
+                (void) bgWant (fn_path, url, bgDownloadCacheFile, max_age, min_size, to_ms, true);
+                Serial.printf ("Cache: backend unreachable, using old %s\n", fn);
+                return (fp);
+            }
         }
         // open again after download
         fclose (fp);

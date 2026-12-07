@@ -33,6 +33,7 @@ struct DNSState {
     std::map<std::string, struct sockaddr_in> good;                     // last good address per host
     std::map<std::string, std::shared_ptr<DNSLookup>> pending;          // lookups still running
     std::map<std::string, bool> failing;                                // last lookup failed or was slow
+    std::map<std::string, bool> unreachable;                            // last connect to host failed
 };
 static DNSState &dns = *new DNSState;           // never freed: lookup threads may outlast exit()
 
@@ -260,7 +261,29 @@ bool WiFiClient::connectCommand(const char* command)
     return true;
 #endif
 }
+/* return whether the most recent connect() to host, from any thread, failed.
+ */
+bool hostUnreachable (const char *host)
+{
+    std::lock_guard<std::mutex> g (dns.lock);
+    auto u = dns.unreachable.find (host);
+    return (u != dns.unreachable.end() && u->second);
+}
+
+static void noteReachable (const char *host, bool ok)
+{
+    std::lock_guard<std::mutex> g (dns.lock);
+    dns.unreachable[host] = !ok;
+}
+
 bool WiFiClient::connect(const char *host, int port)
+{
+    bool ok = connectHost (host, port);
+    noteReachable (host, ok);
+    return (ok);
+}
+
+bool WiFiClient::connectHost(const char *host, int port)
 {
     struct sockaddr_in sa;
     int sockfd;

@@ -476,6 +476,11 @@ static FILE *openMapFile (CoreMaps cm, const char *filename, const char *title)
                     Serial.printf ("%s: using stale %ld > %d secs while refreshing in background\n",
                                         filename, age, max_age);
                     installed_stale = true;
+                } else if (cm != CM_USER && hostUnreachable (backend_host)) {
+                    // don't freeze trying to download now: any age beats nothing while the backend is down
+                    (void) bgWant (fn_path.c_str(), url, bgDownloadMap, max_age, 0, 0, true);
+                    Serial.printf ("%s: backend unreachable, using old %ld > %d secs\n", filename, age, max_age);
+                    installed_stale = true;
                 } else {
                     Serial.printf ("%s too old: %ld > %d secs\n", filename, age, max_age);
                     ok = false;
@@ -657,7 +662,8 @@ static bool installFileMaps (CoreMaps cm)
         // fresh start
         invalidatePixels();
         installed_stale = false;
-        (void) cleanCache (style, 2*cm_info[cm].max_age);         // don't hammer immediately
+        if (!hostUnreachable (backend_host))                    // keep old maps to fall back on while down
+            (void) cleanCache (style, 2*cm_info[cm].max_age);     // don't hammer immediately
         if (day_fp)
             fclose(day_fp);
         if (night_fp)
