@@ -2067,6 +2067,9 @@ extern bool liveweb_fs_ready;
 extern int n_roweb, n_rwweb;
 extern void openLiveWebURL (const char *url);
 extern void openLiveWebURLEmbedded (const char *url);
+#if defined(__EMSCRIPTEN__)
+extern bool takeLiveWebURL (char *buf, size_t buf_len);
+#endif
 extern void requestLiveWebPaste (void);
 extern bool isLiveWebTouch (void);
 extern void setLiveWebKbNav (bool on);

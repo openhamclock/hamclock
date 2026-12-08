@@ -190,6 +190,13 @@ class Adafruit_RA8875 {
         // set and get current mouse position
         bool getMouse (uint16_t *x, uint16_t *y);
         void setMouse (int x, int y);
+#if defined(__EMSCRIPTEN__) && defined(_WEB_ONLY)
+        // browser build: the page reads the staged 0x00RRGGBB pixels straight out of shared wasm memory
+        const void *wasmStage(void);
+        int wasmStageW(void);
+        int wasmStageH(void);
+        int wasmStageBPP(void);
+#endif
         bool warpCursor (char dir, unsigned n, int *xp, int *yp);
 
         // set mmap'ed location and size of day and night images, size in units of uint16_t

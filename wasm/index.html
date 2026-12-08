@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>HamClock (WebAssembly)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #8a8; font: 12px monospace; }
+  #wrap { display: flex; align-items: center; justify-content: center; height: 100%; }
+  canvas { width: 800px; height: 480px; touch-action: none; outline: none; }
+  #status { position: fixed; left: 6px; bottom: 4px; opacity: .7; pointer-events: none; }
+
+  /* links HamClock opens: an in-page overlay for "embed" links, like Live Web's, and a bar
+     offering to open a link when the browser won't open a tab on its own */
+  #embed-overlay { display: none; position: fixed; inset: 3%; flex-direction: column; z-index: 1000;
+                   background: #111; border: 1px solid #888; box-shadow: 0 0 20px rgba(0,0,0,.7); }
+  #embed-header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #222;
+                  color: #eee; font: 14px sans-serif; border-bottom: 1px solid #888; }
+  #embed-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #embed-note { display: none; padding: 6px 10px; background: #442; color: #fd8; font: 12px sans-serif;
+                border-bottom: 1px solid #888; }
+  #embed-frame { flex: 1; width: 100%; border: none; background: #fff; }
+  #url-bar { display: none; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+             z-index: 1001; align-items: center; gap: 10px; max-width: 90vw; padding: 8px 12px;
+             background: #222; color: #eee; font: 14px sans-serif; border: 1px solid #888;
+             border-radius: 4px; box-shadow: 0 0 12px rgba(0,0,0,.7); }
+  #url-bar-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #embed-header button, #url-bar button { background: #333; color: #eee; border: 1px solid #888;
+             border-radius: 3px; padding: 4px 10px; font: 13px sans-serif; cursor: pointer; }
+  #embed-header button:hover, #url-bar button:hover { background: #444; }
+
+  /* why HamClock isn't running here: its server stopped or can't be reached, or it's already open
+     in another tab. Covers the page; HamClock keeps running underneath and carries on afterwards. */
+  #notice { display: none; position: fixed; inset: 0; z-index: 2000; align-items: center;
+            justify-content: center; background: rgba(0,0,0,.65); }
+  #notice-box { max-width: min(520px, 90vw); padding: 18px 22px; background: #222; color: #eee;
+                border: 1px solid #888; border-radius: 6px; box-shadow: 0 0 20px rgba(0,0,0,.8);
+                font: 15px/1.45 sans-serif; }
+  #notice-title { font-size: 19px; font-weight: bold; margin-bottom: 8px; }
+  #notice-text p { margin: 6px 0; }
+  #notice-text code { color: #fd8; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="screen" width="800" height="480" tabindex="0"></canvas></div>
+<div id="status">loading…</div>
+<div id="embed-overlay" role="dialog" aria-label="Linked page">
+  <div id="embed-header">
+    <span id="embed-title"></span>
+    <button id="embed-open">Open in new tab &#8599;</button>
+    <button id="embed-close">&#10005; Close</button>
+  </div>
+  <div id="embed-note">Taking a while to load? This site may not allow embedding; try "Open in new tab" above.</div>
+  <!-- credentialless: lets a page without COEP headers load inside this COEP page (Chromium) -->
+  <iframe id="embed-frame" credentialless referrerpolicy="no-referrer"></iframe>
+</div>
+<div id="notice" role="alert">
+  <div id="notice-box"><div id="notice-title"></div><div id="notice-text"></div></div>
+</div>
+<div id="url-bar" role="alert">
+  <span id="url-bar-text"></span>
+  <button id="url-bar-open">Open</button>
+  <button id="url-bar-close" aria-label="Dismiss">&#10005;</button>
+</div>
+<script>
+// Deployment defaults. Edit these for the host serving this page:
+//   DEFAULT_BACKEND_HOST  HamClock's -b argument
+//   DEFAULT_BACKEND_BASE  where the page actually sends backend (/ham/HamClock/...) requests:
+//     '/ohb'              a same-origin proxy prefix, as devserver.py provides
+//     '/'                 this page is served by the backend itself (same origin, no CORS needed)
+//     'https://host'      another server; works only if it sends CORS headers (docs/OHB-BACKEND.md)
+//   DEFAULT_XHTTP_BASE    where third-party https APIs that don't allow cross-origin requests
+//                         (hams.at, the Meshtastic map) are fetched through:
+//     '/xhttp'            this page's server, as devserver.py provides: /xhttp/hams.at/...
+//     ''                  straight from the browser (only works for APIs that send CORS headers)
+//   DEFAULT_TCP_BASE      the relay for plain TCP connections (HamAlert, DX clusters, APRS-IS):
+//     '/tcp'              this page's server, as devserver.py provides
+//     ''                  none: those panes report that they can't connect
+//   DEFAULT_EVENTS        a Server-Sent Events stream from this page's server, used only to tell
+//                         when the server has stopped:
+//     '/events'           as devserver.py provides; turns itself off if the server has none
+//     ''                  don't watch
+const DEFAULT_BACKEND_HOST = 'ohb.hamclock.app:80';
+const DEFAULT_BACKEND_BASE = '/ohb';
+const DEFAULT_XHTTP_BASE = '/xhttp';
+const DEFAULT_TCP_BASE = '/tcp';
+const DEFAULT_EVENTS = '/events';
+
+// All overridable in the URL: ?b=host:port  ?backend=/ohb|/|https://host  ?xhttp=/xhttp|(empty)
+//                              ?tcp=/tcp|(empty)  ?events=/events|(empty)  ?args=extra+hamclock+args
+const params = new URLSearchParams(location.search);
+const BACKEND_HOST = params.get('b') || DEFAULT_BACKEND_HOST;
+let BACKEND_BASE = params.get('backend') || DEFAULT_BACKEND_BASE;
+if (BACKEND_BASE === '/') BACKEND_BASE = location.origin;   // "/" + "/ham/..." would be protocol-relative
+BACKEND_BASE = BACKEND_BASE.replace(/\/+$/, '');
+const XHTTP_BASE = (params.has('xhttp') ? params.get('xhttp') : DEFAULT_XHTTP_BASE).replace(/\/+$/, '');
+const TCP_BASE = (params.has('tcp') ? params.get('tcp') : DEFAULT_TCP_BASE).replace(/\/+$/, '');
+const EVENTS = params.has('events') ? params.get('events') : DEFAULT_EVENTS;
+const APPDIR = '/home/web_user/.hamclock';
+
+// restarts: HamClock asks for one with -K (skip the startup countdown) and/or -0 (restore default
+// settings), as it would re-run itself natively. Those are carried across the reload in
+// sessionStorage, read once and removed, so they never end up in the URL: a bookmarked or reloaded
+// "?args=-0" would wipe the settings every time.
+const RESTART_KEY = 'hamclock-restart-args';
+let restartArgs = [];
+try {
+  restartArgs = (sessionStorage.getItem(RESTART_KEY) || '').split(' ').filter(Boolean);
+  sessionStorage.removeItem(RESTART_KEY);
+} catch (e) {}
+
+const canvas = document.getElementById('screen');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+let image = null, appW = 800, appH = 480;
+
+function status(s) { statusEl.textContent = s; }
+
+var Module = {
+  print:    (t) => { console.log(t); hcLog(t); },
+  printErr: (t) => { console.warn(t); hcLog(t); },
+  preRun: [() => {
+    Module.ENV.HC_BACKEND_BASE = BACKEND_BASE;
+    if (XHTTP_BASE) Module.ENV.HC_XHTTP_BASE = XHTTP_BASE;
+    if (TCP_BASE) Module.ENV.HC_TCP_BASE = TCP_BASE;
+  }],
+  onRuntimeInitialized: () => {
+    // persist ~/.hamclock (settings "EEPROM", cached maps) in IndexedDB
+    const FS = Module.FS;
+    FS.mkdirTree(APPDIR);
+    FS.mount(IDBFS, {}, APPDIR);         // not FS.filesystems.IDBFS: Emscripten 6.0.13 removed that
+    FS.syncfs(true, (err) => {
+      if (err) console.warn('IDBFS load', err);
+      status('starting HamClock');
+      // -e/-r/-w -1: no RESTful or Live Web servers (a page can't listen on ports)
+      // -o: log to the console instead of a file
+      // -b: backend, as on the native command line
+      Module.callMain(['-b', BACKEND_HOST, '-e', '-1', '-r', '-1', '-w', '-1', '-o',
+                       ...(params.get('args') ? params.get('args').split(' ') : []),
+                       ...restartArgs]);
+      Module._hc_input_start();
+      running = true;
+      setInterval(() => { pollURL(); pollRestart(); }, 100);
+      requestAnimationFrame(draw);
+      setInterval(() => FS.syncfs(false, (e) => e && console.warn('IDBFS save', e)), 30000);
+      addEventListener('pagehide', () => FS.syncfs(false, () => {}));
+    });
+  },
+};
+
+// copy the staged framebuffer (0x00RRGGBB words in shared wasm memory) to the canvas, only when
+// HamClock has staged a new frame. Big builds (3200x1920 is 6M pixels) make this matter.
+let lastDraw = 0, lastFrame = -1, dst32 = null;
+function draw(t) {
+  requestAnimationFrame(draw);
+  if (t - lastDraw < 100) return;            // 10 Hz is plenty for a clock
+  lastDraw = t;
+  const ptr = Module._hc_fb_pixels();
+  if (!ptr) return;
+  const frame = Module._hc_fb_frames();
+  if (frame === lastFrame) return;
+  lastFrame = frame;
+  const w = Module._hc_fb_width(), h = Module._hc_fb_height();
+  if (!image || image.width !== w || image.height !== h) {
+    canvas.width = w; canvas.height = h;
+    image = ctx.createImageData(w, h);
+    dst32 = new Uint32Array(image.data.buffer);
+    appW = Module._hc_app_width(); appH = Module._hc_app_height();
+    fitScaling();
+    status('');
+  }
+  // canvas wants bytes R,G,B,A, ie little-endian words 0xAABBGGRR: swap R and B, set alpha
+  const src = new Uint32Array(Module.HEAPU8.buffer, ptr, w * h);
+  for (let i = 0; i < src.length; i++) {
+    const p = src[i];
+    dst32[i] = 0xff000000 | (p & 0x00ff00) | (p >>> 16 & 0xff) | ((p & 0xff) << 16);
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
+// fit the whole clock in the window, keeping its shape; crisp pixels when enlarged, smooth when a
+// big build is shown smaller than its native size
+function fitScaling() {
+  const k = Math.min(innerWidth / canvas.width, innerHeight / canvas.height);
+  canvas.style.width = Math.floor(canvas.width * k) + 'px';
+  canvas.style.height = Math.floor(canvas.height * k) + 'px';
+  canvas.style.imageRendering = k * devicePixelRatio >= 1 ? 'pixelated' : 'auto';
+}
+addEventListener('resize', fitScaling);
+
+// input: events go into a lock-free queue in wasm memory (see wasm_glue.cpp); never call
+// HamClock functions that lock from this thread.
+const HCE_MOUSE = 1, HCE_TOUCH = 2, HCE_KEY = 3;
+const NAMED_KEYS = { Escape: 27, Enter: 10, Tab: 9, Delete: 127, Backspace: 8,
+                     ArrowLeft: -1, ArrowDown: -2, ArrowUp: -3, ArrowRight: -4 };
+// input before HamClock is running is dropped: the exported functions exist before the runtime
+// is ready, and calling one then aborts the whole program
+let running = false;
+function event(type, a, b, c) { if (running) Module._hc_event(type, a, b, c); }
+function appXY(e) {
+  const r = canvas.getBoundingClientRect();
+  return [Math.floor((e.clientX - r.left) * appW / r.width),
+          Math.floor((e.clientY - r.top) * appH / r.height)];
+}
+let lastMove = 0;
+canvas.addEventListener('pointermove', (e) => {
+  if (e.timeStamp - lastMove < 50) return;   // plenty for hover tooltips
+  lastMove = e.timeStamp;
+  event(HCE_MOUSE, ...appXY(e), 0);
+});
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.focus();
+  event(HCE_TOUCH, ...appXY(e), e.button > 0 ? 1 : 0);
+  e.preventDefault();
+});
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('keydown', (e) => {
+  if (e.metaKey) return;
+  let c = NAMED_KEYS[e.key];
+  if (c === undefined && e.key.length === 1) c = e.key.charCodeAt(0);
+  if (c === undefined || c > 126) return;
+  event(HCE_KEY, c, e.ctrlKey ? 1 : 0, e.shiftKey ? 1 : 0);
+  e.preventDefault();
+});
+
+// restart: HamClock's restart hook raised hc_restart_req (see wasm_glue.cpp). Save ~/.hamclock first: HamClock
+// may have just written new settings, eg after restoring a saved configuration.
+const RESTART_K = 2, RESTART_0 = 4;
+let restarting = false;
+function pollRestart() {
+  const r = Module._hc_restart_req();
+  if (!r || restarting) return;
+  restarting = true;
+  const args = [];
+  if (r & RESTART_K) args.push('-K');
+  if (r & RESTART_0) args.push('-0');
+  try { sessionStorage.setItem(RESTART_KEY, args.join(' ')); } catch (e) {}
+  status('restarting…');
+  Module.FS.syncfs(false, (err) => {
+    if (err) console.warn('IDBFS save before restart', err);
+    location.reload();
+  });
+}
+
+// links: HamClock's openURL() hands urls to this page through wasm memory (see wasm_glue.cpp), as
+// "open URL" for a new tab or "embed URL" for the in-page overlay, used for sites known to allow
+// being framed -- the same two verbs Live Web uses.
+const EMBED_OK = 'credentialless' in HTMLIFrameElement.prototype;   // see the iframe above
+const $ = (id) => document.getElementById(id);
+let embedNoteTimer = null, urlBarTimer = null, urlBarURL = null;
+
+function pollURL() {
+  const p = Module._hc_url_take();
+  if (!p) return;
+  const msg = Module.UTF8ToString(p);
+  Module._hc_url_done();
+  const sp = msg.indexOf(' ');
+  const verb = msg.slice(0, sp), url = msg.slice(sp + 1);
+  if (!/^https?:\/\//i.test(url)) {               // never javascript:, data:, file: ...
+    console.warn('HamClock: not opening ' + url);
+    return;
+  }
+  if (verb === 'embed' && EMBED_OK)
+    showEmbed(url);
+  else
+    openTab(url);
+}
+
+// browsers only let a page open a tab shortly after a click or tap ("transient user activation").
+// The url usually arrives well within that window; if not, offer it in a bar the user can click.
+function openTab(url) {
+  if (navigator.userActivation) {
+    if (navigator.userActivation.isActive) {
+      window.open(url, '_blank', 'noopener');
+      return;
+    }
+  } else {
+    const w = window.open(url, '_blank');           // older browsers: null means it was blocked
+    if (w) {
+      w.opener = null;
+      return;
+    }
+  }
+  showURLBar(url);
+}
+
+function showURLBar(url) {
+  urlBarURL = url;
+  let host = url;
+  try { host = new URL(url).host; } catch (e) {}
+  $('url-bar-text').textContent = 'HamClock wants to open ' + host;
+  $('url-bar').title = url;
+  $('url-bar').style.display = 'flex';
+  clearTimeout(urlBarTimer);
+  urlBarTimer = setTimeout(hideURLBar, 60000);
+}
+function hideURLBar() {
+  $('url-bar').style.display = 'none';
+  urlBarURL = null;
+}
+$('url-bar-open').onclick = () => {                 // a click: opening a tab is allowed here
+  if (urlBarURL) window.open(urlBarURL, '_blank', 'noopener');
+  hideURLBar();
+  canvas.focus();
+};
+$('url-bar-close').onclick = () => { hideURLBar(); canvas.focus(); };
+
+// a cross-origin frame can't tell us whether the site refused to be framed, so, like Live Web,
+// "Open in new tab" is always there and a hint appears if the page seems slow
+function showEmbed(url) {
+  $('embed-title').textContent = url;
+  $('embed-note').style.display = 'none';
+  $('embed-frame').src = url;
+  $('embed-overlay').style.display = 'flex';
+  $('embed-close').focus();
+  clearTimeout(embedNoteTimer);
+  embedNoteTimer = setTimeout(() => { $('embed-note').style.display = 'block'; }, 4000);
+}
+function hideEmbed() {
+  $('embed-overlay').style.display = 'none';
+  $('embed-frame').src = 'about:blank';             // stop it running in the background
+  clearTimeout(embedNoteTimer);
+  canvas.focus();
+}
+$('embed-open').onclick = () => {
+  window.open($('embed-frame').src, '_blank', 'noopener');
+  hideEmbed();
+};
+$('embed-close').onclick = hideEmbed;
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('embed-overlay').style.display === 'flex') hideEmbed();
+});
+
+// ---- notices covering the page --------------------------------------------------------------
+// how to start the server again depends on what started it: the launcher says so (see 'config'
+// below); until the server has said, mention both
+let startedBy = '';                     // '', 'launcher' or 'terminal'
+function howToStart() {
+  if (startedBy === 'launcher')
+    return "<p>Click <b>Start HamClock</b> in the HamClock Launcher and HamClock carries on here, " +
+           "or close this tab.</p>";
+  if (startedBy === 'terminal')
+    return "<p>Start it again and HamClock carries on here, or close this tab.</p>" +
+           "<p>From a terminal, in the folder with this page: <code>python3 devserver.py</code></p>";
+  return "<p>Start it again and HamClock carries on here, or close this tab.</p>" +
+         "<p>From the HamClock Launcher: <b>Start HamClock</b>. From a terminal, in the folder with " +
+         "this page: <code>python3 devserver.py</code></p>";
+}
+const SAVED = "<p>Your settings are saved in this browser.</p>";
+const NOTICES = {
+  stopped: ["HamClock's local communication process has stopped", () => howToStart() + SAVED],
+  lost:    ["Can't reach HamClock's local communication process",
+            () => "<p>Waiting for it to come back.</p>" + howToStart() + SAVED],
+  busy:    ["HamClock is already open in another tab",
+            () => "<p>Use that tab, or close it and HamClock will start here.</p>"],
+};
+function showNotice(kind) {
+  $('notice-title').textContent = NOTICES[kind][0];
+  $('notice-text').innerHTML = NOTICES[kind][1]();
+  $('notice').style.display = 'flex';
+}
+function hideNotice() { $('notice').style.display = 'none'; }
+
+// ---- HamClock's output to the server --------------------------------------------------------
+// Everything HamClock prints, from any of its threads, comes through Module.print. When the server
+// asks for it (devserver.py --show-hamclock-log, as the launcher runs it), send it there about once
+// a second so it appears alongside the server's own log. While the server is away, keep the most
+// recent lines and send them when it's back.
+const LOG_KEEP = 500;
+let logOn = null;                 // null until the server says; false: don't keep anything
+let logLines = [], logSending = false;
+function hcLog(t) {
+  if (logOn === false) return;
+  logLines.push(t);
+  if (logLines.length > LOG_KEEP) logLines.splice(0, logLines.length - LOG_KEEP);
+}
+setInterval(() => {
+  if (!logOn || logSending || !logLines.length) return;
+  const batch = logLines;
+  logLines = [];
+  logSending = true;
+  fetch('/log', { method: 'POST', body: batch.join('\n'),
+                  headers: { 'X-HamClock-Proxy': '1', 'Content-Type': 'text/plain' } })
+    .then((r) => { if (!r.ok) throw new Error(r.status); })
+    .catch(() => { logLines = batch.concat(logLines).slice(-LOG_KEEP); })
+    .finally(() => { logSending = false; });
+}, 1000);
+
+// ---- watch this page's server ---------------------------------------------------------------
+// The server sends "stopped" before it exits on purpose; a dropped connection without it means
+// the server crashed or the computer slept, so say so only if it lasts 3 s. Either way HamClock
+// keeps running, and the notice goes away when the server is back. A server without /events
+// (the first connection never opens) just isn't watched.
+// On each connection the server also says which hamclock.wasm it has and whether it wants
+// HamClock's output. A different build than this tab is running (the launcher was switched to
+// another size, say) means this tab is stale, so save and reload.
+function watchServer() {
+  if (!EVENTS || !window.EventSource) { logOn = false; logLines = []; return; }
+  let everOpen = false, stopped = false, lostTimer = 0, build = null, es;
+  const connect = () => {
+    es = new EventSource(EVENTS);
+    es.onopen = () => {
+      everOpen = true;
+      stopped = false;
+      clearTimeout(lostTimer);
+      lostTimer = 0;
+      hideNotice();
+    };
+    es.addEventListener('config', (e) => {
+      let c = {};
+      try { c = JSON.parse(e.data); } catch (err) {}
+      logOn = !!c.log;
+      startedBy = c.launcher ? 'launcher' : 'terminal';
+      if (!logOn) logLines = [];
+      if (c.build && build && c.build !== build) {
+        console.log('the server has a different HamClock build: reloading');
+        if (running) Module.FS.syncfs(false, () => location.reload());
+        else location.reload();
+      }
+      build = c.build || build;
+    });
+    es.addEventListener('stopped', () => {
+      stopped = true;
+      showNotice('stopped');
+      if (running) Module.FS.syncfs(false, () => {});      // save settings now, while we can
+    });
+    es.onerror = () => {
+      if (!everOpen) {
+        console.log(`${EVENTS}: not available, so not watching the server`);
+        logOn = false;
+        logLines = [];
+        es.close();
+        return;
+      }
+      if (!stopped && !lostTimer)
+        lostTimer = setTimeout(() => {
+          lostTimer = 0;
+          if (es.readyState !== EventSource.OPEN) showNotice('lost');
+        }, 3000);
+      if (es.readyState === EventSource.CLOSED)            // the browser gave up retrying
+        setTimeout(connect, 3000);
+    };
+  };
+  connect();
+}
+
+// ---- start, in one tab at a time ------------------------------------------------------------
+// Two HamClocks in one browser would share one settings file, each overwriting the other's. A
+// Web Lock, held until the tab closes or reloads, keeps that to one tab; another tab waits, and
+// starts by itself once the first one closes.
+function startHamClock() {
+  hideNotice();
+  const script = document.createElement('script');
+  script.src = 'hamclock.js';
+  document.body.appendChild(script);
+  watchServer();
+  return new Promise(() => {});                           // hold the lock for the page's life
+}
+if (navigator.locks) {
+  navigator.locks.request('hamclock', { ifAvailable: true }, (lock) => {
+    if (lock) return startHamClock();
+    status('waiting: HamClock is open in another tab');
+    showNotice('busy');
+    navigator.locks.request('hamclock', startHamClock);
+  });
+} else {
+  startHamClock();
+}
+</script>
+</body>
+</html>

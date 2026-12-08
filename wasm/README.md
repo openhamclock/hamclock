@@ -1,0 +1,260 @@
+# HamClock in a web browser (WebAssembly)
+
+The HamClock client (`../ESPHamClock`, its `_WEB_ONLY` build) compiled with
+[Emscripten](https://emscripten.org) to WebAssembly and drawn into a canvas on a web page. A small
+local Python server gives the page the headers browsers need for HamClock's threads, and passes
+its connections on to the backend and to the services browsers can't reach directly.
+
+## Why a browser version
+
+It's the same HamClock, built from the same code as the other versions, so it picks up fixes and
+new features with each build. What changes is where it runs: one build works on macOS, Windows and
+Linux in a browser people already have, with nothing to install beyond Python 3, and no X11,
+framebuffer or per-system packaging to look after. It runs inside the browser's sandbox, keeps its
+settings in the browser, and scales to fit the window. Trying HamClock, running it on a computer
+that isn't set up for development, or keeping it in a tab next to other work all become simpler.
+
+## Files
+
+- `wasm_glue.cpp`: the C++ entry points the page calls: the framebuffer, a lock-free input queue
+  drained by an input thread, links going out, and restarts (through `hamclock_restart_hook`, as
+  Vega does). Built by the `hamclock-wasm` targets only.
+- `index.html`: the page: canvas, mouse, touch and keyboard, links, saved settings, and notices
+  when its server stops or HamClock is open in another tab.
+- `devserver.py`: the local server, Python standard library only. It serves the page with the
+  COOP/COEP headers `SharedArrayBuffer` needs, proxies the backend, fetches third-party HTTPS APIs
+  (hams.at, Meshtastic), and relays the TCP connections browsers can't make (HamAlert, DX
+  clusters, APRS-IS). It listens on 127.0.0.1 only, unless told otherwise.
+- `launcher.py`: an optional window (Python with tkinter) to choose a size and a backend, start
+  and stop HamClock, and see its output.
+- `build/`: build output, ignored by git.
+
+## Prerequisites
+
+- [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) 6.0.3 (the tested
+  version), plus `make` and Python 3:
+
+  ```sh
+  git clone https://github.com/emscripten-core/emsdk.git ~/emsdk
+  ~/emsdk/emsdk install 6.0.3 && ~/emsdk/emsdk activate 6.0.3
+  ```
+
+- To run it: Python 3, and a recent Chrome, Edge, Firefox or Safari (15.2 or later). The launcher
+  also needs tkinter, which the [python.org](https://www.python.org/downloads/) installers for
+  macOS and Windows include. Homebrew's Python needs `brew install python-tk`, and Linux
+  distributions package it separately (`python3-tk`).
+
+## Build
+
+From `ESPHamClock/`, in a shell where Emscripten is set up:
+
+```sh
+source ~/emsdk/emsdk_env.sh
+make hamclock-wasm-800x480                 # or -1600x960, -2400x1440, -3200x1920 (hamclock-wasm = 800x480)
+make hamclock-wasm-all-with-launcher       # all four sizes, stripped, plus launcher.py
+```
+
+- Each size goes to `wasm/build/<size>/`: `hamclock.js`, `hamclock.wasm`, `index.html` and
+  `devserver.py`. The all-sizes target also puts `launcher.py` in `wasm/build/`, so that folder
+  can be copied to another computer as it is.
+- These targets pick Emscripten's compilers themselves, and stop at once if Emscripten isn't set
+  up.
+- Building a different size cleans first, since all sizes share the object files in
+  `ESPHamClock/`. So does a native build after a browser one.
+
+## Run
+
+With the launcher:
+
+```sh
+python3 wasm/launcher.py                   # macOS and Linux
+py wasm\launcher.py                        # Windows (python3 there usually opens the Microsoft Store)
+```
+
+Choose a size and a backend (Open HamClock Backend, hamclock.com, or your own host:port), then
+**Start HamClock**: HamClock opens in your default browser, and the window shows HamClock's output.
+**Stop HamClock** stops the server; the browser tab says so, and carries on if you start it again.
+Sizes that haven't been built are greyed out.
+
+Or run a size's server yourself and open http://localhost:8000/:
+
+```sh
+python3 wasm/build/800x480/devserver.py
+python3 wasm/build/800x480/devserver.py --backend-url http://myserver.example.com:80
+```
+
+`python3 devserver.py --help` lists its options, such as `--port`, `--tcp-allow` to let the relay
+reach a host on your own network, and `--no-tcp` to turn the relay off.
+
+Settings are kept in the browser (IndexedDB), per browser and per address, so they survive
+reloads and restarts. HamClock runs in one tab at a time: a second tab waits until the first is
+closed.
+
+## How it works
+
+### Threads and blocking
+
+HamClock is written against an Arduino emulation layer (`ArduinoLib/`), and the `_WEB_ONLY` build
+already draws into an in-memory framebuffer with no X11, so the port is mostly a browser version of
+a few `ArduinoLib` classes. The unmodified tree compiles under Emscripten as it is; the changes are
+about making it behave correctly.
+
+HamClock blocks constantly: its main loop sleeps, every backend fetch connects and then reads line
+by line, and several parts run their own threads. A browser's main thread can't block, so the
+build links with `-sPROXY_TO_PTHREAD`. All of HamClock then runs in a Web Worker, where blocking
+calls are allowed, and its `pthread_create()` calls get more workers from a pool. The browser's
+main thread only draws the canvas and collects input. Threads share memory through
+`SharedArrayBuffer`, which browsers enable only for a *cross-origin isolated* page: one served
+from localhost or over HTTPS with `Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp`. `devserver.py` sends both; any other host would have
+to as well.
+
+### Backend requests
+
+Every backend request goes through `WiFiClient`: `connect()`, a hand-written HTTP/1.0 request,
+then line and byte reads. In the browser build, `connect()` to port 80, 443 or 8080 opens no
+socket. `write()` collects the request, and the first read performs it with Emscripten's Fetch API
+as a synchronous request (allowed because HamClock runs in a worker), to the backend through
+`devserver.py`'s `/ohb` proxy. The reply is rebuilt as an HTTP/1.0 response with a correct
+`Content-Length` and read through the usual buffer, so the callers' parsing is unchanged. The
+backend protocol is unchanged too. Browsers don't let scripts set `User-Agent`, so it travels as
+`X-HamClock-UA` and `devserver.py` restores it, which keeps the backend's statistics and version
+checks working. A failed request (network error, unreachable host) comes back as a failed read,
+and HamClock shows the same messages it does natively.
+
+Two browser quirks needed care. Safari and Firefox report a failed synchronous request twice,
+which unbalances a counter in Emscripten's runtime and aborts the program; every fetch therefore
+balances that counter itself, so HamClock keeps running while its server is stopped. And browsers
+allow no timeout on a synchronous request, so a server that accepts a connection but never answers
+holds that thread until the browser gives up.
+
+HTTPS requests that HamClock makes with curl (`connectCommand()`) are fetched the same way. The
+hams.at and Meshtastic APIs send no CORS headers, so the page asks `devserver.py` to fetch them
+(`/xhttp/`), keeping curl's `-H` headers such as the hams.at API key. That proxy only fetches from
+an allowlist of hosts, and only for this page: requests need the `X-HamClock-Proxy` header (other
+sites can't send it without a preflight, which is refused), must be addressed to localhost on its
+port (against DNS rebinding), and must not come from another origin.
+
+### Display and input
+
+`_WEB_ONLY` copies its drawing into `fb_stage` whenever something changed. `wasm_glue.cpp` exports
+its address and a frame counter, and the page reads the pixels straight out of shared memory and
+puts them on the canvas, skipping unchanged frames, so even 3200x1920 costs little.
+
+Input goes the other way without locks. Calling into HamClock from the browser's main thread hangs
+the page, because HamClock's threads can hold a mutex while waiting on that thread. So the page
+only writes mouse, touch and key events into a ring buffer in shared memory, using atomics, and an
+input thread in `wasm_glue.cpp` drains it and does exactly what `liveweb.cpp` does for a Live Web
+client. Coordinates are converted from the canvas's size, so any build size and window size work.
+
+### Links
+
+`openURL()` stages the URL just as it does for a Live Web touch. The input thread passes it to the
+page through a one-entry slot, again with atomics only, and the page opens it. Browsers only let a
+page open a tab shortly after a click, so if HamClock took too long the page shows a small "HamClock
+wants to open ..." bar instead, and clicking it opens the tab. Links Live Web would show in an
+overlay get the same overlay; it relies on the `credentialless` iframe attribute to work under
+cross-origin isolation, which only Chrome and Edge support, so other browsers open those links in
+a new tab.
+
+### Restarts
+
+A program can't re-execute itself in a browser. `wasm_glue.cpp` installs `hamclock_restart_hook`,
+as Vega does, so `ESP::restart()` works out the next run's arguments as usual and hands them over.
+The hook notes `-K` and `-0` and raises a request the page watches for; the page saves
+`~/.hamclock`, keeps the two flags in `sessionStorage` (never in the URL, where a bookmark would
+reset settings every time) and reloads, and the next start gets them. Restoring a saved
+configuration and "Reset to default configuration" restart this way. The build sets
+`NO_UPGRADE`, `NO_SYSTEM_CONTROLS` and `NO_HAMCLOCK_CONTROLS`, which leave out the menu items a page
+can't honour; reloading the page restarts HamClock.
+
+### TCP relay
+
+The DX Cluster, HamAlert and Nearby APRS panes keep a telnet-style connection open, and rigctld,
+rotctld, flrig and gpsd use short TCP exchanges. Browsers can't open TCP connections, so
+`WiFiClient::connect()` to any other port goes through `devserver.py`'s relay, over plain HTTP:
+
+| Call | Request |
+|---|---|
+| `connect()` | `POST /tcp/open?host=H&port=P`, answered with a connection id or the reason it failed |
+| `write()` | `POST /tcp/send?id=N` with the bytes |
+| (background) | `GET /tcp/poll?wait=20000&ids=...`, answered as soon as data arrives on any connection, or after 20 s |
+| `stop()` | `POST /tcp/close?id=N` |
+
+One thread long-polls for all connections at once, so the relay uses a single browser connection
+however many panes are open, and reads wait on a condition variable with the usual timeouts, so the
+panes' login code works unchanged. When a connection ends, or the server goes away, reads see it
+just as they would see a socket close, and the panes reconnect on their own schedules.
+
+`devserver.py` applies the same page-only checks as for HTTPS, and connects only to public
+addresses on port 23 or 1024 and up (`--tcp-allow HOST:PORT` permits others, such as rigctld on
+`localhost:4532`). It allows 8 connections per page, closes a page's connections when it hasn't
+polled for 60 s, and logs connections but never their data, so logins stay out of the log.
+
+WebSockets were the obvious alternative, but a WebSocket's messages arrive on its thread's event
+loop, and HamClock's threads never return to theirs. Long-polling with synchronous requests suits
+a program that blocks, and needs nothing beyond Python's standard library.
+
+### The page and its server
+
+- **Settings:** `~/.hamclock` is mounted on Emscripten's IndexedDB file system. The page loads it
+  before HamClock starts and saves it every 30 seconds and when the tab closes, so settings and
+  cached maps survive reloads. They are per browser and per address.
+- **One tab at a time:** two running copies would overwrite each other's settings, so the page
+  starts HamClock only once it holds a Web Lock. A second tab says so, and starts by itself when the
+  first one closes.
+- **Watching the server:** the page keeps a Server-Sent Events connection to `devserver.py`. When
+  the server stops (Ctrl-C, or Stop in the launcher) it tells the page first, and the page saves
+  settings and covers itself with a notice saying how to start it again. If the connection simply
+  drops for more than 3 seconds, the page says it can't reach the server. Meanwhile HamClock keeps
+  running, as it would through a network outage, and the notice goes when the server is back. If a
+  different build is served when it returns, the tab saves its settings and reloads.
+- **HamClock's output:** everything HamClock prints reaches the browser console. When the launcher
+  asks for it, the page also sends it to `devserver.py`, which shows it in the launcher's window.
+- **Platform details:** WiFi always reads as connected, the time comes from the browser's clock
+  rather than NTP, and the status line shows "Web browser" in place of an IP address.
+
+### Build output
+
+Each size is `hamclock.wasm` (all of HamClock's C++; 9 to 10 MB with HamClock's default `-g`, 1.7
+to 2.6 MB after stripping, about 625 KB gzipped at 800x480) and `hamclock.js` (about 300 KB, 80 KB
+gzipped), Emscripten's generated JavaScript that loads the wasm, starts its threads, provides the
+files, clock and output HamClock expects, and implements the Fetch API. Never edit `hamclock.js`:
+the next build replaces it. The size works as for native builds (`-D_CLOCK_WxH`); app coordinates
+stay 800x480 and only the framebuffer, fonts and maps scale.
+
+### Emscripten versions
+
+6.0.3 is the tested version. 3.1.51 and 5.0.7 also work. Avoid 6.0.1 and 6.0.2: they hand the
+browser request bodies as views onto shared memory, which browsers refuse to send, so the TCP
+relay's writes fail. Versions after 6.0.3 need an LLVM newer than the current release, so they
+weren't linked here. From 7.0, libc++ stops including some headers indirectly, which
+`passwords.cpp`'s `<stdlib.h>` include takes care of.
+
+## Known limitations
+
+- **No UDP,** so the DX Cluster pane's WSJT-X and other UDP spot sources don't work.
+- **No servers:** a page can't listen on ports, so there's no RESTful API or Live Web.
+- **No hardware:** I2C/GPIO sensors aren't available.
+- **No system controls:** upgrade, Reboot/Shutdown computer and Restart/Exit/Factory reset
+  HamClock are left out of the menus. Reload the page to restart; clear the site's data to reset.
+  Restarts HamClock makes itself, such as restoring a saved configuration, work.
+- **Local devices through the relay are untested:** rigctld, rotctld, flrig and gpsd usually run on
+  your own computer or network, which the relay only reaches with `--tcp-allow`.
+- **Safari** may report that a pop-up was blocked when HamClock opens a link. Clicking the
+  address bar again opens the page.
+
+## Ideas
+
+- **UDP:** a UDP listener in `devserver.py` that queues datagrams for the page, the same way as
+  the TCP relay, would bring WSJT-X spots.
+- **Hosting:** the page could be served by a backend itself, which avoids the local server for
+  everything but the relay. A hosted relay would make connections, and carry logins, on every
+  user's behalf, so it would need thought.
+- **Installing:** a web app manifest and service worker would let it be installed on a home screen,
+  such as an iPad's, and start offline with cached maps.
+
+## More
+
+[hamclock-wasm](https://github.com/huberthickman/hamclock-wasm) has test builds and the detailed
+notes and test records this guide summarizes.
