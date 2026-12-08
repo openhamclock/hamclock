@@ -197,8 +197,10 @@ static bool bgPickEntry (time_t now, BGEntry &e)
         bool have = stat (b.fn_path.c_str(), &sbuf) == 0;
         if (b.force || b.force_now) {
             bool want = b.force_now || !have || now - sbuf.st_mtime > b.max_age;
-            b.force = b.force_now = false;
-            if (want && now - b.last_try >= BG_RETRY_S) {
+            if (!want)
+                b.force = false;
+            else if (now - b.last_try >= BG_RETRY_S) {     // else keep the request until then
+                b.force = b.force_now = false;
                 b.done = true;
                 b.last_try = now;
                 e = b;
@@ -210,7 +212,7 @@ static bool bgPickEntry (time_t now, BGEntry &e)
         // learn the period from the last two wants; after just one, guess the caller comes back at max_age
         long period = b.prev_want ? b.last_want - b.prev_want : b.max_age;
         time_t next_want = b.last_want + period;
-        if (now > next_want + period) {
+        if (now > next_want + period && !b.force && !b.force_now) {
             bg_entries.erase (bg_entries.begin() + i--);        // caller stopped wanting it
             continue;
         }
@@ -220,6 +222,7 @@ static bool bgPickEntry (time_t now, BGEntry &e)
         b.done = true;
         if (have && next_want + lead - sbuf.st_mtime <= b.max_age)
             continue;                           // will still be fresh at next want, with some slack
+        b.force = b.force_now = false;          // this download answers any waiting request too
         b.last_try = now;
         e = b;
         return (true);
