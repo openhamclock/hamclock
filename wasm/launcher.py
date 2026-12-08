@@ -29,7 +29,8 @@ except ImportError:
     sys.exit(MISSING_TK)
 
 APP = 'HamClock Launcher (Universal/WebAssembly)'
-REPO = 'https://github.com/huberthickman/hamclock-wasm'
+REPO = 'https://github.com/openhamclock/hamclock'
+README = REPO + '/blob/main/wasm/README.md'      # the browser build's guide
 SIZES = ['800x480', '1600x960', '2400x1440', '3200x1920']
 BACKENDS = [                                # (setting, label, host:port)
     ('ohb', 'Open HamClock Backend (ohb.hamclock.app:80)', 'ohb.hamclock.app:80'),
@@ -145,7 +146,7 @@ class Launcher:
         bar.add_cascade(label='Edit', menu=editm, underline=0)
 
         helpm = tk.Menu(bar, tearoff=False)
-        helpm.add_command(label='README on GitHub', command=lambda: webbrowser.open(REPO + '#readme'))
+        helpm.add_command(label='README on GitHub', command=lambda: webbrowser.open(README))
         helpm.add_command(label='About ' + APP, command=self.about)
         bar.add_cascade(label='Help', menu=helpm, underline=0)
         self.root.config(menu=bar)
