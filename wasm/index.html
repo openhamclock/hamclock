@@ -158,9 +158,8 @@ function draw(t) {
   lastDraw = t;
   const ptr = Module._hc_fb_pixels();
   if (!ptr) return;
-  const frame = Module._hc_fb_frames();
-  if (frame === lastFrame) return;
-  lastFrame = frame;
+  const seq1 = Module._hc_fb_frames();
+  if ((seq1 & 1) || seq1 === lastFrame) return;
   const w = Module._hc_fb_width(), h = Module._hc_fb_height();
   if (!image || image.width !== w || image.height !== h) {
     canvas.width = w; canvas.height = h;
@@ -176,6 +175,8 @@ function draw(t) {
     const p = src[i];
     dst32[i] = 0xff000000 | (p & 0x00ff00) | (p >>> 16 & 0xff) | ((p & 0xff) << 16);
   }
+  if (Module._hc_fb_frames() !== seq1) return; // fbThread wrote during copy; retry next rAF
+  lastFrame = seq1;
   ctx.putImageData(image, 0, 0);
 }
 

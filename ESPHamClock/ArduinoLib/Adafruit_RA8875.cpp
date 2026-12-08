@@ -41,7 +41,8 @@
 #include "Adafruit_RA8875.h"
 
 #if defined(_IS_WASM)
-extern volatile uint32_t wasm_frames;           // count of staged frames, read by the page
+#include <atomic>
+extern std::atomic<uint32_t> wasm_frames;       // seqlock counter of staged frames (even = stable)
 #endif
 
 
@@ -2579,11 +2580,15 @@ void Adafruit_RA8875::fbThread ()
             // show any changes
             pthread_mutex_lock (&fb_lock);
                 if (fb_dirty || pr_draw) {
+#if defined(_IS_WASM)
+                    uint32_t seq = wasm_frames.load(std::memory_order_relaxed);
+                    wasm_frames.store(seq + 1, std::memory_order_release); // odd: write in progress
+#endif
                     drawCanvas();
                     fb_dirty = false;
                     pr_draw = false;
 #if defined(_IS_WASM)
-                    wasm_frames++;              // tells the page there is something new to show
+                    wasm_frames.store(seq + 2, std::memory_order_release); // even: stable frame
 #endif
                 }
             pthread_mutex_unlock (&fb_lock);
@@ -2618,7 +2623,7 @@ void Adafruit_RA8875::drawCanvas()
 
 #if defined(_IS_WASM)
 // _WEB_ONLY browser build accessors, see wasm_glue.cpp
-volatile uint32_t wasm_frames;
+std::atomic<uint32_t> wasm_frames{0};
 const void *Adafruit_RA8875::wasmStage(void) { return (fb_stage); }
 int Adafruit_RA8875::wasmStageW(void) { return (FB_XRES); }
 int Adafruit_RA8875::wasmStageH(void) { return (FB_YRES); }

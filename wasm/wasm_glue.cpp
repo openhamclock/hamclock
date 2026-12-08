@@ -127,9 +127,9 @@ EMSCRIPTEN_KEEPALIVE int hc_fb_width (void)         { return (tft.wasmStageW());
 EMSCRIPTEN_KEEPALIVE int hc_fb_height (void)        { return (tft.wasmStageH()); }
 EMSCRIPTEN_KEEPALIVE int hc_fb_bpp (void)           { return (tft.wasmStageBPP()); }
 
-// increments each time new pixels are staged, so the page can skip redrawing unchanged frames
-extern volatile uint32_t wasm_frames;
-EMSCRIPTEN_KEEPALIVE uint32_t hc_fb_frames (void)   { return (wasm_frames); }
+// seqlock counter of staged frames (even = stable), so the page skips unchanged or mid-write frames
+extern std::atomic<uint32_t> wasm_frames;
+EMSCRIPTEN_KEEPALIVE uint32_t hc_fb_frames (void)   { return (wasm_frames.load(std::memory_order_acquire)); }
 
 // app coordinate size, ie, what touch and mouse coordinates are in
 EMSCRIPTEN_KEEPALIVE int hc_app_width (void)        { return (tft.width()); }

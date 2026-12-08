@@ -7,6 +7,7 @@
 #include "WiFiClient.h"
 
 #if defined(_IS_WASM)
+#include <atomic>
 #include <string>
 #include <vector>
 #include <map>
@@ -38,7 +39,7 @@
  *     holds this thread until the browser gives up.
  */
 
-static int wasm_next_fd = 100000;         // fake fds for virtual connections, never passed to libc
+static std::atomic<int> wasm_next_fd{100000}; // fake fds for virtual connections, never passed to libc
 
 /* emscripten_fetch() in synchronous mode, for every request this file makes.
  *
@@ -365,6 +366,7 @@ static void *relayPoller (void *)
 
 bool WiFiClient::relayConnect (const char *host, int port)
 {
+    pthread_mutex_lock (&relay_lock);
     if (!relay_sid[0]) {
         uint8_t r[16];
         if (getentropy (r, sizeof(r)) != 0)
@@ -373,6 +375,7 @@ bool WiFiClient::relayConnect (const char *host, int port)
         for (size_t i = 0; i < sizeof(r); i++)
             snprintf (relay_sid + 2*i, 3, "%02x", r[i]);
     }
+    pthread_mutex_unlock (&relay_lock);
 
     std::string q = "host=";
     for (const char *c = host; *c; c++) {
