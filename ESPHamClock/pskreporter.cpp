@@ -990,6 +990,10 @@ bool checkPSKTouch (const SCoord &s, const SBox &box)
 
         } else {
 
+            // query settings, to see whether they change
+            uint8_t old_mask = psk_mask;
+            uint16_t old_maxage = psk_maxage_mins;
+
             // set new mode mask;
             psk_mask = psk_set ? PSKMB_PSK : (wspr_set ? PSKMB_WSPR : PSKMB_RBN);
             if (ofDE_set)
@@ -1042,8 +1046,14 @@ bool checkPSKTouch (const SCoord &s, const SBox &box)
             // persist
             savePSKState();
 
-            // refresh with new criteria
-            updatePSKReporter (box, true);
+            // fetch only for a new query; bands and how to show are applied when drawing, so show
+            // them now instead of after a fetch and the map redraw that follows it
+            if (psk_mask != old_mask || psk_maxage_mins != old_maxage)
+                updatePSKReporter (box, true);
+            else {
+                drawPSKPane (box);
+                scheduleMapRedraw();
+            }
         }
     }
 
