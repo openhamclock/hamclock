@@ -96,6 +96,14 @@
           "distribution": "Roku Channel Store / Direct Sideload",
           "url": "https://github.com/openhamclock/roku-viewer-for-hamclock",
           "notes": "Thin-client viewer channel streaming HamClock over local network WebSocket from an existing web instance."
+        },
+        {
+          "name": "Desktop & Mobile Web Browsers (WebAssembly)",
+          "provider": "Chrome, Edge, Firefox, Safari",
+          "category": "Browser",
+          "status": "Supported",
+          "distribution": "Source build (wasm/) with local Python devserver/launcher",
+          "notes": "Runs HamClock compiled with Emscripten in a Web Worker with SharedArrayBuffer."
         }
       ],
       "os_tested": [
@@ -160,13 +168,19 @@
           "min_version": "Roku OS 11.0 or newer",
           "status": "Supported",
           "notes": "Thin-client viewer channel connects via WebSocket to a local HamClock instance."
+        },
+        {
+          "name": "WebAssembly (Browser)",
+          "min_version": "Chrome, Edge, Firefox, or Safari 15.2+",
+          "status": "Supported",
+          "notes": "Cross-platform browser build served locally via wasm/devserver.py or wasm/launcher.py (macOS, Windows, Linux)."
         }
       ]
     },
     "beta": {
-      "version": "v4.34b02.0",
-      "release_url": "https://github.com/openhamclock/hamclock/releases/tag/v4.34b02.0",
-      "updated": "2026-11-25",
+      "version": "v4.35b00.0",
+      "release_url": "https://github.com/openhamclock/hamclock/releases/tag/v4.35b00.0",
+      "updated": "2026-12-07",
       "devices_tested": [
         {
           "name": "Inovato Quadra",
@@ -258,6 +272,14 @@
           "distribution": "Roku Channel Store / Direct Sideload",
           "url": "https://github.com/openhamclock/roku-viewer-for-hamclock",
           "notes": "Thin-client viewer channel streaming HamClock over local network WebSocket from an existing web instance."
+        },
+        {
+          "name": "Desktop & Mobile Web Browsers (WebAssembly)",
+          "provider": "Chrome, Edge, Firefox, Safari",
+          "category": "Browser",
+          "status": "Supported",
+          "distribution": "Source build (wasm/) with local Python devserver/launcher",
+          "notes": "Runs HamClock compiled with Emscripten in a Web Worker with SharedArrayBuffer."
         }
       ],
       "os_tested": [
@@ -322,6 +344,12 @@
           "min_version": "Roku OS 11.0 or newer",
           "status": "Supported",
           "notes": "Thin-client viewer channel connects via WebSocket to a local HamClock instance."
+        },
+        {
+          "name": "WebAssembly (Browser)",
+          "min_version": "Chrome, Edge, Firefox, or Safari 15.2+",
+          "status": "Supported",
+          "notes": "Cross-platform browser build served locally via wasm/devserver.py or wasm/launcher.py (macOS, Windows, Linux)."
         }
       ]
     }

@@ -18,7 +18,9 @@ that isn't set up for development, or keeping it in a tab next to other work all
 
 - `wasm_glue.cpp`: the C++ entry points the page calls: the framebuffer, a lock-free input queue
   drained by an input thread, links going out, and restarts (through `hamclock_restart_hook`, as
-  Vega does). Built by the `hamclock-wasm` targets only.
+  Vega does).
+- `CMakeLists.txt`: out-of-tree Emscripten CMake build; reads source lists from `ESPHamClock/`
+  Makefiles so they stay in sync.
 - `index.html`: the page: canvas, mouse, touch and keyboard, links, saved settings, and notices
   when its server stops or HamClock is open in another tab.
 - `devserver.py`: the local server, Python standard library only. It serves the page with the
@@ -32,7 +34,7 @@ that isn't set up for development, or keeping it in a tab next to other work all
 ## Prerequisites
 
 - [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) 6.0.3 (the tested
-  version), plus `make` and Python 3:
+  version), plus `cmake` and Python 3:
 
   ```sh
   git clone https://github.com/emscripten-core/emsdk.git ~/emsdk
@@ -46,21 +48,26 @@ that isn't set up for development, or keeping it in a tab next to other work all
 
 ## Build
 
-From `ESPHamClock/`, in a shell where Emscripten is set up:
+From the repository root, in a shell where Emscripten is set up:
 
 ```sh
 source ~/emsdk/emsdk_env.sh
-make hamclock-wasm-800x480                 # or -1600x960, -2400x1440, -3200x1920 (hamclock-wasm = 800x480)
-make hamclock-wasm-all-with-launcher       # all four sizes, stripped, plus launcher.py
+emcmake cmake -S wasm -B wasm/build/800x480 -DHC_SIZE=800x480
+cmake --build wasm/build/800x480 -j
 ```
 
-- Each size goes to `wasm/build/<size>/`: `hamclock.js`, `hamclock.wasm`, `index.html` and
-  `devserver.py`. The all-sizes target also puts `launcher.py` in `wasm/build/`, so that folder
-  can be copied to another computer as it is.
-- These targets pick Emscripten's compilers themselves, and stop at once if Emscripten isn't set
-  up.
-- Building a different size cleans first, since all sizes share the object files in
-  `ESPHamClock/`. So does a native build after a browser one.
+- Valid `HC_SIZE` values are `800x480` (default), `1600x960`, `2400x1440`, and `3200x1920`.
+- Each size builds out-of-tree into `wasm/build/<size>/` and stages `hamclock.js`,
+  `hamclock.wasm`, `index.html`, and `devserver.py` there. Because each size has its own build
+  directory, building multiple sizes does not clobber object files or interfere with native builds
+  in `ESPHamClock/`.
+- To strip debug info for distribution (~9 MB down to ~2 MB), run Binaryen's `wasm-opt` from
+  `emsdk`:
+  ```sh
+  "$(em-config BINARYEN_ROOT)/bin/wasm-opt" \
+    --enable-threads --enable-bulk-memory --enable-mutable-globals --enable-sign-ext \
+    --strip-debug -O2 wasm/build/800x480/hamclock.wasm -o wasm/build/800x480/hamclock.wasm
+  ```
 
 ## Run
 
