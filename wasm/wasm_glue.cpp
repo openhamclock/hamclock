@@ -50,10 +50,12 @@ static void dispatch (const HCEvent &e)
         if (e.a < 0 || e.a >= tft.width() || e.b < 0 || e.b >= tft.height())
             break;
         tft.setMouse (e.a, e.b);
+        pthread_mutex_lock (&wifi_tt_lock);
         wifi_tt_s.x = e.a;
         wifi_tt_s.y = e.b;
         wifi_tt_live = true;                    // N.B. before wifi_tt, see liveweb.cpp
         wifi_tt = e.c ? TT_TAP_BX : TT_TAP;
+        pthread_mutex_unlock (&wifi_tt_lock);
         break;
 
     case HCE_KEY:                               // a: HamClock char (see CHAR_* in ArduinoLib.h)
@@ -62,11 +64,19 @@ static void dispatch (const HCEvent &e)
     }
 }
 
-// restart request for the page: 0 none, else RESTART_REQ | RESTART_K | RESTART_0
-#define RESTART_REQ 1
-#define RESTART_K   2                           // skip the startup countdown (-K)
-#define RESTART_0   4                           // restore default settings (-0)
+// restart/exit request for the page: 0 none, else RESTART_REQ | RESTART_K | RESTART_0 | RESTART_EXIT
+#define RESTART_REQ  1
+#define RESTART_K    2                          // skip the startup countdown (-K)
+#define RESTART_0    4                          // restore default settings (-0)
+#define RESTART_EXIT 8                          // HamClock exited (doExit / fatalError)
 static std::atomic<int> restart_req;
+
+void wasm_request_exit (void)
+{
+    restart_req.store (RESTART_EXIT, std::memory_order_release);
+    for (;;)
+        usleep (1000000);
+}
 
 /* hamclock_restart_hook: ESP::restart() calls this with the arguments for the next run instead of
  * execvp(). Ask the page to restart HamClock by reloading itself, carrying over -K and -0 (the

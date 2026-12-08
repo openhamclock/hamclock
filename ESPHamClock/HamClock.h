@@ -3823,8 +3823,12 @@ extern TouchType checkKBWarp (SCoord &s);
 extern TouchType wifi_tt;
 extern SCoord wifi_tt_s;
 extern bool wifi_tt_live;
+extern pthread_mutex_t wifi_tt_lock;
 extern bool wifi_kb_live;
 extern bool cur_touch_live;
+#if defined(_IS_WASM)
+extern void wasm_request_exit (void);
+#endif
 
 
 

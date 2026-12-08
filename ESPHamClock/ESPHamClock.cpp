@@ -110,6 +110,7 @@ static RotMsg_t rot_msg = ROTM_RSSI;
 TouchType wifi_tt;
 SCoord wifi_tt_s;
 bool wifi_tt_live;                     // whether the pending wifi_tt came from a Live Web client,
+pthread_mutex_t wifi_tt_lock = PTHREAD_MUTEX_INITIALIZER;
                                         // set alongside wifi_tt/wifi_tt_s by setLiveTouch() and
                                         // consumed atomically with them below in checkTouch() --
                                         // see isLiveWebTouch() in liveweb.cpp for why this can't
@@ -959,6 +960,7 @@ static void checkTouch()
     SCoord s;
 
     // check for remote and local touch
+    pthread_mutex_lock (&wifi_tt_lock);
     if (wifi_tt != TT_NONE) {
         // save and reset remote touch, along with whether it came from a Live Web client --
         // captured here in lockstep with wifi_tt/wifi_tt_s themselves rather than queried later
@@ -971,7 +973,9 @@ static void checkTouch()
         wifi_tt = TT_NONE;
         cur_touch_live = wifi_tt_live;
         wifi_tt_live = false;
+        pthread_mutex_unlock (&wifi_tt_lock);
     } else {
+        pthread_mutex_unlock (&wifi_tt_lock);
         // check tap
         tt = readCalTouch (s);
         if (tt == TT_NONE)
@@ -2919,6 +2923,8 @@ void doExit()
 #if defined(_IS_ANDROID)
     android_request_exit();
     for(;;);
+#elif defined(_IS_WASM)
+    wasm_request_exit();
 #else
     _exit(0);
 #endif

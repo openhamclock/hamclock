@@ -81,13 +81,26 @@ TCP_ALLOW = {a.lower() for a in args.tcp_allow}
 TCP_UPSTREAM = {k.lower(): v for k, v in (u.split('=', 1) for u in args.tcp_upstream)}
 
 
-def fetch(url, headers):
-    """GET url, return (status, headers, body); upstream HTTP errors are passed through."""
+MAX_FETCH_BYTES = 32 << 20        # cap upstream response size
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(
+            req.full_url, code, f'redirect to {newurl} blocked', headers, fp)
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def fetch(url, headers, data=None):
+    """GET/POST url without following redirects; upstream HTTP errors are passed through."""
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as r:
-            return r.status, r.headers, r.read()
+        req = urllib.request.Request(url, data=data, headers=headers)
+        with _OPENER.open(req, timeout=30) as r:
+            return r.status, r.headers, r.read(MAX_FETCH_BYTES)
     except urllib.error.HTTPError as e:
-        return e.code, e.headers, e.read()
+        return e.code, e.headers, e.read(MAX_FETCH_BYTES) if e.fp else b''
 
 
 # ------------------------------------------------------------------------------------------------
@@ -241,6 +254,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if self.path.startswith('/ohb/'):
+            return self.backend(self.path[len('/ohb'):], post=True)
         if self.path.startswith('/tcp/'):
             return self.tcp('POST')
         if self.path == '/log':
@@ -256,10 +271,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def backend(self, sub):
+    def backend(self, sub, post=False):
         ua = self.headers.get('X-HamClock-UA', '')
-        sys.stderr.write(f'BACKEND {sub}  ua={"yes" if ua else "no"}\n')
+        sys.stderr.write(f'BACKEND {"POST " if post else ""}{sub}  ua={"yes" if ua else "no"}\n')
+        if post:
+            why = self.not_our_page()
+            if why:
+                return self.send_error(403, why)
+            n = min(int(self.headers.get('Content-Length') or 0), 1 << 20)
+            body = self.rfile.read(n) if n > 0 else b''
+        else:
+            body = None
         if args.backend_dir:
+            if post:
+                return self.send_error(405)
             base = os.path.realpath(args.backend_dir)
             fn = os.path.realpath(os.path.join(base, sub.split('?')[0].lstrip('/')))
             if os.path.commonpath([base, fn]) == base and os.path.isfile(fn):
@@ -269,8 +294,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         headers = {'User-Agent': ua or 'HamClock-wasm'}
         if self.headers.get('If-Modified-Since'):
             headers['If-Modified-Since'] = self.headers['If-Modified-Since']
+        if post and self.headers.get('Content-Type'):
+            headers['Content-Type'] = self.headers['Content-Type']
         try:
-            self.reply(*fetch((args.backend_url or 'http://ohb.hamclock.app').rstrip('/') + sub, headers))
+            self.reply(*fetch((args.backend_url or 'http://ohb.hamclock.app').rstrip('/') + sub,
+                              headers, data=body))
         except Exception as e:
             self.send_error(502, str(e))
 
