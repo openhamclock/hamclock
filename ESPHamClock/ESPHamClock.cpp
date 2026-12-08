@@ -276,6 +276,14 @@ static void showDefines(void)
         _PR_MAC(NO_HAMCLOCK_CONTROLS);
     #endif
 
+    #if defined(NO_NTP)
+        _PR_MAC(NO_NTP);
+    #endif
+
+    #if defined(OPEN_URL_VIA_LIVEWEB)
+        _PR_MAC(OPEN_URL_VIA_LIVEWEB);
+    #endif
+
     #if defined(_SUPPORT_KX3)
         _PR_MAC(_SUPPORT_KX3);
     #endif
