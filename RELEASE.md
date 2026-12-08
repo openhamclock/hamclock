@@ -61,6 +61,9 @@ gh workflow run release.yml -f tag_name=v4.32.0 -f build_vega=false
 # Optional: also build the Vega aarch64 package (armv7 only by default):
 gh workflow run release.yml -f tag_name=v4.32.0 -f build_vega_aarch64=true
 
+# Optional: skip the WebAssembly (browser) bundle:
+gh workflow run release.yml -f tag_name=v4.32.0 -f build_wasm=false
+
 # Optional: target a specific branch (defaults to main)
 gh workflow run release.yml --ref main -f tag_name=v4.32.0
 ```
@@ -88,6 +91,7 @@ gh workflow run
 | `push_amazon_appstore` | choice (`true`, `false`) | `true` | When `true`, uploads the Android APK and Vega OS package (`.vpkg`) to the Amazon Appstore. |
 | `build_vega` | choice (`true`, `false`) | `true` | When `true`, builds the Vega OS (Fire TV) package (`.vpkg`) and attaches it to the GitHub release. A Vega build failure doesn't stop the release. |
 | `build_vega_aarch64` | choice (`false`, `true`) | `false` | When `true`, also builds the Vega aarch64 package. No arm64 Vega device is known, so only armv7 is built by default. Both arches can share one build number, so aarch64 can be added later. |
+| `build_wasm` | choice (`true`, `false`) | `true` | When `true`, builds and strips all four WebAssembly browser sizes and attaches `hamclock-wasm-<tag>.zip` to the GitHub release. A Wasm build failure doesn't stop the release. |
 | `amazon_submit_for_review` | choice (`false`, `true`, `auto`) | `false` | When `false`, the upload is left as a draft upcoming version (`--skip-commit`), so DRM can be set in the console before submitting by hand. `true` submits directly for review. `auto` submits stable tags directly for review and leaves beta tags as a draft for Live App Testing (LAT). |
 
 ### Monitoring the Workflow

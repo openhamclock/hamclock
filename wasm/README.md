@@ -71,6 +71,19 @@ cmake --build wasm/build/800x480 -j
 
 ## Run
 
+### From a release archive
+
+Download `hamclock-wasm-<tag>.zip` from the [GitHub Releases](https://github.com/openhamclock/hamclock/releases) page, unzip it, and run from inside the unzipped folder:
+
+```sh
+python3 launcher.py                        # macOS and Linux
+py launcher.py                             # Windows (python3 there usually opens the Microsoft Store)
+```
+
+Or run one size directly without tkinter (`python3 1600x960/devserver.py`) and open http://localhost:8000/.
+
+### From a source build
+
 With the launcher:
 
 ```sh
