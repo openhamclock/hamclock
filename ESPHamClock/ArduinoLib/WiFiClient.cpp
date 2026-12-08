@@ -136,6 +136,8 @@ bool WiFiClient::wasmPerform()
             const char *xb = getenv ("HC_XHTTP_BASE");
             if (be && be[0] && host == backend_host) {
                 url = std::string (be) + path;
+                hdrs.push_back ("X-HamClock-Proxy");
+                hdrs.push_back ("1");
             } else if (xb && xb[0]) {
                 url = std::string (xb) + "/" + hostpath;
                 hdrs.push_back ("X-HamClock-Proxy");
@@ -373,7 +375,11 @@ static void *relayPoller (void *)
             }
             auto it = relay_conns.find (id);
             if (it != relay_conns.end()) {
-                it->second.rx.append (resp, nl + 1, (size_t)len);
+                static const size_t RELAY_MAX_RX = 1u << 20;
+                if (it->second.rx.size() + (size_t)len <= RELAY_MAX_RX)
+                    it->second.rx.append (resp, nl + 1, (size_t)len);
+                else
+                    it->second.eof = true;
                 if (eof)
                     it->second.eof = true;
             }

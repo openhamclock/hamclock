@@ -137,7 +137,7 @@ var Module = {
       // -o: log to the console instead of a file
       // -b: backend, as on the native command line
       Module.callMain(['-b', BACKEND_HOST, '-e', '-1', '-r', '-1', '-w', '-1', '-o',
-                       ...(params.get('args') ? params.get('args').split(' ') : []),
+                       ...(params.get('args') ? params.get('args').trim().split(/\s+/).filter(Boolean) : []),
                        ...restartArgs]);
       Module._hc_input_start();
       running = true;

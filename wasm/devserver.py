@@ -77,6 +77,8 @@ XHTTP_HOSTS = set() if args.no_xhttp else \
     {'hams.at', 'meshtastic.liamcottle.net'} | {h.lower() for h in args.xhttp_allow}
 XHTTP_UPSTREAM = dict(u.split('=', 1) for u in args.xhttp_upstream)
 OUR_HOSTS = {f'{n}:{args.port}' for n in ('localhost', '127.0.0.1', '[::1]')} | set(args.allow_host)
+if args.port == 80:
+    OUR_HOSTS |= {'localhost', '127.0.0.1', '[::1]'}
 TCP_ALLOW = {a.lower() for a in args.tcp_allow}
 TCP_UPSTREAM = {k.lower(): v for k, v in (u.split('=', 1) for u in args.tcp_upstream)}
 
@@ -177,6 +179,9 @@ def tcp_reaper():
                 if now - tcp_seen.get(c.sid, c.t0) > TCP_PAGE_GONE:
                     c.finish('closed: page went away')
                     del tcp_conns[c.id]
+            active_sids = {c.sid for c in tcp_conns.values()}
+            for s in [k for k, ts in tcp_seen.items() if now - ts > TCP_PAGE_GONE and k not in active_sids]:
+                del tcp_seen[s]
 
 
 def tcp_destination(host, port):
@@ -274,10 +279,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def backend(self, sub, post=False):
         ua = self.headers.get('X-HamClock-UA', '')
         sys.stderr.write(f'BACKEND {"POST " if post else ""}{sub}  ua={"yes" if ua else "no"}\n')
+        why = self.not_our_page()
+        if why:
+            return self.send_error(403, why)
         if post:
-            why = self.not_our_page()
-            if why:
-                return self.send_error(403, why)
             n = min(int(self.headers.get('Content-Length') or 0), 1 << 20)
             body = self.rfile.read(n) if n > 0 else b''
         else:
@@ -413,7 +418,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if method == 'POST' else b''
 
         if op == 'open':
-            host, port = q.get('host', '').lower(), int(q.get('port') or 0)
+            try:
+                port = int(q.get('port') or 0)
+            except ValueError:
+                return self.text(400, 'bad port')
+            host = q.get('host', '').lower()
             with tcp_cond:
                 tcp_seen[sid] = time.time()
                 n = sum(1 for c in tcp_conns.values() if c.sid == sid)
@@ -440,13 +449,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             threading.Thread(target=c.reader, daemon=True).start()
             return self.text(200, 'OK', str(c.id).encode())
 
-        cid = int(q.get('id') or 0)
+        try:
+            cid = int(q.get('id') or 0)
+        except ValueError:
+            return self.text(400, 'bad id')
         if op == 'send':
             with tcp_cond:
                 c = tcp_conns.get(cid)
                 if not c or c.sid != sid or c.eof:
                     return self.text(410, 'not connected')
             try:
+                if not select.select([], [c.sock], [], 10)[1]:
+                    raise TimeoutError('send timed out')
                 c.sock.sendall(body)
             except OSError as e:
                 with tcp_cond:
@@ -468,7 +482,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # as frames of "ID LENGTH EOF\n" followed by LENGTH bytes, EOF being 1 once the connection
         # has ended and this is the last of its data. ids lists the connections the page thinks are
         # open; any this server doesn't have (it restarted, or reaped them) are reported ended.
-        wait = min(max(int(q.get('wait') or 0), 0), TCP_POLL_MAX * 1000) / 1000
+        try:
+            wait_ms = int(q.get('wait') or 0)
+        except ValueError:
+            return self.text(400, 'bad wait')
+        wait = min(max(wait_ms, 0), TCP_POLL_MAX * 1000) / 1000
         ids = {int(i) for i in q.get('ids', '').split(',') if i.isdigit()}
         out = bytearray()
         with tcp_cond:
