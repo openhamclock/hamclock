@@ -450,8 +450,6 @@ static void *daemon_worker(void *arg) {
     std::string roVal = std::to_string(dargs->roPort);
     std::string restFlag = "-e";
     std::string restVal = std::to_string(dargs->restPort);
-    std::string throtFlag = "-t";
-    std::string throtVal = "80";
     std::string skipFlag = "-k";
     std::string bFlag = "-b";
     std::string bVal = dargs->backendHost;
@@ -480,8 +478,6 @@ static void *daemon_worker(void *arg) {
     argv.push_back(const_cast<char *>(roVal.c_str()));
     argv.push_back(const_cast<char *>(restFlag.c_str()));
     argv.push_back(const_cast<char *>(restVal.c_str()));
-    argv.push_back(const_cast<char *>(throtFlag.c_str()));
-    argv.push_back(const_cast<char *>(throtVal.c_str()));
 
     if (!forceSetup && !countdownSetup) {
         argv.push_back(const_cast<char *>(skipFlag.c_str()));

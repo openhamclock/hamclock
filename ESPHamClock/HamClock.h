@@ -1024,6 +1024,7 @@ extern bool recalBMEPres (BMEIndex device, float new_corr);
  */
 
 extern bool newVersionIsAvailable (char *nv, uint16_t nvl);
+extern bool bgVersionCheck (const char *fn_path, const char *url, int min_size, int to_ms);
 extern bool askOTAupdate(char *new_ver, bool show_pending, bool def_yes);
 extern void doOTAupdate(const char *ver);
 
@@ -1336,6 +1337,14 @@ extern void doNCDXFBoxTouch (TouchType tt, const SCoord &s);
 
 extern FILE *openCachedFile (const char *fn, const char *url, int max_age, int min_size, int to_ms = 0);
 extern bool cleanCache (const char *contains, int max_age);
+typedef bool (*BGDownload) (const char *fn_path, const char *url, int min_size, int to_ms);
+extern bool bgWant (const char *fn_path, const char *url, BGDownload dl, int max_age, int min_size, int to_ms,
+    bool force);
+extern bool onBGThread (void);
+extern void bgFetchNow (const char *fn_path, const char *url, BGDownload dl, int max_age);
+extern char *bgReadChanged (const char *fn_path, time_t since, time_t *mtime, size_t max_len);
+extern bool bgWriteFile (const char *fn_path, const char *text);
+extern bool getFileLine (FILE *fp, char line[], int line_len, uint16_t *ll);
 
 
 
@@ -3942,6 +3951,9 @@ extern void sendUserAgent (WiFiClient &client);
 extern void httpHCGET (WiFiClient &client, const char *server, const char *hc_page);
 extern void httpHCGET (WiFiClient &client, const char *server, const char *hc_page, time_t if_modified_since);
 extern bool downloadZFile (WiFiClient &client, const char *filename, long len);
+extern bool staleMapRefreshed (void);
+extern bool nextRotMapReady (void);
+extern void prefetchNextRotMap (void);
 extern bool connecthttpsHCGET (WiFiClient &client, const char *server, const char *hc_page);
 extern bool httpSkipHeader (WiFiClient &client);
 extern bool httpSkipHeader (WiFiClient &client, int *http_status);

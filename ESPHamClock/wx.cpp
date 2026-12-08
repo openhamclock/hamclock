@@ -91,11 +91,11 @@ static bool windDeg2Name (float deg, char dirname[4])
     return (dirname[0] != '?');
 }
 
-/* download world wx grid data into wwt.table every 
+/* load world wx grid data into wwt.table from its cached copy, which the background thread keeps fresh.
  */
 static bool retrieveWorldWx(void)
 {
-    WiFiClient ww_client;
+    FILE *ww_fp = NULL;
     bool ok = false;
 
     // reset table
@@ -106,11 +106,7 @@ static bool retrieveWorldWx(void)
     Serial.printf ("WWX: %s\n", ww_page);
 
     // get
-    if (ww_client.connect(backend_host, backend_port)) {
-        updateClocks(false);
-
-        // query web page
-        httpHCGET (ww_client, backend_host, ww_page);
+    if ((ww_fp = openCachedFile ("worldwx.txt", ww_page, WWXTBL_INTERVAL, 1)) != NULL) {
 
         // prep for scanning (ahead of skipping header to avoid stupid g++ goto errors)
         int line_n = 0;                         // line number
@@ -120,18 +116,12 @@ static bool retrieveWorldWx(void)
         float del_lat = 0, del_lng = 0;         // check constant step sizes
         float prev_lat = 0, prev_lng = 0;       // for checking step sizes
 
-        // skip response header
-        if (!httpSkipHeader (ww_client)) {
-            Serial.printf ("WWX: header timeout");
-            goto out;
-        }
-
         /* read file and build table. confirm regular spacing each dimension.
          * file is one line per datum, increasing lat with same lng, then lng steps at each blank line.
          * file contains lng 180 for plotting but we don't use it.
          */
         char line[100];
-        while (getTCPLine (ww_client, line, sizeof(line), NULL)) {
+        while (getFileLine (ww_fp, line, sizeof(line), NULL)) {
 
             if (debugLevel (DEBUG_WX, 2))
                 Serial.printf ("WWX: %s\n", line);
@@ -236,7 +226,7 @@ static bool retrieveWorldWx(void)
             wwt.n_rows = wwt.n_cols = 0;
         }
 
-        ww_client.stop();
+        fclose (ww_fp);
     }
 
     return (ok);

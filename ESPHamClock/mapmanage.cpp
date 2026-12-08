@@ -13,6 +13,8 @@
 #include <time.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
+#include <atomic>
+#include <string>
 
 
 #include "HamClock.h"
@@ -385,13 +387,70 @@ long max_age)
 }
 
 
+// whether a stale map file is installed, and whether a background download has finished since
+static bool installed_stale;
+static std::atomic<bool> bg_map_downloaded;
+
+/* return whether a stale map is installed and a fresh one has been downloaded, so it's worth reinstalling.
+ */
+bool staleMapRefreshed (void)
+{
+        if (installed_stale && bg_map_downloaded.exchange (false)) {
+            installed_stale = false;
+            return (true);
+        }
+        return (false);
+}
+
+/* download a map file in the background: inflate into a temp file then rename it into place,
+ * so a map already in use stays intact.
+ * N.B. runs on the background thread so it must not draw.
+ */
+static bool bgDownloadMap (const char *fn_path, const char *url, int min_size, int to_ms)
+{
+        (void) min_size;
+        (void) to_ms;
+
+        bool ok = false;
+        std::string tmp = std::string(fn_path) + ".bg";
+        WiFiClient client;
+        if (client.connect(backend_host, backend_port)) {
+            httpHCGET (client, backend_host, url);
+            char c_l[100];
+            if (httpSkipHeader (client, "Content-Length: ", c_l, sizeof(c_l))) {
+                FILE *fp = fopen (tmp.c_str(), "w");
+                if (fp) {
+                    if (fchown (fileno(fp), getuid(), getgid()) < 0)
+                        Serial.printf ("chown(%s): %s\n", tmp.c_str(), strerror(errno));
+                    ok = zinfWiFiFILE (client, atol(c_l), fp);
+                    ok = fclose (fp) == 0 && ok;
+                    ok = ok && rename (tmp.c_str(), fn_path) == 0;
+                }
+            }
+            client.stop();
+        }
+        if (ok)
+            bg_map_downloaded = true;
+        else
+            (void) unlink (tmp.c_str());
+        Serial.printf ("%s: background download %s\n", url, ok ? "ok" : "failed");
+        return (ok);
+}
+
 /* open the given CoreMaps RGB565 BMP file, downloading fresh if absent or too old.
+ * once the background thread is keeping it fresh, one at most 2*max_age old is used while it catches up.
  * if ok, return open FILE* positioned at first pixel, else return NULL.
  */
 static FILE *openMapFile (CoreMaps cm, const char *filename, const char *title)
 {
         // trust but verify
         bool ok = true;
+
+        // for keeping the file fresh in the background
+        std::string fn_path = our_dir + filename;
+        char url[256];
+        snprintf (url, sizeof(url), "/maps/%s.z", filename);
+        const int max_age = cm_info[cm].max_age;
 
         // open local file
         FILE *fp = fopenOurs (filename, "r");
@@ -408,11 +467,19 @@ static FILE *openMapFile (CoreMaps cm, const char *filename, const char *title)
                 ok = false;
             } else {
                 long age = myNow() - sbuf.st_mtime;
-                if (age > cm_info[cm].max_age) {
-                    Serial.printf ("%s too old: %ld > %d secs\n", filename, age, cm_info[cm].max_age);
+                if (age <= max_age) {
+                    Serial.printf ("%s: age ok: %ld < %d\n", filename, age, max_age);
+                    if (cm != CM_USER)
+                        (void) bgWant (fn_path.c_str(), url, bgDownloadMap, max_age, 0, 0, false);
+                } else if (age <= 2L*max_age && cm != CM_USER
+                                && bgWant (fn_path.c_str(), url, bgDownloadMap, max_age, 0, 0, true)) {
+                    Serial.printf ("%s: using stale %ld > %d secs while refreshing in background\n",
+                                        filename, age, max_age);
+                    installed_stale = true;
+                } else {
+                    Serial.printf ("%s too old: %ld > %d secs\n", filename, age, max_age);
                     ok = false;
-                } else
-                    Serial.printf ("%s: age ok: %ld < %d\n", filename, age, cm_info[cm].max_age);
+                }
             }
         }
 
@@ -456,8 +523,6 @@ static FILE *openMapFile (CoreMaps cm, const char *filename, const char *title)
                     // show message for larger images
                     if (BUILD_W * pan_zoom.zoom > 4800)
                         mapMsg (0, "%s", title);
-                    char url[256];
-                    snprintf (url, sizeof(url), "/maps/%s.z", filename);
                     Serial.printf ("downloading %s\n", url);
                     httpHCGET (client, backend_host, url);
                     char c_l[100];
@@ -465,6 +530,8 @@ static FILE *openMapFile (CoreMaps cm, const char *filename, const char *title)
                                                     downloadZFile (client, filename, atol(c_l)))
                         fp = fopenOurs (filename, "r");
                     client.stop();
+                    if (fp)
+                        (void) bgWant (fn_path.c_str(), url, bgDownloadMap, max_age, 0, 0, false);
                 }
 
                 if (!fp)
@@ -589,6 +656,7 @@ static bool installFileMaps (CoreMaps cm)
 
         // fresh start
         invalidatePixels();
+        installed_stale = false;
         (void) cleanCache (style, 2*cm_info[cm].max_age);         // don't hammer immediately
         if (day_fp)
             fclose(day_fp);
@@ -1229,9 +1297,10 @@ time_t nextMapUpdate (int interval)
 /* update core_map per map_rotset.
  * N.B. we assume mapIsRotating() is rtue.
  */
-void rotateNextMap()
+/* return the "next" CoreMaps bit after core_map in the rotation
+ */
+static CoreMaps nextRotMap()
 {
-    // rotate to the "next" CoreMaps bit after core_map
     int new_cm = -1;
     for (int i = 1; i < CM_N; i++) {
         int ci = (core_map + i) % CM_N;
@@ -1242,7 +1311,69 @@ void rotateNextMap()
     }
     if (new_cm < 0)
         fatalError ("Bogus map rotation set: 0x%x\n", map_rotset);
-    core_map = (CoreMaps) new_cm;
+    return ((CoreMaps) new_cm);
+}
+
+void rotateNextMap()
+{
+    core_map = nextRotMap();
+}
+
+/* return whether cm's map files are on hand and fresh, so showing it needs no download.
+ * if not, have the background thread download them.
+ */
+static bool mapFilesReady (CoreMaps cm)
+{
+    if (!CM_ISFILE(cm) || cm == CM_USER)
+        return (true);                          // query and user maps install as before
+
+    char dfile[100];
+    char nfile[100];
+    mkMapFilenames (cm, dfile, nfile, pan_zoom.zoom, sizeof(dfile));
+    const int max_age = cm_info[cm].max_age;
+
+    bool ready = true;
+    for (const char *fn : {dfile, nfile}) {
+        std::string fn_path = our_dir + fn;
+        struct stat sbuf;
+        if (stat (fn_path.c_str(), &sbuf) == 0
+                        && (max_age == CACHE_FOREVER || myNow() - sbuf.st_mtime <= max_age))
+            continue;
+        char url[256];
+        snprintf (url, sizeof(url), "/maps/%s.z", fn);
+        bgFetchNow (fn_path.c_str(), url, bgDownloadMap, max_age);
+        ready = false;
+    }
+    return (ready);
+}
+
+/* start downloading the next map in the rotation, if it needs it, while the current one is showing.
+ */
+void prefetchNextRotMap()
+{
+    if (mapIsRotating())
+        (void) mapFilesReady (nextRotMap());
+}
+
+/* return whether the next map in the rotation can be shown without downloading, having the background
+ * thread download it if not. gives up waiting after a minute so a dead backend can't stop the rotation.
+ */
+bool nextRotMapReady()
+{
+    static time_t wait_start;
+    if (mapFilesReady (nextRotMap())) {
+        wait_start = 0;
+        return (true);
+    }
+    if (!wait_start) {
+        wait_start = myNow();
+        Serial.printf ("%s map: downloading in background before rotating to it\n",
+                                cm_info[nextRotMap()].name);
+    }
+    if (myNow() - wait_start < 60)
+        return (false);
+    wait_start = 0;
+    return (true);
 }
 
 

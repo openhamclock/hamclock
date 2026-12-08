@@ -371,7 +371,7 @@ bool retrieveSunSpots (SunSpotData &ssn)
 
     // get fresh
     char line[100];
-    WiFiClient ss_client;
+    FILE *ss_fp = NULL;
     bool ok = false;
 
     // mark value as bad until proven otherwise
@@ -379,24 +379,14 @@ bool retrieveSunSpots (SunSpotData &ssn)
     ssn.data_ok = ssn_cache.data_ok = false;
 
     Serial.println(ssn_page);
-    if (ss_client.connect(backend_host, backend_port)) {
-        updateClocks(false);
-
-        // query web page
-        httpHCGET (ss_client, backend_host, ssn_page);
-
-        // skip response header
-        if (!httpSkipHeader (ss_client)) {
-            Serial.print ("SSN: header fail\n");
-            goto out;
-        }
+    if ((ss_fp = openCachedFile ("sw-ssn-31.txt", ssn_page, SSN_INTERVAL, 1)) != NULL) {
 
         // transaction successful
         ok = true;
 
         // read lines into ssn array and build corresponding time value
         int8_t ssn_i;
-        for (ssn_i = 0; ssn_i < SSN_NV && getTCPLine (ss_client, line, sizeof(line), NULL); ssn_i++) {
+        for (ssn_i = 0; ssn_i < SSN_NV && getFileLine (ss_fp, line, sizeof(line), NULL); ssn_i++) {
             ssn_cache.x[ssn_i] = 1-SSN_NV + ssn_i;
             ssn_cache.ssn[ssn_i] = atof(line+11);
         }
@@ -422,14 +412,13 @@ bool retrieveSunSpots (SunSpotData &ssn)
         Serial.print ("SSN: connection failed\n");
     }
 
-out:
-
     // set next update
     ssn_cache.next_update = ok ? nextRetrieval (PLOT_CH_SSN, SSN_INTERVAL) : nextWiFiRetry(PLOT_CH_SSN);
 
     // clean up
     updateClocks(false);
-    ss_client.stop();
+    if (ss_fp)
+        fclose (ss_fp);
     return (ok);
 }
 
@@ -458,7 +447,7 @@ bool retrieveSolarFlux (SolarFluxData &sf)
 
     // get fresh
     char line[120];
-    WiFiClient sf_client;
+    FILE *sf_fp = NULL;
     bool ok = false;
 
     // mark value as bad until proven otherwise
@@ -466,24 +455,14 @@ bool retrieveSolarFlux (SolarFluxData &sf)
     sf.data_ok = sf_cache.data_ok = false;
 
     Serial.println (sf_page);
-    if (sf_client.connect(backend_host, backend_port)) {
-        updateClocks(false);
-
-        // query web page
-        httpHCGET (sf_client, backend_host, sf_page);
-
-        // skip response header
-        if (!httpSkipHeader (sf_client)) {
-            Serial.print ("SFlux: header fail\n");
-            goto out;
-        }
+    if ((sf_fp = openCachedFile ("sw-solarflux-99.txt", sf_page, SFLUX_INTERVAL, 1)) != NULL) {
 
         // transaction successful
         ok = true;
 
         // read lines into flux array and build corresponding time value
         int8_t sf_i;
-        for (sf_i = 0; sf_i < SFLUX_NV && getTCPLine (sf_client, line, sizeof(line), NULL); sf_i++) {
+        for (sf_i = 0; sf_i < SFLUX_NV && getFileLine (sf_fp, line, sizeof(line), NULL); sf_i++) {
             sf_cache.x[sf_i] = (sf_i - (SFLUX_NV-9-1))/3.0F; // 3x(30 days history + 3 days predictions)
             sf_cache.sflux[sf_i] = atof(line);
         }
@@ -509,14 +488,13 @@ bool retrieveSolarFlux (SolarFluxData &sf)
         Serial.print ("SFlux: connection failed\n");
     }
 
-out:
-
     // set next update
     sf_cache.next_update = ok ? nextRetrieval (PLOT_CH_FLUX, SFLUX_INTERVAL) : nextWiFiRetry (PLOT_CH_FLUX);
 
     // clean up
     updateClocks(false);
-    sf_client.stop();
+    if (sf_fp)
+        fclose (sf_fp);
     return (ok);
 }
 
@@ -549,7 +527,7 @@ bool retrieveDRAP (DRAPData &drap)
     #define _DRAP_MINGOODI      (DRAPDATA_NPTS-3600/DRAPDATA_INTERVAL)  // min index with good data
 
     char line[100];                                                     // text line
-    WiFiClient drap_client;                                             // wifi client connection
+    FILE *drap_fp = NULL;
     bool ok = false;                                                    // set iff all ok
 
     // want to find any holes in data so init x values to all 0
@@ -563,17 +541,7 @@ bool retrieveDRAP (DRAPData &drap)
     drap.data_ok = drap_cache.data_ok = false;
 
     Serial.println (drap_page);
-    if (drap_client.connect(backend_host, backend_port)) {
-        updateClocks(false);
-
-        // query web page
-        httpHCGET (drap_client, backend_host, drap_page);
-
-        // skip response header
-        if (!httpSkipHeader (drap_client)) {
-            Serial.print ("DRAP: header short\n");
-            goto out;
-        }
+    if ((drap_fp = openCachedFile ("sw-drap-stats.txt", drap_page, DRAPPLOT_INTERVAL, 1)) != NULL) {
 
         // transaction itself is successful
         ok = true;
@@ -583,7 +551,7 @@ bool retrieveDRAP (DRAPData &drap)
 
         // read lines, oldest first
         int n_lines = 0;
-        while (getTCPLine (drap_client, line, sizeof(line), NULL)) {
+        while (getFileLine (drap_fp, line, sizeof(line), NULL)) {
             n_lines++;
 
             // crack
@@ -662,7 +630,8 @@ out:
 
     // clean up
     updateClocks(false);
-    drap_client.stop();
+    if (drap_fp)
+        fclose (drap_fp);
     return (ok);
 }
 
@@ -689,7 +658,7 @@ bool retrieveKp (KpData &kp)
     }
 
     // get fresh
-    WiFiClient kp_client;                               // wifi client connection
+    FILE *kp_fp = NULL;
     int kp_i = 0;                                       // next kp index to use
     char line[100];                                     // text line
     bool ok = false;                                    // set if no network errors
@@ -699,24 +668,14 @@ bool retrieveKp (KpData &kp)
     kp.data_ok = kp_cache.data_ok = false;
 
     Serial.println(kp_page);
-    if (kp_client.connect(backend_host, backend_port)) {
-        updateClocks(false);
-
-        // query web page
-        httpHCGET (kp_client, backend_host, kp_page);
-
-        // skip response header
-        if (!httpSkipHeader (kp_client)) {
-            Serial.print ("Kp: header short\n");
-            goto out;
-        }
+    if ((kp_fp = openCachedFile ("sw-kindex.txt", kp_page, KP_INTERVAL, 1)) != NULL) {
 
         // transaction successful even if data is not
         ok = true;
 
         // read lines into kp array and build x
         const int now_i = KP_NHD*KP_VPD-1;              // last historic is now
-        for (kp_i = 0; kp_i < KP_NV && getTCPLine (kp_client, line, sizeof(line), NULL); kp_i++) {
+        for (kp_i = 0; kp_i < KP_NV && getFileLine (kp_fp, line, sizeof(line), NULL); kp_i++) {
             kp_cache.x[kp_i] = (kp_i-now_i)/(float)KP_VPD;
             float p = atof(line);
             if (p < 0 || p > 9)                         // guard missing-data sentinels (eg unpublished
@@ -743,14 +702,13 @@ bool retrieveKp (KpData &kp)
         Serial.print ("Kp: connection failed\n");
     }
 
-out:
-
     // set next update
     kp_cache.next_update = ok ? nextRetrieval (PLOT_CH_KP, KP_INTERVAL) : nextWiFiRetry(PLOT_CH_KP);
 
     // clean up
     updateClocks(false);
-    kp_client.stop();
+    if (kp_fp)
+        fclose (kp_fp);
     return (ok);
 }
 
@@ -777,7 +735,7 @@ bool retrieveDST (DSTData &dst)
     }
 
     // get fresh
-    WiFiClient dst_client;                              // wifi client connection
+    FILE *dst_fp = NULL;
     char line[100];                                     // text line
     bool ok = false;                                    // set if no network errors
 
@@ -786,17 +744,7 @@ bool retrieveDST (DSTData &dst)
     dst.data_ok = dst_cache.data_ok = false;
 
     Serial.println(dst_page);
-    if (dst_client.connect(backend_host, backend_port)) {
-        updateClocks(false);
-
-        // query web page
-        httpHCGET (dst_client, backend_host, dst_page);
-
-        // skip response header
-        if (!httpSkipHeader (dst_client)) {
-            Serial.print ("DST: header short\n");
-            goto out;
-        }
+    if ((dst_fp = openCachedFile ("sw-dst.txt", dst_page, DST_INTERVAL, 1)) != NULL) {
 
         // transaction successful even if data is not
         ok = true;
@@ -807,7 +755,7 @@ bool retrieveDST (DSTData &dst)
         // read lines into DST array and build cache
         // 2025-04-15T00:00:00 -25
         int dst_i = 0;
-        for (dst_i = 0; dst_i < DST_NV && getTCPLine (dst_client, line, sizeof(line), NULL); dst_i++) {
+        for (dst_i = 0; dst_i < DST_NV && getFileLine (dst_fp, line, sizeof(line), NULL); dst_i++) {
 
             // determine age as hours ago
             time_t val_time = crackISO8601 (line);
@@ -844,14 +792,13 @@ bool retrieveDST (DSTData &dst)
         Serial.print ("DST: connection failed\n");
     }
 
-out:
-
     // set next update
     dst_cache.next_update = ok ? nextRetrieval (PLOT_CH_DST, DST_INTERVAL) : nextWiFiRetry(PLOT_CH_DST);
 
     // clean up
     updateClocks(false);
-    dst_client.stop();
+    if (dst_fp)
+        fclose (dst_fp);
     return (ok);
 }
 
@@ -878,7 +825,7 @@ bool retrieveXRay (XRayData &xray)
     }
 
     // get fresh
-    WiFiClient xray_client;
+    FILE *xray_fp = NULL;
     char line[100];
     uint16_t ll;
     bool ok = false;
@@ -888,17 +835,7 @@ bool retrieveXRay (XRayData &xray)
     xray.data_ok = xray_cache.data_ok = false;
 
     Serial.println(xray_page);
-    if (xray_client.connect(backend_host, backend_port)) {
-        updateClocks(false);
-
-        // query web page
-        httpHCGET (xray_client, backend_host, xray_page);
-
-        // soak up remaining header
-        if (!httpSkipHeader (xray_client)) {
-            Serial.print ("XRay: header short\n");
-            goto out;
-        }
+    if ((xray_fp = openCachedFile ("sw-xray.txt", xray_page, XRAY_INTERVAL, 1)) != NULL) {
 
         // transaction successful
         ok = true;
@@ -906,7 +843,7 @@ bool retrieveXRay (XRayData &xray)
         // collect content lines and extract both wavelength intensities
         int xray_i = 0;
         float raw_lxray = 0;
-        while (xray_i < XRAY_NV && getTCPLine (xray_client, line, sizeof(line), &ll)) {
+        while (xray_i < XRAY_NV && getFileLine (xray_fp, line, sizeof(line), &ll)) {
 
             if (line[0] == '2' && ll >= 56) {
 
@@ -951,14 +888,13 @@ bool retrieveXRay (XRayData &xray)
         Serial.print ("XRay: connection failed\n");
     }
 
-out:
-
     // set next update
     xray_cache.next_update = ok ? nextRetrieval (PLOT_CH_XRAY, XRAY_INTERVAL) : nextWiFiRetry(PLOT_CH_XRAY);
 
     // clean up
     updateClocks(false);
-    xray_client.stop();
+    if (xray_fp)
+        fclose (xray_fp);
     return (ok);
 }
 
@@ -987,24 +923,14 @@ bool retrieveProtonFlux (ProtonData &proton)
     }
 
     // get fresh
-    WiFiClient proton_client;
+    FILE *proton_fp = NULL;
     char line[100];
     bool ok = false;
 
     proton_cache.data_ok = false;
 
     Serial.println(proton_page);
-    if (proton_client.connect(backend_host, backend_port)) {
-        updateClocks(false);
-
-        // query web page
-        httpHCGET (proton_client, backend_host, proton_page);
-
-        // skip response header
-        if (!httpSkipHeader (proton_client)) {
-            Serial.print ("Proton: header short\n");
-            goto out;
-        }
+    if ((proton_fp = openCachedFile ("sw-protons.txt", proton_page, PROTON_INTERVAL, 1)) != NULL) {
 
         // transaction successful even if data is not
         ok = true;
@@ -1017,7 +943,7 @@ bool retrieveProtonFlux (ProtonData &proton)
         //      bogus rising line.
         int proton_i;
         for (proton_i = 0; proton_i < PROTON_NV; proton_i++) {
-            if (!getTCPLine (proton_client, line, sizeof(line), NULL))
+            if (!getFileLine (proton_fp, line, sizeof(line), NULL))
                 break;
             char *endptr;
             float pfu = strtof (line, &endptr);
@@ -1044,15 +970,14 @@ bool retrieveProtonFlux (ProtonData &proton)
         Serial.print ("Proton: connection failed\n");
     }
 
-out:
-
     // set next update
     proton_cache.next_update = ok ? nextRetrieval (PLOT_CH_NOAASPW, PROTON_INTERVAL)
                                    : nextWiFiRetry (PLOT_CH_NOAASPW);
 
     // clean up
     updateClocks(false);
-    proton_client.stop();
+    if (proton_fp)
+        fclose (proton_fp);
     return (ok);
 }
 
@@ -1069,7 +994,7 @@ bool retrieveBzBt (BzBtData &bzbt)
 
     // get fresh
     int bzbt_i;                                     // next index to use
-    WiFiClient bzbt_client;
+    FILE *bzbt_fp = NULL;
     char line[100];
     bool ok = false;
     time_t t0 = myNow();
@@ -1079,17 +1004,7 @@ bool retrieveBzBt (BzBtData &bzbt)
     bzbt.data_ok = bzbt_cache.data_ok = false;
 
     Serial.println(bzbt_page);
-    if (bzbt_client.connect(backend_host, backend_port)) {
-        updateClocks(false);
-
-        // query web page
-        httpHCGET (bzbt_client, backend_host, bzbt_page);
-
-        // skip over remaining header
-        if (!httpSkipHeader (bzbt_client)) {
-            Serial.print ("BZBT: header short\n");
-            goto out;
-        }
+    if ((bzbt_fp = openCachedFile ("sw-Bz.txt", bzbt_page, BZBT_INTERVAL, 1)) != NULL) {
 
         // transaction successful
         ok = true;
@@ -1098,7 +1013,7 @@ bool retrieveBzBt (BzBtData &bzbt)
         // # UNIX        Bx     By     Bz     Bt
         // 1684087500    1.0   -2.7   -3.2    4.3
         bzbt_i = 0;
-        while (bzbt_i < BZBT_NV && getTCPLine (bzbt_client, line, sizeof(line), NULL)) {
+        while (bzbt_i < BZBT_NV && getFileLine (bzbt_fp, line, sizeof(line), NULL)) {
 
             // crack
             // Serial.printf("BZBT: %d %s\n", bzbt_i, line);
@@ -1142,14 +1057,13 @@ bool retrieveBzBt (BzBtData &bzbt)
         Serial.print ("BZBT: connection failed\n");
     }
 
-out:
-
     // set next update
     bzbt_cache.next_update = ok ? nextRetrieval (PLOT_CH_BZBT, BZBT_INTERVAL) : nextWiFiRetry(PLOT_CH_BZBT);
 
     // clean up
     updateClocks(false);
-    bzbt_client.stop();
+    if (bzbt_fp)
+        fclose (bzbt_fp);
     return (ok);
 }
 
@@ -1176,7 +1090,7 @@ bool retrieveSolarWind(SolarWindData &sw)
     }
 
     // get fresh
-    WiFiClient swind_client;
+    FILE *swind_fp = NULL;
     char line[80];
     bool ok = false;
 
@@ -1185,17 +1099,7 @@ bool retrieveSolarWind(SolarWindData &sw)
     sw.data_ok = sw_cache.data_ok = false;
 
     Serial.println (swind_page);
-    if (swind_client.connect(backend_host, backend_port)) {
-        updateClocks(false);
-
-        // query web page
-        httpHCGET (swind_client, backend_host, swind_page);
-
-        // skip response header
-        if (!httpSkipHeader (swind_client)) {
-            Serial.println ("SolWind: header short");
-            goto out;
-        }
+    if ((swind_fp = openCachedFile ("sw-swind-24hr.txt", swind_page, SWIND_INTERVAL, 1)) != NULL) {
 
         // transaction successful
         ok = true;
@@ -1206,7 +1110,7 @@ bool retrieveSolarWind(SolarWindData &sw)
         time_t prev_unixs = 0;
         float max_y = 0;
         for (sw_cache.n_values = 0; sw_cache.n_values < SWIND_MAXN
-                                                && getTCPLine (swind_client, line, sizeof(line), NULL); ) {
+                                                && getFileLine (swind_fp, line, sizeof(line), NULL); ) {
             // Serial.printf ("SolWind: %3d: %s\n", nsw, line);
             long unixs;         // unix seconds
             float density;      // /cm^2
@@ -1266,7 +1170,8 @@ out:
 
     // clean up
     updateClocks(false);
-    swind_client.stop();
+    if (swind_fp)
+        fclose (swind_fp);
     return (ok);
 }
 
@@ -1298,7 +1203,7 @@ bool retrieveNOAASWx (NOAASpaceWxData &noaasw)
     //  G  0 0 0 0
 
     // get fresh
-    WiFiClient noaaswx_client;
+    FILE *noaaswx_fp = NULL;
     bool ok = false;
 
     // mark data as bad until proven otherwise
@@ -1308,15 +1213,9 @@ bool retrieveNOAASWx (NOAASpaceWxData &noaasw)
     // read scales
     Serial.println(noaaswx_page);
     char line[100];
-    if (noaaswx_client.connect(backend_host, backend_port)) {
+    if ((noaaswx_fp = openCachedFile ("sw-noaaswx.txt", noaaswx_page, NOAASPW_INTERVAL, 1)) != NULL) {
 
-        updateClocks(false);
-
-        // fetch page
-        httpHCGET (noaaswx_client, backend_host, noaaswx_page);
-
-        // skip header then read the data lines
-        if (httpSkipHeader (noaaswx_client)) {
+        {
 
             // transaction successful
             ok = true;
@@ -1328,7 +1227,7 @@ bool retrieveNOAASWx (NOAASpaceWxData &noaasw)
             for (int i = 0; i < N_NOAASW_C; i++) {
 
                 // read next line
-                if (!getTCPLine (noaaswx_client, line, sizeof(line), NULL)) {
+                if (!getFileLine (noaaswx_fp, line, sizeof(line), NULL)) {
                     Serial.println ("NOAASW: missing data");
                     goto out;
                 }
@@ -1366,9 +1265,6 @@ bool retrieveNOAASWx (NOAASpaceWxData &noaasw)
             noaasw_cache.data_ok = true;
             noaasw = noaasw_cache;
 
-        } else {
-            Serial.println ("NOAASW: header short");
-            goto out;
         }
 
     } else {
@@ -1384,7 +1280,8 @@ out:
 
     // clean up
     updateClocks(false);
-    noaaswx_client.stop();
+    if (noaaswx_fp)
+        fclose (noaaswx_fp);
     return (ok);
 }
 
@@ -1411,7 +1308,7 @@ bool retrieveAurora (AuroraData &aurora)
     }
 
     // get fresh
-    WiFiClient aurora_client;                                           // wifi client connection
+    FILE *aurora_fp = NULL;
     char line[100];                                                     // text line
     bool ok = false;                                                    // set iff all ok
 
@@ -1420,17 +1317,7 @@ bool retrieveAurora (AuroraData &aurora)
     aurora.data_ok = aurora_cache.data_ok = false;
 
     Serial.println (aurora_page);
-    if (aurora_client.connect(backend_host, backend_port)) {
-        updateClocks(false);
-
-        // query web page
-        httpHCGET (aurora_client, backend_host, aurora_page);
-
-        // skip response header
-        if (!httpSkipHeader (aurora_client)) {
-            Serial.print ("AURORA: header short\n");
-            goto out;
-        }
+    if ((aurora_fp = openCachedFile ("sw-aurora.txt", aurora_page, AURORA_INTERVAL, 1)) != NULL) {
 
         // transaction itself is successful
         ok = true;
@@ -1441,7 +1328,7 @@ bool retrieveAurora (AuroraData &aurora)
         aurora_cache.n_points = 0;
 
         // read lines keep up to AURORA_NPTS newest
-        while (getTCPLine (aurora_client, line, sizeof(line), NULL)) {
+        while (getFileLine (aurora_fp, line, sizeof(line), NULL)) {
 
             // crack
             long utime;
@@ -1506,7 +1393,8 @@ out:
 
     // clean up
     updateClocks(false);
-    aurora_client.stop();
+    if (aurora_fp)
+        fclose (aurora_fp);
     return (ok);
 }
 

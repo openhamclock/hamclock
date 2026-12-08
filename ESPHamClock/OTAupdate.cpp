@@ -81,7 +81,10 @@ bool newVersionIsAvailable (char *new_ver, uint16_t new_verl)
             httpHCGET (v_client, backend_host, v_page);
 
 
-            if (!httpSkipHeader (v_client)) {
+            // only the main thread may update remote_addr
+            bool hdr_ok = onBGThread() ? httpSkipHeader (v_client, (int *)NULL, NULL, NULL, 0)
+                                       : httpSkipHeader (v_client);
+            if (!hdr_ok) {
                 Serial.println ("Version query header is short");
                 goto out;
             }
@@ -131,6 +134,22 @@ out:
     v_client.stop();
 
     return (found_newer);
+}
+
+/* background version check: write the name of a newer version to fn_path, else empty.
+ * N.B. runs on the background thread so it must not draw.
+ */
+bool bgVersionCheck (const char *fn_path, const char *url, int min_size, int to_ms)
+{
+    (void) url;
+    (void) min_size;
+    (void) to_ms;
+
+    char ver[20];
+    if (!newVersionIsAvailable (ver, sizeof(ver)))
+        ver[0] = '\0';
+    ver[sizeof(ver)-1] = '\0';
+    return (bgWriteFile (fn_path, ver));
 }
 
 /* check if a beta version exists by spoofing next version in the User-Agent.

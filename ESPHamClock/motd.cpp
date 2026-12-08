@@ -10,6 +10,7 @@
 
 #include "HamClock.h"
 #include <ctype.h>
+#include <string>
 
 // poll interval in seconds (how often we ask the server)
 #define MOTD_POLL_INTERVAL      (5*60)
@@ -32,6 +33,9 @@
 
 // filename to persist the hash of the last read message
 #define MOTD_HASH_FN            "motd_hash.txt"
+
+// filename of the latest MOTD downloaded by the background thread
+#define MOTD_FN                 "motd.txt"
 
 // icon geometry: small mailbox in the upper-right of clock_b, just left of the UTC button
 #define MOTD_ICON_W             14
@@ -59,72 +63,71 @@ static void motdForget()
 }
 
 
-/* fetch /ham/HamClock/motd. set motd_text on success (200), clear it on 404 or other failure.
- * caller is responsible for noticing state changes.
+/* download /ham/HamClock/sysmsg.pl into fn_path: the body on success (200), empty if the server has
+ * no MOTD (any other status). leave fn_path alone on network failure.
+ * N.B. runs on the background thread so it must not draw.
  */
-static void motdFetch()
+static bool motdDownload (const char *fn_path, const char *url, int min_size, int to_ms)
 {
+    (void) min_size;
+    (void) to_ms;
+
     WiFiClient client;
 
-    Serial.printf ("MOTD: GET http://%s:%d/ham/HamClock/sysmsg.pl\n", backend_host, backend_port);
+    Serial.printf ("MOTD: GET http://%s:%d/ham/HamClock%s\n", backend_host, backend_port, url);
 
     if (!client.connect (backend_host, backend_port)) {
         Serial.printf ("MOTD: connect %s:%d failed\n", backend_host, backend_port);
         // network failure -- leave previous state alone
-        return;
+        return (false);
     }
 
-    // GET /ham/HamClock/sysmsg.pl
-    httpHCGET (client, backend_host, "/sysmsg.pl");
+    httpHCGET (client, backend_host, url);
 
     // peek at the status line before consuming the header
     char status_line[200];
     if (!getTCPLine (client, status_line, sizeof(status_line), NULL)) {
         Serial.printf ("MOTD: no response line from %s\n", backend_host);
         client.stop();
-        return;
+        return (false);
     }
 
     Serial.printf ("MOTD: status: %s\n", status_line);
 
     // simple status check -- accept "HTTP/x.y 200 ..." as present, anything else as absent
-    bool got_ok = (strstr (status_line, " 200 ") != NULL);
-
-    if (!got_ok) {
+    if (strstr (status_line, " 200 ") == NULL) {
         // file is missing or some other server-side error -- treat as no MOTD
-        motdForget();
         client.stop();
-        return;
+        return (bgWriteFile (fn_path, ""));
     }
 
-    // consume remaining headers
-    if (!httpSkipHeader (client)) {
+    // consume remaining headers; only the main thread may update remote_addr
+    if (!httpSkipHeader (client, (int *)NULL, NULL, NULL, 0)) {
         Serial.printf ("MOTD: short header\n");
         client.stop();
-        return;
+        return (false);
     }
 
-    // read body into a growing buffer, bounded by MOTD_MAX_BYTES
-    char *buf = (char *) malloc (MOTD_MAX_BYTES + 1);
-    if (!buf) {
-        Serial.printf ("MOTD: out of memory\n");
-        client.stop();
-        return;
-    }
-    int used = 0;
+    // read body, bounded by MOTD_MAX_BYTES
+    std::string body;
     char line[512];
     while (getTCPLine (client, line, sizeof(line), NULL)) {
-        int need = strlen(line) + 1;  // +1 for the newline we insert
-        if (used + need >= MOTD_MAX_BYTES)
+        if (body.size() + strlen(line) + 1 >= MOTD_MAX_BYTES)
             break;
-        memcpy (buf + used, line, need - 1);
-        used += need - 1;
-        buf[used++] = '\n';
+        body += line;
+        body += '\n';
     }
-    buf[used] = '\0';
     client.stop();
 
+    return (bgWriteFile (fn_path, body.c_str()));
+}
+
+/* install the MOTD text in buf, taking ownership of it: empty means there is none.
+ */
+static void motdInstall (char *buf)
+{
     // trim trailing whitespace
+    int used = strlen (buf);
     while (used > 0 && (buf[used-1] == '\n' || buf[used-1] == ' ' || buf[used-1] == '\t')) {
         buf[--used] = '\0';
     }
@@ -162,16 +165,29 @@ static void motdFetch()
 
 
 /* check the backend periodically. called from the main poll loop.
- * also called once at startup to do an initial fetch.
+ * the background thread does the download so the main thread never waits on the network; we install
+ * whatever it last wrote.
  */
 void checkMOTD()
 {
-    if (myNow() < motd_next_poll)
+    static time_t motd_asked;                   // when we first asked, time(NULL)
+    static time_t motd_mtime;                   // mtime of the copy we last installed
+    std::string fn_path = our_dir + MOTD_FN;
+
+    if (myNow() >= motd_next_poll) {
+        bgFetchNow (fn_path.c_str(), "/sysmsg.pl", motdDownload, MOTD_POLL_INTERVAL);
+        if (!motd_asked)
+            motd_asked = time(NULL);            // ignore any copy left from an earlier run
+        motd_next_poll = myNow() + MOTD_POLL_INTERVAL;
+    }
+
+    char *buf = bgReadChanged (fn_path.c_str(), motd_asked, &motd_mtime, MOTD_MAX_BYTES);
+    if (!buf)
         return;
 
     bool had_motd = (motd_text != NULL);
     bool was_new = motd_is_new;
-    motdFetch();
+    motdInstall (buf);
     bool have_motd = (motd_text != NULL);
     bool is_new = motd_is_new;
 
@@ -180,8 +196,6 @@ void checkMOTD()
     if (had_motd != have_motd || (is_new && !was_new)) {
         drawMOTDIcon();
     }
-
-    motd_next_poll = myNow() + MOTD_POLL_INTERVAL;
 }
 
 
