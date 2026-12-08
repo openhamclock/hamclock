@@ -64,14 +64,10 @@ static emscripten_fetch_t *syncFetch (emscripten_fetch_attr_t *attr, const char 
 
 void WiFiClient::wasmReset()
 {
-    if (m_req) free (m_req);
-    if (m_resp) free (m_resp);
-    if (m_xhdrs) free (m_xhdrs);
-    m_req = nullptr;
-    m_resp = nullptr;
-    m_xhdrs = nullptr;
-    m_req_len = m_req_max = 0;
-    m_resp_len = m_resp_pos = 0;
+    m_req.clear();
+    m_xhdrs.clear();
+    m_resp.clear();
+    m_resp_pos = 0;
     m_isHttp = m_bodyOnly = m_fetched = false;
     m_host[0] = '\0';
     m_port = 0;
@@ -115,9 +111,9 @@ bool WiFiClient::wasmPerform()
     if (!m_host[0]) {
 
         // curl mode: m_req is the URL, m_xhdrs the -A and -H headers from the command line
-        url = m_req ? m_req : "";
-        if (m_xhdrs)
-            forEachHeader (std::string (m_xhdrs), 0, [&](const std::string &name, const std::string &value,
+        url = m_req;
+        if (!m_xhdrs.empty())
+            forEachHeader (m_xhdrs, 0, [&](const std::string &name, const std::string &value,
                                                                             const std::string &) {
                 if (strcasecmp (name.c_str(), "User-Agent") == 0)
                     ua = value;
@@ -147,7 +143,7 @@ bool WiFiClient::wasmPerform()
 
     } else {
 
-        std::string req (m_req ? m_req : "", m_req_len);
+        const std::string &req = m_req;
 
         // request line: GET <path> HTTP/1.0
         size_t eol = req.find ("\r\n");
@@ -239,19 +235,15 @@ bool WiFiClient::wasmPerform()
     }
 
     // save for available() and read() to drain
-    m_resp_len = head.size() + body_len;
-    m_resp = (uint8_t *) malloc (m_resp_len > 0 ? m_resp_len : 1);
-    if (!m_resp) {
-        emscripten_fetch_close (f);
-        return (false);
-    }
-    memcpy (m_resp, head.data(), head.size());
+    m_resp.resize (head.size() + body_len);
+    if (!head.empty())
+        memcpy (m_resp.data(), head.data(), head.size());
     if (body_len > 0)
-        memcpy (m_resp + head.size(), f->data, body_len);
+        memcpy (m_resp.data() + head.size(), f->data, body_len);
     m_resp_pos = 0;
 
     if (debugLevel (DEBUG_NET, 1))
-        printf ("WiFiCl: GET %s -> %d, %d bytes\n", url.c_str(), (int)f->status, m_resp_len);
+        printf ("WiFiCl: GET %s -> %d, %zu bytes\n", url.c_str(), (int)f->status, m_resp.size());
 
     emscripten_fetch_close (f);
     return (true);
@@ -500,9 +492,6 @@ WiFiClient::WiFiClient()
     m_isPipe = false;
     m_pipe = nullptr;
 #if defined(__EMSCRIPTEN__)
-    m_req = nullptr;
-    m_resp = nullptr;
-    m_xhdrs = nullptr;
     m_relayId = 0;
     m_relayGen = 0;
     wasmReset();
@@ -523,9 +512,6 @@ WiFiClient::WiFiClient(int fd)
     m_isPipe = false;
     m_pipe = nullptr;
 #if defined(__EMSCRIPTEN__)
-    m_req = nullptr;
-    m_resp = nullptr;
-    m_xhdrs = nullptr;
     m_relayId = 0;
     m_relayGen = 0;
     wasmReset();
@@ -661,10 +647,8 @@ bool WiFiClient::connectCommand(const char* command)
 
     m_isHttp = true;
     m_bodyOnly = true;
-    m_req = strdup (url.c_str());
-    m_req_len = m_req_max = url.size();
-    if (!xhdrs.empty())
-        m_xhdrs = strdup (xhdrs.c_str());
+    m_req = url;
+    m_xhdrs = xhdrs;
     socket = wasm_next_fd++;
     n_peek = next_peek = 0;
     return (true);
@@ -912,11 +896,10 @@ int WiFiClient::available (int pending_ms)
             stop();
             return (0);
         }
-        if (m_resp_pos < m_resp_len) {
-            int n = m_resp_len - m_resp_pos;
-            if (n > (int)sizeof(peek))
-                n = sizeof(peek);
-            memcpy (peek, m_resp + m_resp_pos, n);
+        if (m_resp_pos < m_resp.size()) {
+            size_t avail = m_resp.size() - m_resp_pos;
+            int n = avail > sizeof(peek) ? (int)sizeof(peek) : (int)avail;
+            memcpy (peek, m_resp.data() + m_resp_pos, n);
             m_resp_pos += n;
             n_peek = n;
             next_peek = 0;
@@ -1011,13 +994,7 @@ int WiFiClient::write (const uint8_t *buf, int n)
         return (n);
     }
     if (m_isHttp) {
-        if (m_req_len + n + 1 > m_req_max) {
-            m_req_max = (m_req_len + n + 1) * 2;
-            m_req = (char *) realloc (m_req, m_req_max);
-        }
-        memcpy (m_req + m_req_len, buf, n);
-        m_req_len += n;
-        m_req[m_req_len] = '\0';
+        m_req.append ((const char *) buf, n);
         return (n);
     }
 #endif

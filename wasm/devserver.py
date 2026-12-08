@@ -260,8 +260,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ua = self.headers.get('X-HamClock-UA', '')
         sys.stderr.write(f'BACKEND {sub}  ua={"yes" if ua else "no"}\n')
         if args.backend_dir:
-            fn = os.path.normpath(os.path.join(args.backend_dir, sub.split('?')[0].lstrip('/')))
-            if fn.startswith(os.path.abspath(args.backend_dir)) and os.path.isfile(fn):
+            base = os.path.realpath(args.backend_dir)
+            fn = os.path.realpath(os.path.join(base, sub.split('?')[0].lstrip('/')))
+            if os.path.commonpath([base, fn]) == base and os.path.isfile(fn):
                 with open(fn, 'rb') as f:
                     return self.reply(200, {'Content-Type': 'application/octet-stream'}, f.read())
             return self.send_error(404)

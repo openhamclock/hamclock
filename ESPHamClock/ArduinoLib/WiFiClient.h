@@ -30,6 +30,9 @@
 #include "Arduino.h"
 #include "IPAddress.h"
 #include "timeout.h"
+#if defined(__EMSCRIPTEN__)
+#include <vector>
+#endif
 
 class WiFiClient {
 
@@ -89,11 +92,10 @@ private:
     bool m_fetched;                         // request has been performed
     char m_host[128];                       // host as given to connect()
     int m_port;                             // port as given to connect()
-    char *m_req;                            // accumulated request text
-    char *m_xhdrs;                          // curl mode: extra "Name: value\r\n" request headers
-    int m_req_len, m_req_max;
-    uint8_t *m_resp;                        // malloced synthesized response
-    int m_resp_len, m_resp_pos;
+    std::string m_req;                      // accumulated request text
+    std::string m_xhdrs;                    // curl mode: extra "Name: value\r\n" request headers
+    std::vector<uint8_t> m_resp;            // synthesized response
+    size_t m_resp_pos;
     void wasmReset();
     bool wasmPerform();
 
