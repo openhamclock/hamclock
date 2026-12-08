@@ -1585,6 +1585,11 @@ static void drawRotatingMessage(bool force)
 
         case ROTM_LIP: {
 
+#if defined(__EMSCRIPTEN__)
+            // browser: pages can not learn their local IP; say where we are instead of "No Network"
+            strcpy (str, "Web browser");
+            break;
+#endif
             IPAddress ip = WiFi.localIP();
             bool net_ok = ip[0] != '\0';
             if (net_ok) {
@@ -1650,6 +1655,11 @@ static void drawRotatingMessage(bool force)
             break;
 
         case ROTM_BEIP: {
+#if defined(__EMSCRIPTEN__)
+            // browser: getaddrinfo() returns made-up addresses, and the page fetches via its own origin
+            strcpy (str, getenv("HC_BACKEND_BASE") ? getenv("HC_BACKEND_BASE") : "BE via browser");
+            break;
+#endif
             // resolving can wait on DNS, so the background thread does it about once an hour
             static time_t ip_asked, ip_mtime;
             static char be_addr[INET_ADDRSTRLEN];

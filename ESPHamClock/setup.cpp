@@ -6367,6 +6367,9 @@ bool useLocalNTPHost()
  */
 bool useOSTime()
 {
+#if defined(__EMSCRIPTEN__)
+    return (true);              // browser: no UDP for NTP; the browser clock is already synced
+#endif
     return (strcmp (getEntangledValue (NTPA_BPR, NTPB_BPR), ntp_sn[NTPSC_OS]) == 0);
 }
 

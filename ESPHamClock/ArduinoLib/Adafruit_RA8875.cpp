@@ -40,6 +40,10 @@
 
 #include "Adafruit_RA8875.h"
 
+#if defined(__EMSCRIPTEN__)
+extern volatile uint32_t wasm_frames;           // count of staged frames, read by the page
+#endif
+
 
 #ifdef _USE_FB0
 
@@ -49,6 +53,7 @@
 
 #include <stdarg.h>
 #include <sys/wait.h>
+
 
 /* fork/exec /bin/sh to run command
  */
@@ -2577,6 +2582,9 @@ void Adafruit_RA8875::fbThread ()
                     drawCanvas();
                     fb_dirty = false;
                     pr_draw = false;
+#if defined(__EMSCRIPTEN__)
+                    wasm_frames++;              // tells the page there is something new to show
+#endif
                 }
             pthread_mutex_unlock (&fb_lock);
 
@@ -2607,6 +2615,15 @@ void Adafruit_RA8875::drawCanvas()
             }
         }
 }
+
+#if defined(__EMSCRIPTEN__)
+// _WEB_ONLY browser build accessors, see wasm_glue.cpp
+volatile uint32_t wasm_frames;
+const void *Adafruit_RA8875::wasmStage(void) { return (fb_stage); }
+int Adafruit_RA8875::wasmStageW(void) { return (FB_XRES); }
+int Adafruit_RA8875::wasmStageH(void) { return (FB_YRES); }
+int Adafruit_RA8875::wasmStageBPP(void) { return (BYTESPFBPIX); }
+#endif
 
 // _WEB_ONLY
 void Adafruit_RA8875::X11OptionsEngageNow (bool fs)
