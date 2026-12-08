@@ -1361,12 +1361,15 @@ bool retrieveAurora (AuroraData &aurora)
         // look alive
         updateClocks(false);
 
-        // require at least a few recent
+        // require at least a few recent.
+        // N.B. retry soon if not: the cached copy may be stale while the background thread refreshes it
         if (aurora_cache.n_points < 5) {
             Serial.printf ("AURORA: only %d points\n", aurora_cache.n_points);
+            ok = false;
         } else if (aurora_cache.age_hrs[aurora_cache.n_points-1] <= -1.0F) {
             Serial.printf ("AURORA: newest is too old: %g hrs\n",
                                 -aurora_cache.age_hrs[aurora_cache.n_points-1]);
+            ok = false;
         } else {
 
             // good

@@ -177,6 +177,7 @@ static std::vector<BGEntry> bg_entries;
 static pthread_mutex_t bg_lock = PTHREAD_MUTEX_INITIALIZER;
 static thread_local bool on_bg_thread;
 #define BG_RETRY_S 30                           // min secs between forced refreshes of one file
+#define BG_SAME_WANT_S 10                       // wants this close together count as one
 
 /* return whether we are running on the background refresh thread
  */
@@ -204,9 +205,10 @@ static bool bgPickEntry (time_t now, BGEntry &e)
                 return (true);
             }
         }
-        if (b.done || b.prev_want == 0)
-            continue;                           // need two wants to learn a period
-        long period = b.last_want - b.prev_want;
+        if (b.done || b.last_want == 0)
+            continue;
+        // learn the period from the last two wants; after just one, guess the caller comes back at max_age
+        long period = b.prev_want ? b.last_want - b.prev_want : b.max_age;
         time_t next_want = b.last_want + period;
         if (now > next_want + period) {
             bg_entries.erase (bg_entries.begin() + i--);        // caller stopped wanting it
@@ -216,8 +218,8 @@ static bool bgPickEntry (time_t now, BGEntry &e)
         if (now < next_want - lead)
             continue;
         b.done = true;
-        if (have && next_want - sbuf.st_mtime <= b.max_age)
-            continue;                           // will still be fresh at next want
+        if (have && next_want + lead - sbuf.st_mtime <= b.max_age)
+            continue;                           // will still be fresh at next want, with some slack
         b.last_try = now;
         e = b;
         return (true);
@@ -261,8 +263,7 @@ static void bgStart (void)
 
 /* note the main thread wants fn_path now, so the background thread can keep it fresh.
  * force: 0 no, 1 refresh soon if stale and already being looked after, 2 refresh soon regardless.
- * return whether the background thread had already learned how often fn_path is wanted, so was
- * looking after it.
+ * return whether fn_path had been wanted before, so the background thread was already looking after it.
  */
 static bool bgNote (const char *fn_path, const char *url, BGDownload dl, int max_age, int min_size, int to_ms,
 int force)
@@ -292,8 +293,8 @@ int force)
     b->max_age = max_age;
     b->min_size = min_size;
     b->to_ms = to_ms;
-    bool tracked = b->prev_want != 0;
-    if (now != b->last_want) {
+    bool tracked = b->last_want != 0;
+    if (now - b->last_want >= BG_SAME_WANT_S) {         // closer wants are one caller reading twice per update
         b->prev_want = b->last_want;
         b->last_want = now;
     }
@@ -392,6 +393,12 @@ FILE *openCachedFile (const char *fn, const char *url, int max_age, int min_size
             if (fileAgeOk (fn_path, 2*max_age)
                     && bgWant (fn_path, url, bgDownloadCacheFile, max_age, min_size, to_ms, true)) {
                 Serial.printf ("Cache: using stale %s while refreshing in background\n", fn);
+                return (fp);
+            }
+            if (hostUnreachable (backend_host)) {
+                // don't freeze trying to download now: any age beats nothing while the backend is down
+                (void) bgWant (fn_path, url, bgDownloadCacheFile, max_age, min_size, to_ms, true);
+                Serial.printf ("Cache: backend unreachable, using old %s\n", fn);
                 return (fp);
             }
         }

@@ -1,4 +1,5 @@
 #include "WiFiUdp.h"
+#include "WiFiClient.h"
 
 WiFiUDP::WiFiUDP()
 {
@@ -99,31 +100,19 @@ IPAddress WiFiUDP::remoteIP()
 
 void WiFiUDP::beginPacket (const char *host, int port)
 {
-        struct addrinfo hints, *aip;
-        char port_str[16];
-        
-        /* lookup host address.
-         * N.B. must call freeaddrinfo(aip) after successful call before returning
-         */ 
-        memset (&hints, 0, sizeof(hints));
-        hints.ai_family = AF_INET;
-        hints.ai_socktype = SOCK_DGRAM;
-        snprintf (port_str, sizeof(port_str), "%d", port);
-        int error = ::getaddrinfo (host, port_str, &hints, &aip);
-        if (error) {
-            printf ("UDP: getaddrinfo(%s:%d): %s\n", host, port, gai_strerror(error));
+        struct sockaddr_in sa;
+
+        /* lookup host address */
+        if (!resolveIPv4 (host, port, &sa)) {
             stop();
             return;
         }
-        
+
         /* connect */
-        if (connect (sockfd, aip->ai_addr, aip->ai_addrlen) < 0) {
+        if (connect (sockfd, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
             printf ("UDP: connect(%s,%d): %s\n", host, port, strerror(errno));
             stop();
         }
-
-        /* clean up */
-        freeaddrinfo (aip);
 }
 
 void WiFiUDP::write (uint8_t *buf, int n)
