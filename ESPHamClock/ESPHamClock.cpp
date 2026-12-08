@@ -199,6 +199,14 @@ static void showDefines(void)
         _PR_MAC(_IS_ANDROID);
     #endif
 
+    #if defined(_IS_VEGA)
+        _PR_MAC(_IS_VEGA);
+    #endif
+
+    #if defined(_IS_WASM)
+        _PR_MAC(_IS_WASM);
+    #endif
+
     #if defined(_IS_LINUX)
         _PR_MAC(_IS_LINUX);
     #endif
@@ -1585,7 +1593,7 @@ static void drawRotatingMessage(bool force)
 
         case ROTM_LIP: {
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
             // browser: pages can not learn their local IP; say where we are instead of "No Network"
             strcpy (str, "Web browser");
             break;
@@ -1655,7 +1663,7 @@ static void drawRotatingMessage(bool force)
             break;
 
         case ROTM_BEIP: {
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
             // browser: getaddrinfo() returns made-up addresses, and the page fetches via its own origin
             strcpy (str, getenv("HC_BACKEND_BASE") ? getenv("HC_BACKEND_BASE") : "BE via browser");
             break;

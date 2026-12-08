@@ -6,7 +6,7 @@
 #include "IPAddress.h"
 #include "WiFiClient.h"
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
 #include <string>
 #include <vector>
 #include <map>
@@ -479,7 +479,7 @@ void WiFiClient::relayStop()
     m_relayId = 0;
 }
 
-#endif // __EMSCRIPTEN__
+#endif // _IS_WASM
 
 // default constructor
 WiFiClient::WiFiClient()
@@ -491,7 +491,7 @@ WiFiClient::WiFiClient()
     read_pending_ms = get_timeout_ms();
     m_isPipe = false;
     m_pipe = nullptr;
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     m_relayId = 0;
     m_relayGen = 0;
     wasmReset();
@@ -511,7 +511,7 @@ WiFiClient::WiFiClient(int fd)
     read_pending_ms = get_timeout_ms();
     m_isPipe = false;
     m_pipe = nullptr;
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     m_relayId = 0;
     m_relayGen = 0;
     wasmReset();
@@ -600,7 +600,7 @@ extern "C" bool vega_connect_http(const char *cmd, int *read_fd);
 
 bool WiFiClient::connectCommand(const char* command)
 {
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     // no processes in a browser: take the URL and any -A user agent and -H headers (eg an API
     // key) from the curl command and fetch it directly. curl prints only the body, so deliver
     // it without headers.
@@ -715,7 +715,7 @@ bool WiFiClient::connect(const char *host, int port)
     m_isPipe = false;
     m_pipe = nullptr;
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     // browser build: HTTP becomes a virtual connection performed later with the Fetch API. Browsers
     // can not open raw TCP (HamAlert, DX clusters, APRS-IS...), so other ports go through the
     // page server's relay when it has one.
@@ -790,7 +790,7 @@ bool WiFiClient::connect(IPAddress ip, int port)
 void WiFiClient::setNoDelay(bool on)
 {
     // control Nagle algorithm
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     if (m_isHttp || m_relayId) return;
 #endif
     socklen_t flag = on;
@@ -800,7 +800,7 @@ void WiFiClient::setNoDelay(bool on)
 
 void WiFiClient::stop()
 {
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     if (m_relayId) {
         relayStop();
         socket = -1;
@@ -888,7 +888,7 @@ int WiFiClient::available (int pending_ms)
     if (next_peek < n_peek)
         return (1);
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     if (m_relayId)
         return (relayAvailable (pending_ms));
     if (m_isHttp) {
@@ -981,7 +981,7 @@ int WiFiClient::write (const uint8_t *buf, int n)
     if (socket < 0)
         return (0);
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     if (m_relayId) {
         std::string resp;
         int status = relayRequest ("POST", "send", "id=" + std::to_string (m_relayId), buf, n, &resp);
@@ -1130,7 +1130,7 @@ void WiFiClient::println (uint32_t i)
 
 IPAddress WiFiClient::remoteIP()
 {
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     if (m_isHttp || m_relayId)
         return (IPAddress(0,0,0,0));
 #endif

@@ -14,7 +14,7 @@ const char platform[] = "ESPHamClock";
 const char platform[] = "HamClock-vega";
 #elif defined(_IS_ANDROID) || defined(__ANDROID__)
 char platform[32] = "HamClock-android";
-#elif defined(__EMSCRIPTEN__)
+#elif defined(_IS_WASM)
 const char platform[] = "HamClock-wasm";
 #elif defined(_IS_LINUX_ARMBIAN)
 const char platform[] = "HamClock-armbian";

@@ -40,7 +40,7 @@
 
 #include "Adafruit_RA8875.h"
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
 extern volatile uint32_t wasm_frames;           // count of staged frames, read by the page
 #endif
 
@@ -2582,7 +2582,7 @@ void Adafruit_RA8875::fbThread ()
                     drawCanvas();
                     fb_dirty = false;
                     pr_draw = false;
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
                     wasm_frames++;              // tells the page there is something new to show
 #endif
                 }
@@ -2616,7 +2616,7 @@ void Adafruit_RA8875::drawCanvas()
         }
 }
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
 // _WEB_ONLY browser build accessors, see wasm_glue.cpp
 volatile uint32_t wasm_frames;
 const void *Adafruit_RA8875::wasmStage(void) { return (fb_stage); }

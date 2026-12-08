@@ -144,9 +144,8 @@ void openURLPopup (const char *url)
  */
 void openURLPopupEmbed (const char *url)
 {
-#if defined(__EMSCRIPTEN__)
-    // browser build: the page itself is the browser, so every request goes to it the same way a
-    // Live Web touch's does, whether it came from a tap or the keyboard (see wasm_glue.cpp)
+#if defined(OPEN_URL_VIA_LIVEWEB)
+    // route every URL through the Live Web / host page hook
     if (true) {
 #else
     if (isLiveWebTouch()) {
@@ -165,8 +164,8 @@ void openURLPopupEmbed (const char *url)
  */
 void openURL (const char *url)
 {
-#if defined(__EMSCRIPTEN__)
-    // browser build: no system browser to launch; always hand the url to the page, as for Live Web
+#if defined(OPEN_URL_VIA_LIVEWEB)
+    // route every URL through the Live Web / host page hook
     if (true) {
 #else
     if (isLiveWebTouch()) {

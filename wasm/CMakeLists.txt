@@ -67,7 +67,9 @@ target_compile_definitions(hamclock PRIVATE
   _WEB_ONLY
   NO_UPGRADE
   NO_SYSTEM_CONTROLS
-  NO_HAMCLOCK_CONTROLS)
+  NO_HAMCLOCK_CONTROLS
+  NO_NTP
+  OPEN_URL_VIA_LIVEWEB)
 
 if(NOT HC_SIZE STREQUAL "800x480")
   target_compile_definitions(hamclock PRIVATE "_CLOCK_${HC_SIZE}")

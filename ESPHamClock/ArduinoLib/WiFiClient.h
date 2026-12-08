@@ -30,7 +30,7 @@
 #include "Arduino.h"
 #include "IPAddress.h"
 #include "timeout.h"
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
 #include <vector>
 #endif
 
@@ -82,7 +82,7 @@ private:
     bool m_isPipe;
     FILE* m_pipe;
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     // browser build: no raw sockets. HTTP "connections" are virtual: writes accumulate the
     // request, the first read performs it with emscripten_fetch() in synchronous mode (legal
     // because HamClock runs in a Web Worker under PROXY_TO_PTHREAD), and reads then drain the
