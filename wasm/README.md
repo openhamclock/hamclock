@@ -31,7 +31,52 @@ that isn't set up for development, or keeping it in a tab next to other work all
   and stop HamClock, and see its output.
 - `build/`: build output, ignored by git.
 
-## Prerequisites
+## Download and Run
+
+### Prerequisites
+
+- Python 3, and a recent Chrome, Edge, Firefox or Safari (15.2 or later). The launcher also needs
+  tkinter, which the [python.org](https://www.python.org/downloads/) installers for macOS and Windows
+  include. Homebrew's Python needs `brew install python-tk`, and Linux distributions package it
+  separately (`python3-tk`).
+
+### Download
+
+Download `hamclock-wasm-<tag>.zip` from the
+[Latest Release](https://github.com/openhamclock/hamclock/releases/latest) page (or check
+[all releases](https://github.com/openhamclock/hamclock/releases) for beta builds) and unzip it.
+
+### Run
+
+With the launcher, from inside the unzipped folder:
+
+```sh
+python3 launcher.py                        # macOS and Linux
+py launcher.py                             # Windows (python3 there usually opens the Microsoft Store)
+```
+
+Choose a size and a backend (Open HamClock Backend, hamclock.com, or your own host:port), then
+**Start HamClock**: HamClock opens in your default browser, and the window shows HamClock's output.
+**Stop HamClock** stops the server; the browser tab says so, and carries on if you start it again.
+Sizes that haven't been built are greyed out.
+
+Or run one size's server directly without tkinter and open http://localhost:8000/:
+
+```sh
+python3 1600x960/devserver.py
+python3 1600x960/devserver.py --backend-url http://myserver.example.com:80
+```
+
+`python3 devserver.py --help` lists its options, such as `--port`, `--tcp-allow` to let the relay
+reach a host on your own network, and `--no-tcp` to turn the relay off.
+
+Settings are kept in the browser (IndexedDB), per browser and per address, so they survive
+reloads and restarts. HamClock runs in one tab at a time: a second tab waits until the first is
+closed.
+
+## Build from Source
+
+### Build Prerequisites
 
 - [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) 6.0.3 (the tested
   version), plus `cmake` and Python 3:
@@ -41,12 +86,7 @@ that isn't set up for development, or keeping it in a tab next to other work all
   ~/emsdk/emsdk install 6.0.3 && ~/emsdk/emsdk activate 6.0.3
   ```
 
-- To run it: Python 3, and a recent Chrome, Edge, Firefox or Safari (15.2 or later). The launcher
-  also needs tkinter, which the [python.org](https://www.python.org/downloads/) installers for
-  macOS and Windows include. Homebrew's Python needs `brew install python-tk`, and Linux
-  distributions package it separately (`python3-tk`).
-
-## Build
+### Build
 
 From the repository root, in a shell where Emscripten is set up:
 
@@ -69,46 +109,18 @@ cmake --build wasm/build/800x480 -j
     --strip-debug -O2 wasm/build/800x480/hamclock.wasm -o wasm/build/800x480/hamclock.wasm
   ```
 
-## Run
-
-### From a release archive
-
-Download `hamclock-wasm-<tag>.zip` from the [GitHub Releases](https://github.com/openhamclock/hamclock/releases) page, unzip it, and run from inside the unzipped folder:
-
-```sh
-python3 launcher.py                        # macOS and Linux
-py launcher.py                             # Windows (python3 there usually opens the Microsoft Store)
-```
-
-Or run one size directly without tkinter (`python3 1600x960/devserver.py`) and open http://localhost:8000/.
-
-### From a source build
-
-With the launcher:
+### Run from Source Build
 
 ```sh
 python3 wasm/launcher.py                   # macOS and Linux
-py wasm\launcher.py                        # Windows (python3 there usually opens the Microsoft Store)
+py wasm\launcher.py                        # Windows
 ```
 
-Choose a size and a backend (Open HamClock Backend, hamclock.com, or your own host:port), then
-**Start HamClock**: HamClock opens in your default browser, and the window shows HamClock's output.
-**Stop HamClock** stops the server; the browser tab says so, and carries on if you start it again.
-Sizes that haven't been built are greyed out.
-
-Or run a size's server yourself and open http://localhost:8000/:
+Or run one size directly:
 
 ```sh
 python3 wasm/build/800x480/devserver.py
-python3 wasm/build/800x480/devserver.py --backend-url http://myserver.example.com:80
 ```
-
-`python3 devserver.py --help` lists its options, such as `--port`, `--tcp-allow` to let the relay
-reach a host on your own network, and `--no-tcp` to turn the relay off.
-
-Settings are kept in the browser (IndexedDB), per browser and per address, so they survive
-reloads and restarts. HamClock runs in one tab at a time: a second tab waits until the first is
-closed.
 
 ## How it works
 
