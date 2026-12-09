@@ -37,6 +37,14 @@ static PSKBandStats bstats[HAMBAND_N];          // band stats
 #define PSK_RETRY_MULT  2                       // backoff multiplier per consecutive failure
 static time_t psk_next_fetch;                   // wall time when the next network fetch is allowed
 static time_t psk_backoff;                      // current failure backoff, secs (0 when healthy)
+static bool psk_last_ok;                        // result of the last real fetch
+
+// the background thread fetches into PSK_FN; checkPSKReporter() installs it.
+#define PSK_FN          "/psk-reports.txt"      // in our_dir
+#define PSK_WAIT_MAX    120                     // secs to wait for a background fetch before calling it failed
+#define PSK_BG_MAX_AGE  (24*3600)               // > any fetch period, so only our bgFetchNow() calls fetch
+static time_t psk_asked;                        // when we asked the background thread, time(NULL), 0 if not
+static time_t psk_asked_my;                     // same, but myNow() for scheduling
 
 // Failure tolerance: a failed poll keeps the last good reports[]/bstats[] on display. Only after
 // PSK_MAX_FAILS successive failed polls do we discard them and show -1 for every band.
@@ -320,24 +328,102 @@ static void drawPSKPane (const SBox &box)
     tft.print (label);
 }
 
-/* retrieve spots into reports[] according to current settings.
- * return whether io ok.
+/* build the query url for the current settings in query[].
  */
-static bool retrievePSK (void)
+static void pskQuery (char *query, size_t qsize)
 {
-    // get fresh
+    bool ispsk = (psk_mask & PSKMB_SRCMASK) == PSKMB_PSK;
+    bool iswspr = (psk_mask & PSKMB_SRCMASK) == PSKMB_WSPR;
+    bool use_call = (psk_mask & PSKMB_CALL) != 0;
+    bool of_de = (psk_mask & PSKMB_OFDE) != 0;
+
+    char de_maid[MAID_CHARLEN];
+    getNVMaidenhead (NV_DE_GRID, de_maid);
+    de_maid[4] = '\0';
+
+    if (ispsk)
+        strcpy_P (query, psk_page);
+    else if (iswspr)
+        strcpy_P (query, wspr_page);
+    else
+        strcpy_P (query, rbn_page);
+    int qlen = strlen (query);
+    snprintf (query+qlen, qsize-qlen, "?%s%s=%s&maxage=%d",
+                                        of_de ? "of" : "by",
+                                        use_call ? "call" : "grid",
+                                        use_call ? getCallsign() : de_maid,
+                                        psk_maxage_mins*60 /* wants seconds */);
+}
+
+/* download url and save it in fn_path: the url on the first line, then OK or FAIL, then the body if OK.
+ * a BGDownload, so it runs on the background thread, except the first fetch for a query runs on the main.
+ * return whether the whole body arrived and was saved.
+ */
+static bool pskDownload (const char *fn_path, const char *url, int min_size, int to_ms)
+{
+    (void) min_size;
+    (void) to_ms;
+
     WiFiClient psk_client;
     psk_client.setTimeout (PSK_TIMEOUT_MS);             // bound the wait for a slow endpoint
+    std::string body;
     bool ok = false;
 
+    if (psk_client.connect(backend_host, backend_port)) {
+        if (!onBGThread())
+            updateClocks(false);
+
+        httpHCGET (psk_client, backend_host, url);
+
+        // only the main thread may update remote_addr
+        bool hdr_ok = onBGThread() ? httpSkipHeader (psk_client, (int *)NULL, NULL, NULL, 0)
+                                   : httpSkipHeader (psk_client);
+        if (hdr_ok) {
+            char line[100];
+            while (getTCPLine (psk_client, line, sizeof(line), NULL)) {
+                body += line;
+                body += '\n';
+            }
+
+            // We asked for "Connection: close", so a complete response ends with the
+            // server closing the socket (connected() now false). If it is still open
+            // the read loop above ended on a timeout -- the endpoint didn't respond in
+            // time -- so treat that as a failure rather than keeping a partial result.
+            // N.B. an empty-but-complete response (0 reports) still counts as success.
+            ok = !psk_client.connected();
+            if (!ok)
+                Serial.print ("PSK: response stalled, endpoint too slow\n");
+        } else
+            Serial.print ("PSK: no header\n");
+    } else
+        Serial.print ("PSK: Spots connection failed\n");
+
+    psk_client.stop();
+
+    std::string out = std::string(url) + (ok ? "\nOK\n" + body : "\nFAIL\n");
+    return (bgWriteFile (fn_path, out.c_str()) && ok);
+}
+
+/* parsePSK() results */
+typedef enum {
+    PSKP_OK,                                            // reports[] etc now hold the new reports
+    PSKP_FAIL,                                          // fetch or parse failed, reports[] etc unchanged
+    PSKP_OTHER,                                         // file answers some other query, ignore it
+} PSKParse;
+
+/* parse a file written by pskDownload() into reports[] etc if it answers the current settings.
+ */
+static PSKParse parsePSK (const char *fn_path)
+{
     // Parse into private staging storage and only replace the live reports[]/bstats[] once the whole
-    // body has arrived intact. A failure of any kind thus leaves the previous good data untouched;
+    // file is good. A failure of any kind thus leaves the previous good data untouched;
     // the caller decides when enough successive failures have piled up to discard it.
     DXSpot *new_reports = NULL;                         // staged reports
     int n_new = 0;                                      // count of staged reports
     int n_new_malloced = 0;                             // allocated size of new_reports[]
     PSKBandStats new_bstats[HAMBAND_N] = {};            // staged band stats
     int new_maxrpt[HAMBAND_N] = {};                     // staged farthest-spot indices
+    PSKParse result = PSKP_FAIL;
 
     // query type
     bool ispsk = (psk_mask & PSKMB_SRCMASK) == PSKMB_PSK;
@@ -351,178 +437,151 @@ static bool retrievePSK (void)
     getNVMaidenhead (NV_DE_GRID, de_maid);
     de_maid[4] = '\0';
 
-    // build query
     char query[100];
-    if (ispsk)
-        strcpy_P (query, psk_page);
-    else if (iswspr)
-        strcpy_P (query, wspr_page);
-    else
-        strcpy_P (query, rbn_page);
-    int qlen = strlen (query);
-    snprintf (query+qlen, sizeof(query)-qlen, "?%s%s=%s&maxage=%d",
-                                        of_de ? "of" : "by",
-                                        use_call ? "call" : "grid",
-                                        use_call ? getCallsign() : de_maid,
-                                        psk_maxage_mins*60 /* wants seconds */);
-    Serial.printf ("PSK: query: %s\n", query);
+    pskQuery (query, sizeof(query));
 
-#if defined(_PSK_TEST)
-    // test hook: pretend the backend is unreachable without touching the network
-    psk_test_polls++;
-    if (psk_test_fail != 0) {
-        if (psk_test_fail > 0)
-            psk_test_fail--;
-        psk_test_forced++;
-        Serial.print ("PSK: TEST forced failure\n");
+    char line[200];
+    FILE *fp = fopen (fn_path, "r");
+    if (!fp) {
+        Serial.printf ("PSK: %s: %s\n", fn_path, strerror(errno));
         goto out;
     }
-#endif
 
-    // fetch and fill staged reports
-    if (psk_client.connect(backend_host, backend_port)) {
-        updateClocks(false);
+    // first line is the query this file answers, then whether its fetch worked
+    if (!fgets (line, sizeof(line), fp)) {
+        result = PSKP_OTHER;                            // being replaced?
+        goto out;
+    }
+    chompString (line);
+    if (strcmp (line, query) != 0) {
+        result = PSKP_OTHER;
+        goto out;
+    }
+    if (!fgets (line, sizeof(line), fp) || strncmp (line, "OK", 2) != 0)
+        goto out;                                       // pskDownload() already logged why
 
-        // query web page
-        httpHCGET (psk_client, backend_host, query);
+    // N.B. result is set only after every line parsed; a malformed line goes to out as a failure,
+    // which lets the backoff engage instead of keeping a bad response.
+    // Nothing parsed here touches the live data unless result ends up PSKP_OK.
 
-        // skip header
-        if (!httpSkipHeader (psk_client)) {
-            Serial.print ("PSK: no header\n");
+    // read lines -- anything unexpected is considered an error message
+    while (fgets (line, sizeof(line), fp)) {
+
+        chompString (line);
+
+        // parse.
+        // N.B. match sscanf sizes with array sizes
+        // N.B. first grid/call pair is always TX, second always RX; which is DE depends on PSKMB_OFDE
+        DXSpot new_sp = {};
+        long posting_temp;
+        long Hz_temp;
+        char txcall_temp[64], rxcall_temp[64]; // Large enough to hold long calls prior to trim
+        int count = sscanf(line, "%ld,%6[^,],%63[^,],%6[^,],%63[^,],%7[^,],%ld,%f",
+                        &posting_temp,
+                        new_sp.tx_grid,
+                        txcall_temp,
+                        new_sp.rx_grid,
+                        rxcall_temp,
+                        new_sp.mode,
+                        &Hz_temp,
+                        &new_sp.snr);
+        if (count == 8) {
+            strncpy(new_sp.tx_call, txcall_temp, 10);
+            new_sp.tx_call[10] = '\0';
+            strncpy(new_sp.rx_call, rxcall_temp, 10);
+            new_sp.rx_call[10] = '\0';
+        } else {
+            Serial.printf ("PSK: %s\n", line);
             goto out;
         }
+        new_sp.spotted = posting_temp;
+        new_sp.kHz = Hz_temp * 1e-3F;
 
-        // N.B. ok is set only after we confirm the whole body arrived; see below.
-        // A malformed line below still goes to out with ok == false (a failure),
-        // which lets the backoff engage instead of caching a bad/partial response.
-        // Nothing parsed here touches the live data unless ok ends up true.
+        // RBN does not provide tx_grid but it must be us. N.B. this will be blank from rbndaemon
+        if (isrbn)
+            strcpy (new_sp.tx_grid, de_maid);
 
-        // read lines -- anything unexpected is considered an error message
-        char line[100];
-        while (getTCPLine (psk_client, line, sizeof(line), NULL)) {
-
-            // Serial.printf ("PSK: fetched %s\n", line);
-
-            // parse.
-            // N.B. match sscanf sizes with array sizes
-            // N.B. first grid/call pair is always TX, second always RX; which is DE depends on PSKMB_OFDE
-            DXSpot new_sp = {};
-            long posting_temp;
-            long Hz_temp;
-            char txcall_temp[64], rxcall_temp[64]; // Large enough to hold long calls prior to trim
-            int count = sscanf(line, "%ld,%6[^,],%63[^,],%6[^,],%63[^,],%7[^,],%ld,%f",
-                            &posting_temp,
-                            new_sp.tx_grid,
-                            txcall_temp,
-                            new_sp.rx_grid,
-                            rxcall_temp,
-                            new_sp.mode,
-                            &Hz_temp,
-                            &new_sp.snr);
-            if (count == 8) {
-                strncpy(new_sp.tx_call, txcall_temp, 10);
-                new_sp.tx_call[10] = '\0';
-                strncpy(new_sp.rx_call, rxcall_temp, 10);
-                new_sp.rx_call[10] = '\0';
-            } else {
-                Serial.printf ("PSK: %s\n", line);
-                goto out;
-            }
-            new_sp.spotted = posting_temp;
-            new_sp.kHz = Hz_temp * 1e-3F;
-
-            // RBN does not provide tx_grid but it must be us. N.B. this will be blank from rbndaemon
-            if (isrbn)
-                strcpy (new_sp.tx_grid, de_maid);
-
-            // convert grids to ll
-            if (!maidenhead2ll (new_sp.tx_ll, new_sp.tx_grid)) {
-                Serial.printf ("PSK: RX grid? %s\n", line);
-                continue;
-            }
-            if (!maidenhead2ll (new_sp.rx_ll, new_sp.rx_grid)) {
-                Serial.printf ("PSK: RX grid? %s\n", line);
-                continue;
-            }
-
-            // check for unknown or unsupported band
-            const HamBandSetting band = findHamBand (new_sp.kHz);
-            if (band == HAMBAND_NONE) {
-                Serial.printf ("PSK: band? %s\n", line);
-                continue;
-            }
-
-            // DXCC
-            if (!call2DXCC (new_sp.tx_call, new_sp.tx_dxcc)) {
-                Serial.printf ("PSK: no DXCC for %s\n", new_sp.tx_call);
-                continue;
-            }
-            if (!call2DXCC (new_sp.rx_call, new_sp.rx_dxcc)) {
-                Serial.printf ("PSK: no DXCC for %s\n", new_sp.rx_call);
-                continue;
-            }
-
-            // update stats for this band
-            PSKBandStats &pbs = new_bstats[band];
-
-            // update count of this band
-            pbs.count++;
-
-            // dither ll for unique selection
-            ditherLL (new_sp.tx_ll);
-            ditherLL (new_sp.rx_ll);
-
-            // finally! save new report, grow array if out of room
-            if ( !(n_new < n_new_malloced) ) {
-                new_reports = (DXSpot *) realloc (new_reports, (n_new_malloced += 100) * sizeof(DXSpot));
-                if (!new_reports)
-                    fatalError ("Live Spots: no mem %d", n_new_malloced);
-            }
-            new_reports[n_new] = new_sp;         // N.B. do not inc yet, used last
-
-            // check each end for farthest from DE
-            float tx_dist, rx_dist, bearing;        
-            propDEPath (false, new_sp.tx_ll, &tx_dist, &bearing);
-            propDEPath (false, new_sp.rx_ll, &rx_dist, &bearing);
-            tx_dist *= KM_PER_MI * ERAD_M;                         // convert core angle to surface km
-            rx_dist *= KM_PER_MI * ERAD_M;                         // convert core angle to surface km
-            bool tx_gt_rx = (tx_dist > rx_dist);
-            float max_dist = tx_gt_rx ? tx_dist : rx_dist;
-            if (max_dist > pbs.maxkm) {
-
-                // update pbs for this band with farther spot
-                LatLong max_ll = tx_gt_rx ? new_sp.tx_ll : new_sp.rx_ll;
-                const char *call = tx_gt_rx ? new_sp.tx_call : new_sp.rx_call;
-                pbs.maxkm = max_dist;
-                pbs.maxll = max_ll;
-                if (getSpotLabelType() == LBL_PREFIX)
-                    findCallPrefix (call, pbs.maxcall);
-                else
-                    strcpy (pbs.maxcall, call);
-
-                // newest spot is now farthest for this band
-                new_maxrpt[band] = n_new;
-            }
-
-            // ok, another report
-            n_new++;
+        // convert grids to ll
+        if (!maidenhead2ll (new_sp.tx_ll, new_sp.tx_grid)) {
+            Serial.printf ("PSK: RX grid? %s\n", line);
+            continue;
+        }
+        if (!maidenhead2ll (new_sp.rx_ll, new_sp.rx_grid)) {
+            Serial.printf ("PSK: RX grid? %s\n", line);
+            continue;
         }
 
-        // We asked for "Connection: close", so a complete response ends with the
-        // server closing the socket (connected() now false). If it is still open
-        // the read loop above ended on a timeout -- the endpoint didn't respond in
-        // time -- so treat that as a failure rather than caching a partial result.
-        // N.B. an empty-but-complete response (0 reports) still counts as success.
-        ok = !psk_client.connected();
-        if (!ok)
-            Serial.print ("PSK: response stalled, endpoint too slow\n");
+        // check for unknown or unsupported band
+        const HamBandSetting band = findHamBand (new_sp.kHz);
+        if (band == HAMBAND_NONE) {
+            Serial.printf ("PSK: band? %s\n", line);
+            continue;
+        }
 
-    } else
-        Serial.print ("PSK: Spots connection failed\n");
+        // DXCC
+        if (!call2DXCC (new_sp.tx_call, new_sp.tx_dxcc)) {
+            Serial.printf ("PSK: no DXCC for %s\n", new_sp.tx_call);
+            continue;
+        }
+        if (!call2DXCC (new_sp.rx_call, new_sp.rx_dxcc)) {
+            Serial.printf ("PSK: no DXCC for %s\n", new_sp.rx_call);
+            continue;
+        }
+
+        // update stats for this band
+        PSKBandStats &pbs = new_bstats[band];
+
+        // update count of this band
+        pbs.count++;
+
+        // dither ll for unique selection
+        ditherLL (new_sp.tx_ll);
+        ditherLL (new_sp.rx_ll);
+
+        // finally! save new report, grow array if out of room
+        if ( !(n_new < n_new_malloced) ) {
+            new_reports = (DXSpot *) realloc (new_reports, (n_new_malloced += 100) * sizeof(DXSpot));
+            if (!new_reports)
+                fatalError ("Live Spots: no mem %d", n_new_malloced);
+        }
+        new_reports[n_new] = new_sp;         // N.B. do not inc yet, used last
+
+        // check each end for farthest from DE
+        float tx_dist, rx_dist, bearing;        
+        propDEPath (false, new_sp.tx_ll, &tx_dist, &bearing);
+        propDEPath (false, new_sp.rx_ll, &rx_dist, &bearing);
+        tx_dist *= KM_PER_MI * ERAD_M;                         // convert core angle to surface km
+        rx_dist *= KM_PER_MI * ERAD_M;                         // convert core angle to surface km
+        bool tx_gt_rx = (tx_dist > rx_dist);
+        float max_dist = tx_gt_rx ? tx_dist : rx_dist;
+        if (max_dist > pbs.maxkm) {
+
+            // update pbs for this band with farther spot
+            LatLong max_ll = tx_gt_rx ? new_sp.tx_ll : new_sp.rx_ll;
+            const char *call = tx_gt_rx ? new_sp.tx_call : new_sp.rx_call;
+            pbs.maxkm = max_dist;
+            pbs.maxll = max_ll;
+            if (getSpotLabelType() == LBL_PREFIX)
+                findCallPrefix (call, pbs.maxcall);
+            else
+                strcpy (pbs.maxcall, call);
+
+            // newest spot is now farthest for this band
+            new_maxrpt[band] = n_new;
+        }
+
+        // ok, another report
+        n_new++;
+    }
+
+    result = PSKP_OK;
 
 out:
-    // commit the staged data only if the whole fetch succeeded, else keep what we had
-    if (ok) {
+    if (fp)
+        fclose (fp);
+
+    // commit the staged data only if the whole file was good, else keep what we had
+    if (result == PSKP_OK) {
         free (reports);
         reports = new_reports;
         n_reports = n_new;
@@ -532,17 +591,15 @@ out:
     } else
         free (new_reports);
 
-    // finish up
-    psk_client.stop();
-    Serial.printf ("PSK: %s: %d %s reports %s %s\n",
-                        ok ? "found" : "fetch failed, keeping",
+    if (result != PSKP_OTHER)
+        Serial.printf ("PSK: %s: %d %s reports %s %s\n",
+                        result == PSKP_OK ? "found" : "fetch failed, keeping",
                         n_reports,
                         (ispsk ? "PSK" : (iswspr ? "WSPR" : "RBN")),
                         of_de ? "of" : "by",
                         use_call ? getCallsign() : de_maid);
 
-    // already logged any problems
-    return (ok);
+    return (result);
 }
 
 /* discard all held reports and mark every band as failed (-1), the display for "backend is down".
@@ -557,14 +614,15 @@ static void markPSKFailed (void)
     }
 }
 
-/* call after a successful fetch: clear any backoff and resume the normal cadence.
+/* call after a successful fetch that started at myNow() time started: clear any backoff and resume
+ * the normal cadence.
  */
-static void resetPSKRetry (void)
+static void resetPSKRetry (time_t started)
 {
     if (psk_backoff)
         Serial.printf ("PSK: recovered, backoff cleared\n");
     psk_backoff = 0;
-    psk_next_fetch = myNow() + PSK_INTERVAL;
+    psk_next_fetch = started + PSK_INTERVAL;     // from the start, to stay in step with the pane
 }
 
 /* call after a failed fetch: schedule the next attempt using exponential backoff
@@ -589,7 +647,30 @@ static void schedulePSKRetry (void)
         psk_backoff = PSK_RETRY_MAX;
 }
 
-/* query PSK reporter etc for new reports, draw results and return whether all ok
+/* record the result of a fetch that started at myNow() time started: reschedule, normal cadence on success, exponential backoff on failure.
+ * on failure the previous good data stays up until PSK_MAX_FAILS successive failures.
+ */
+static void finishPSKPoll (bool ok, time_t started)
+{
+    psk_last_ok = ok;
+    if (ok) {
+        psk_fail_count = 0;
+        resetPSKRetry (started);
+        if (findPaneForChoice(PLOT_CH_PSK) != PANE_NONE)
+            scheduleMapRedraw();
+    } else {
+        psk_fail_count++;
+        Serial.printf ("PSK: failed poll %d of %d\n", psk_fail_count, PSK_MAX_FAILS);
+        if (psk_fail_count >= PSK_MAX_FAILS)
+            markPSKFailed();
+        schedulePSKRetry();
+    }
+}
+
+/* query PSK reporter etc for new reports, draw results and return whether all ok.
+ * the background thread does the fetch, so this returns at once and checkPSKReporter() later installs
+ * and draws the new reports; except the first fetch after startup or a settings change, which has
+ * nothing to show meanwhile, so it is done here.
  */
 bool updatePSKReporter (const SBox &box, bool force)
 {
@@ -597,7 +678,7 @@ bool updatePSKReporter (const SBox &box, bool force)
     static uint8_t my_psk_mask;                         // setting used for reports[]
     static uint32_t my_psk_bands;                       // setting used for reports[]
     static uint16_t my_psk_maxage_mins;                 // setting used for reports[]
-    static bool last_ok;                                // result of last real fetch
+    static bool fetch_here = true;                      // next fetch is the first for these settings
 
     // A change of query settings invalidates our cached reports[] and means the
     // user is actively asking for new data, so fetch now and cancel any backoff.
@@ -613,6 +694,8 @@ bool updatePSKReporter (const SBox &box, bool force)
             for (int i = 0; i < HAMBAND_N; i++)
                 bstats[i] = {};
             psk_fail_count = 0;
+            psk_asked = 0;                              // a background fetch on its way is for the old query
+            fetch_here = true;
         }
         my_psk_mask = psk_mask;
         my_psk_maxage_mins = psk_maxage_mins;
@@ -625,37 +708,87 @@ bool updatePSKReporter (const SBox &box, bool force)
     // ALWAYS honored so a slow or down endpoint can't be hammered -- in particular
     // force does not override it, since force can stay set across the dispatcher's
     // ~15 s retries. When healthy we still honor the normal PSK_INTERVAL unless the
-    // caller forced a refresh (e.g. the pane was just selected). Otherwise just
-    // redraw what we have and report the last real result.
-    if (myNow() < psk_next_fetch && (psk_backoff > 0 || !force)) {
+    // caller forced a refresh (e.g. the pane was just selected). Otherwise, or while a
+    // background fetch is under way, just redraw what we have and report the last real result.
+    if (psk_asked || (myNow() < psk_next_fetch && (psk_backoff > 0 || !force))) {
         drawPSKPane (box);
-        return (last_ok);
+        return (psk_last_ok);
     }
 
     // time to fetch fresh
-    last_ok = retrievePSK();
+    char query[100];
+    pskQuery (query, sizeof(query));
+    Serial.printf ("PSK: query: %s\n", query);
+    std::string fn_path = our_dir + PSK_FN;
 
-    // reschedule: normal cadence on success, exponential backoff on failure.
-    // On failure the previous good data stays up until PSK_MAX_FAILS successive failures.
-    if (last_ok) {
-        psk_fail_count = 0;
-        resetPSKRetry();
+#if defined(_PSK_TEST)
+    // test hook: pretend the backend is unreachable without touching the network
+    psk_test_polls++;
+    if (psk_test_fail != 0) {
+        if (psk_test_fail > 0)
+            psk_test_fail--;
+        psk_test_forced++;
+        Serial.print ("PSK: TEST forced failure\n");
+        finishPSKPoll (false, myNow());
+        drawPSKPane (box);
+        return (psk_last_ok);
+    }
+#endif
+
+    if (fetch_here) {
+        fetch_here = false;
+        time_t started = myNow();
+        (void) pskDownload (fn_path.c_str(), query, 0, 0);
+        finishPSKPoll (parsePSK (fn_path.c_str()) == PSKP_OK, started);
     } else {
-        psk_fail_count++;
-        Serial.printf ("PSK: failed poll %d of %d\n", psk_fail_count, PSK_MAX_FAILS);
-        if (psk_fail_count >= PSK_MAX_FAILS)
-            markPSKFailed();
-        schedulePSKRetry();
+        bgFetchNow (fn_path.c_str(), query, pskDownload, PSK_BG_MAX_AGE);
+        psk_asked = time(NULL);
+        psk_asked_my = myNow();
     }
 
-    // display whatever we got regardless
+    // display whatever we have regardless
     drawPSKPane (box);
 
-    if (last_ok && findPaneForChoice(PLOT_CH_PSK) != PANE_NONE)
-        scheduleMapRedraw();
-
     // reply
-    return (last_ok);
+    return (psk_last_ok);
+}
+
+/* install and draw the reports from a background fetch once it is done. called from the main poll loop.
+ */
+void checkPSKReporter (void)
+{
+    static time_t seen_mtime;                           // mtime of the file we last looked at
+
+    if (!psk_asked)
+        return;
+
+    std::string fn_path = our_dir + PSK_FN;
+    struct stat sbuf;
+    PSKParse r = PSKP_OTHER;
+    if (stat (fn_path.c_str(), &sbuf) == 0 && sbuf.st_mtime >= psk_asked && sbuf.st_mtime != seen_mtime) {
+        seen_mtime = sbuf.st_mtime;
+        r = parsePSK (fn_path.c_str());
+        if (r == PSKP_OTHER) {
+            // eg DE grid changed since we asked: ask again for the current one
+            Serial.print ("PSK: reply is for an old query, asking again\n");
+            psk_asked = 0;
+            psk_next_fetch = 0;
+            return;
+        }
+    }
+    if (r == PSKP_OTHER) {
+        if (time(NULL) - psk_asked < PSK_WAIT_MAX)
+            return;
+        Serial.printf ("PSK: no reply in %d s\n", PSK_WAIT_MAX);
+        r = PSKP_FAIL;
+    }
+
+    psk_asked = 0;
+    finishPSKPoll (r == PSKP_OK, psk_asked_my);
+
+    PlotPane pp = findPaneChoiceNow (PLOT_CH_PSK);
+    if (mainpage_up && pp != PANE_NONE)
+        drawPSKPane (plot_b[pp]);
 }
 
 /* check for tap at s known to be within a PLOT_CH_PSK box.
@@ -857,6 +990,10 @@ bool checkPSKTouch (const SCoord &s, const SBox &box)
 
         } else {
 
+            // query settings, to see whether they change
+            uint8_t old_mask = psk_mask;
+            uint16_t old_maxage = psk_maxage_mins;
+
             // set new mode mask;
             psk_mask = psk_set ? PSKMB_PSK : (wspr_set ? PSKMB_WSPR : PSKMB_RBN);
             if (ofDE_set)
@@ -909,8 +1046,14 @@ bool checkPSKTouch (const SCoord &s, const SBox &box)
             // persist
             savePSKState();
 
-            // refresh with new criteria
-            updatePSKReporter (box, true);
+            // fetch only for a new query; bands and how to show are applied when drawing, so show
+            // them now instead of after a fetch and the map redraw that follows it
+            if (psk_mask != old_mask || psk_maxage_mins != old_maxage)
+                updatePSKReporter (box, true);
+            else {
+                drawPSKPane (box);
+                scheduleMapRedraw();
+            }
         }
     }
 

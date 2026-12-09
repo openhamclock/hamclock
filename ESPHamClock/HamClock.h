@@ -2807,6 +2807,7 @@ extern bool updatePSKReporter (const SBox &box, bool force);
 extern void pskTestControl (bool have_fail, int fail, bool poll_now, bool reset_stats, char *buf, size_t buf_len);
 #endif
 extern bool checkPSKTouch (const SCoord &s, const SBox &box);
+extern void checkPSKReporter (void);
 extern void initPSKState(void);
 extern void savePSKState(void);
 extern void drawFarthestPSKSpots(void);
