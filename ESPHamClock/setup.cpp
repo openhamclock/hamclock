@@ -5,6 +5,8 @@
 
 #include "HamClock.h"
 
+#define BIGDIALOGS_ON   0xB6            // NV_BIGDIALOGS value for on, anything else is off
+
 /* defaults
  */
 #define DEF_SSID        "FiOS-9QRT4-Guest"
@@ -4940,12 +4942,13 @@ static void initSetup()
     }
     bool_pr[SHOWPLANETS_BPR].state = (show_planets != 0);
 
+    // on only if Setup stored BIGDIALOGS_ON, so a stray value left in this slot can not turn it on
     uint8_t big_dialogs;
     if (!NVReadUInt8 (NV_BIGDIALOGS, &big_dialogs)) {
         big_dialogs = 0;
         NVWriteUInt8 (NV_BIGDIALOGS, big_dialogs);
     }
-    bool_pr[BIGDIALOGS_BPR].state = (big_dialogs != 0);
+    bool_pr[BIGDIALOGS_BPR].state = (big_dialogs == BIGDIALOGS_ON);
 
     uint8_t map_badges;
     if (!NVReadUInt8 (NV_MAPBADGES, &map_badges)) {
@@ -5886,7 +5889,7 @@ static void saveParams2NV()
     NVWriteUInt8 (NV_MAPROTP, getMapRotationPeriod());
     NVWriteUInt8 (NV_SHOWPIP, showPIP());
     NVWriteUInt8 (NV_SHOWPLANETS, showPlanets());
-    NVWriteUInt8 (NV_BIGDIALOGS, bigDialogs());
+    NVWriteUInt8 (NV_BIGDIALOGS, bigDialogs() ? BIGDIALOGS_ON : 0);
     NVWriteUInt8 (NV_MAPBADGES, mapBadges());
     NVWriteUInt8 (NV_WEFAX_ENABLE, wefaxEnabled());
     NVWriteUInt8 (NV_AUTOMAP, autoMap());

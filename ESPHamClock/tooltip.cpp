@@ -84,6 +84,7 @@ void tooltip (const SCoord &s, const char *tip, const SBox *bound)
     uint8_t *backing_store;
     if (!tft.getBackingStore (backing_store, tip_b.x, tip_b.y, tip_b.w, tip_b.h))
         fatalError ("failed to capture pixels beneath %d x %d tooltip", tip_b.w, tip_b.h);
+    const SBox *prev_cover = menuCoverBox (&tip_b);
 
     // start box
     fillSBox (tip_b, TT_BG);
@@ -116,6 +117,7 @@ void tooltip (const SCoord &s, const char *tip, const SBox *bound)
     drainTouch();
 
     // finished -- restore contents and font
+    menuCoverBox (prev_cover);
     if (!tft.setBackingStore (backing_store, tip_b.x, tip_b.y, tip_b.w, tip_b.h))
         fatalError ("failed to restore pixels beneath %d x %d tooltip", tip_b.w, tip_b.h);
     selectFontStyle (fw, fs);

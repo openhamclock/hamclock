@@ -88,6 +88,7 @@ bool showQRCodeModal (const char *url, const char *title, const char *subtitle, 
         Serial.printf ("QRModal: failed to get backing store\n");
         return (false);
     }
+    const SBox *prev_cover = menuCoverBox (&dlg_b);
 
     // Save font style
     FontWeight saved_fw;
@@ -253,6 +254,7 @@ bool showQRCodeModal (const char *url, const char *title, const char *subtitle, 
     setLiveWebKbNav (false);
 
     // Restore screen pixels
+    menuCoverBox (prev_cover);
     if (!tft.setBackingStore (backing_store, dlg_b.x, dlg_b.y, dlg_b.w, dlg_b.h))
         fatalError ("failed to restore pixels beneath QR code dialog");
 
