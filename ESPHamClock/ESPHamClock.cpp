@@ -1011,6 +1011,8 @@ static void checkTouch()
         NVWriteUInt8 (NV_FIRES_ON, fires_on);
         if (fires_on)
             updateFires();          // fetch right away instead of waiting for the next poll
+        else
+            scheduleMapRedraw();    // nothing else erases the glyphs already drawn
         drawFiresButton();
         drawFiresOnMap();
         tft.drawPR();
