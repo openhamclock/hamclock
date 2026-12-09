@@ -593,6 +593,7 @@ static bool askPaneCategoryAccordion (PlotPane pp, SBox box, MenuItem *mitems, i
     uint8_t *backing_store;
     if (!tft.getBackingStore (backing_store, box.x, box.y, box.w, box.h))
         fatalError ("failed to capture pixels beneath %d x %d pane accordion", box.w, box.h);
+    const SBox *prev_cover = menuCoverBox (&box);
 
     int expanded_cat = -1;             // -1 == every category collapsed
     int last_h = 0;                    // box height actually drawn last frame, for erase-sizing
@@ -891,6 +892,7 @@ static bool askPaneCategoryAccordion (PlotPane pp, SBox box, MenuItem *mitems, i
 
         if (inBox (ui.tap, ok_b)) {
             if (enable_ok) {
+                menuShowPressed (ok_b, acc_ok_label);
                 ok = true;
                 break;
             }
@@ -898,6 +900,7 @@ static bool askPaneCategoryAccordion (PlotPane pp, SBox box, MenuItem *mitems, i
             continue;
         }
         if (inBox (ui.tap, cancel_b)) {
+            menuShowPressed (cancel_b, acc_cancel_label);
             ok = false;
             break;
         }
@@ -931,6 +934,7 @@ static bool askPaneCategoryAccordion (PlotPane pp, SBox box, MenuItem *mitems, i
     acc_redraw_fn = nullptr;
     drainTouch();
 
+    menuCoverBox (prev_cover);
     if (!tft.setBackingStore (backing_store, box.x, box.y, box.w, box.h))
         fatalError ("mem pixel restore failed %d x %d", box.w, box.h);
     if (boxesOverlap (box, map_b))

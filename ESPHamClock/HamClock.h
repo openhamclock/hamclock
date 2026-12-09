@@ -919,6 +919,8 @@ extern bool inBox (const SCoord &s, const SBox &b);
 extern bool inCircle (const SCoord &s, const SCircle &c);
 extern bool boxesOverlap (const SBox &b1, const SBox &b2);
 extern bool menuOverlaps (const SBox &box);
+extern const SBox *menuCoverBox (const SBox *box);
+extern void menuShowPressed (const SBox &b, const char *label);
 extern void doReboot (bool minus_K, bool minus_0);
 extern void printFreeHeap (const __FlashStringHelper *label);
 extern void getWorstMem (int *heap, int *stack);
