@@ -325,7 +325,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun performAppExitOrBackground() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val runInBackground = prefs.getBoolean(PREF_RUN_IN_BACKGROUND, false)
+        val runInBackground = AutoStartHelper.isRunInBackgroundSupported() &&
+            prefs.getBoolean(PREF_RUN_IN_BACKGROUND, false)
         if (runInBackground) {
             Log.i(TAG, "Run in background enabled - moving task to back on Back press")
             moveTaskToBack(true)
@@ -1307,7 +1308,8 @@ class MainActivity : AppCompatActivity() {
         settingsPanelController = null
         mainHandler.removeCallbacks(dpadCenterLongPressRunnable)
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val runInBackground = prefs.getBoolean(PREF_RUN_IN_BACKGROUND, false)
+        val runInBackground = AutoStartHelper.isRunInBackgroundSupported() &&
+            prefs.getBoolean(PREF_RUN_IN_BACKGROUND, false)
         HamClockNative.setAppControlListener(null)
 
         if (isExplicitExit || !runInBackground) {

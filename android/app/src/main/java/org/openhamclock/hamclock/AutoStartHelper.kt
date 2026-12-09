@@ -72,6 +72,17 @@ object AutoStartHelper {
     }
 
     /**
+     * Determines whether "Run in background" (keeping the process alive without a
+     * ForegroundService) is supported on this Android version.
+     *
+     * Android 12+ (API 31+) freezes cached processes when backgrounded without a
+     * ForegroundService, suspending the native daemon and LAN sockets.
+     */
+    fun isRunInBackgroundSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean {
+        return sdkInt < Build.VERSION_CODES.S
+    }
+
+    /**
      * Checks if the current OS environment has special background or auto-start
      * requirements that may prevent BOOT_COMPLETED from launching HamClock.
      *
