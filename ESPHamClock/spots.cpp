@@ -190,9 +190,13 @@ void drawSpotPathOnMap (const DXSpot &spot)
     float clat = cosf (spot.rx_ll.lat);
     float dist, bear;
     propPath (false, spot.rx_ll, slat, clat, spot.tx_ll, &dist, &bear);
-    const int n_step = ((int)ceilf(dist/deg2rad(PATH_SEGLEN))) | 1;     // always odd so both ends are drawn
-    const float step = dist/n_step;
+    // solid paths use chords about 15 pixels long at any zoom, which still look like the same smooth curve
+    // and cut the cost of drawing thousands of PSK paths about 3x; dashed paths keep PATH_SEGLEN because
+    // each chord is one dash
     const bool dashed = getBandPathDashed (spot.kHz);
+    const float seglen = dashed ? PATH_SEGLEN : 4*PATH_SEGLEN;
+    const int n_step = ((int)ceilf(dist/deg2rad(seglen))) | 1;          // always odd so both ends are drawn
+    const float step = dist/n_step;
     SCoord prev_s = {0, 0};                                             // .x == 0 means don't show
 
 
