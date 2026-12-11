@@ -457,6 +457,9 @@ static const uint8_t nv_sizes[] = {
     1,                          // NV_MAPBADGES
     1,                          // NV_ONTA_REGIONMASK
 
+    NV_CALLSIGN_LEN,            // NV_PSK_CALL
+    1,                          // NV_PSK_OTHERCALL
+
 };
 
 // a missing size would shift every later item onto its neighbor's bytes

@@ -12,6 +12,7 @@ uint16_t psk_maxage_mins;                       // query period, minutes
 uint8_t psk_showdist;                           // show max distances, else count
 uint8_t psk_showpath;                           // show paths, else not
 uint8_t psk_showonmap;                          // show spots on map at all, else suppress
+char psk_call[NV_CALLSIGN_LEN];                 // call to watch when PSKMB_CALL, "" means DE's own call
 
 // query urls
 static const char psk_page[] PROGMEM = "/fetchPSKReporter.pl";
@@ -161,6 +162,59 @@ bool maxPSKageOk (int m)
     return (m==15 || m==30 || m==60 || m==360 || m==1440);
 }
 
+/* return the call Live Spots uses when PSKMB_CALL: the watched call if set and allowed, else DE's own call.
+ */
+const char *getPSKCall (void)
+{
+    return (liveSpotsOtherCall() && psk_call[0] ? psk_call : getCallsign());
+}
+
+/* return whether Live Spots is showing spots of or by some call other than DE, eg a remote receiver
+ * such as KC4AAA-2 at the South Pole. Then DE is at neither end of the reports.
+ */
+bool getPSKWatching (void)
+{
+    return ((psk_mask & PSKMB_CALL) != 0 && strcasecmp (getPSKCall(), getCallsign()) != 0);
+}
+
+/* set the call to watch from the given string, which may be modified.
+ * blank, "DE" or DE's own call all mean go back to DE's own call.
+ * return whether ok, else with a short reason in ynot.
+ * N.B. caller must still call savePSKState() and arrange for a new query.
+ */
+bool setPSKCall (char *call, char *ynot, size_t ynot_len)
+{
+    // clean up
+    if (call) {
+        strTrimAll (call);
+        strtoupper (call);
+    }
+
+    // back to DE?
+    if (!call || call[0] == '\0' || strcmp (call, "DE") == 0 || strcasecmp (call, getCallsign()) == 0) {
+        psk_call[0] = '\0';
+        return (true);
+    }
+
+    // sanity check. N.B. the backends key on the exact receiver name, so keep any -1 style suffix
+    size_t len = strlen (call);
+    if (len < 3 || len >= NV_CALLSIGN_LEN) {
+        snprintf (ynot, ynot_len, "call must be 3..%d chars", NV_CALLSIGN_LEN-1);
+        return (false);
+    }
+    if (strspn (call, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-") != len) {
+        snprintf (ynot, ynot_len, "call may only contain A-Z 0-9 / -");
+        return (false);
+    }
+    if (!strHasDigit (call)) {
+        snprintf (ynot, ynot_len, "call must contain a digit");
+        return (false);
+    }
+
+    quietStrncpy (psk_call, call, sizeof(psk_call));
+    return (true);
+}
+
 /* get NV settings related to PSK
  */
 void initPSKState()
@@ -198,6 +252,10 @@ void initPSKState()
         psk_showonmap = 1;                                      // default on -- matches prior behavior
         NVWriteUInt8 (NV_PSK_SHOWONMAP, psk_showonmap);
     }
+    if (!NVReadString (NV_PSK_CALL, psk_call)) {
+        psk_call[0] = '\0';                                     // default DE's own call -- matches prior behavior
+        NVWriteString (NV_PSK_CALL, psk_call);
+    }
 }
 
 /* save NV settings related to PSK
@@ -210,6 +268,7 @@ void savePSKState()
     NVWriteUInt8 (NV_PSK_SHOWDIST, psk_showdist);
     NVWriteUInt8 (NV_PSK_SHOWPATH, psk_showpath);
     NVWriteUInt8 (NV_PSK_SHOWONMAP, psk_showonmap);
+    NVWriteString (NV_PSK_CALL, psk_call);
 }
 
 /* draw a target at the farthest spot in each active band as needed.
@@ -259,16 +318,17 @@ static void drawPSKPane (const SBox &box)
     // set name to call or 4x grid
     char name[20];
     if (use_call) {
-        strcpy (name, getCallsign());
+        strcpy (name, getPSKCall());
     } else {
         char de_maid[MAID_CHARLEN];
         getNVMaidenhead (NV_DE_GRID, de_maid);
         snprintf (name, sizeof(name), "%.4s", de_maid);
     }
 
-    // show how and when
+    // show how and when. N.B. tapping here edits the call, see askPSKCall().
+    // yellow when watching some other call, so it's not mistaken for DE's own spots.
     selectFontStyle (LIGHT_FONT, FAST_FONT);
-    tft.setTextColor (RA8875_WHITE);
+    tft.setTextColor (getPSKWatching() ? RA8875_YELLOW : RA8875_WHITE);
     char where_how[100];
     snprintf (where_how, sizeof(where_how), "%s %s - %s %d %s",
                 of_de ? "of" : "by", name,
@@ -351,7 +411,7 @@ static void pskQuery (char *query, size_t qsize)
     snprintf (query+qlen, qsize-qlen, "?%s%s=%s&maxage=%d",
                                         of_de ? "of" : "by",
                                         use_call ? "call" : "grid",
-                                        use_call ? getCallsign() : de_maid,
+                                        use_call ? getPSKCall() : de_maid,
                                         psk_maxage_mins*60 /* wants seconds */);
 }
 
@@ -431,6 +491,7 @@ static PSKParse parsePSK (const char *fn_path)
     bool isrbn = (psk_mask & PSKMB_SRCMASK) == PSKMB_RBN;
     bool use_call = (psk_mask & PSKMB_CALL) != 0;
     bool of_de = (psk_mask & PSKMB_OFDE) != 0;
+    bool watching = getPSKWatching();
 
     // handy 4x DE maid if needed
     char de_maid[MAID_CHARLEN];
@@ -498,7 +559,8 @@ static PSKParse parsePSK (const char *fn_path)
         new_sp.kHz = Hz_temp * 1e-3F;
 
         // RBN does not provide tx_grid but it must be us. N.B. this will be blank from rbndaemon
-        if (isrbn)
+        // but when watching another call it is not us, so then use what the backend says.
+        if (isrbn && !watching)
             strcpy (new_sp.tx_grid, de_maid);
 
         // convert grids to ll
@@ -546,14 +608,24 @@ static PSKParse parsePSK (const char *fn_path)
         }
         new_reports[n_new] = new_sp;         // N.B. do not inc yet, used last
 
-        // check each end for farthest from DE
-        float tx_dist, rx_dist, bearing;        
-        propDEPath (false, new_sp.tx_ll, &tx_dist, &bearing);
-        propDEPath (false, new_sp.rx_ll, &rx_dist, &bearing);
-        tx_dist *= KM_PER_MI * ERAD_M;                         // convert core angle to surface km
-        rx_dist *= KM_PER_MI * ERAD_M;                         // convert core angle to surface km
-        bool tx_gt_rx = (tx_dist > rx_dist);
-        float max_dist = tx_gt_rx ? tx_dist : rx_dist;
+        // find the far end and its distance
+        bool tx_gt_rx;
+        float max_dist;
+        if (watching) {
+            // DE is at neither end, so rank by path length and take the end that is not the watched
+            // call: the receiver when spots are of it, the transmitter when spots are by it
+            max_dist = new_sp.tx_ll.GSD (new_sp.rx_ll) * KM_PER_MI * ERAD_M;
+            tx_gt_rx = !of_de;
+        } else {
+            // check each end for farthest from DE
+            float tx_dist, rx_dist, bearing;
+            propDEPath (false, new_sp.tx_ll, &tx_dist, &bearing);
+            propDEPath (false, new_sp.rx_ll, &rx_dist, &bearing);
+            tx_dist *= KM_PER_MI * ERAD_M;                         // convert core angle to surface km
+            rx_dist *= KM_PER_MI * ERAD_M;                         // convert core angle to surface km
+            tx_gt_rx = (tx_dist > rx_dist);
+            max_dist = tx_gt_rx ? tx_dist : rx_dist;
+        }
         if (max_dist > pbs.maxkm) {
 
             // update pbs for this band with farther spot
@@ -597,7 +669,7 @@ out:
                         n_reports,
                         (ispsk ? "PSK" : (iswspr ? "WSPR" : "RBN")),
                         of_de ? "of" : "by",
-                        use_call ? getCallsign() : de_maid);
+                        use_call ? getPSKCall() : de_maid);
 
     return (result);
 }
@@ -678,18 +750,20 @@ bool updatePSKReporter (const SBox &box, bool force)
     static uint8_t my_psk_mask;                         // setting used for reports[]
     static uint32_t my_psk_bands;                       // setting used for reports[]
     static uint16_t my_psk_maxage_mins;                 // setting used for reports[]
+    static char my_psk_call[NV_CALLSIGN_LEN];           // setting used for reports[]
     static bool fetch_here = true;                      // next fetch is the first for these settings
 
     // A change of query settings invalidates our cached reports[] and means the
     // user is actively asking for new data, so fetch now and cancel any backoff.
     // N.B. keyed on settings, NOT on force: force can stay set across failures, so
     // resetting on force would let it defeat the backoff and hammer the backend.
+    bool new_call = strcmp (my_psk_call, psk_call) != 0;
     if (my_psk_mask != psk_mask || my_psk_maxage_mins != psk_maxage_mins
-                                || my_psk_bands != psk_bands) {
+                                || my_psk_bands != psk_bands || new_call) {
 
         // held data answers a different question if the source/identity/age changed (a band-only
         // change does not alter the query), so don't present it as a stand-in for the new one
-        if (my_psk_mask != psk_mask || my_psk_maxage_mins != psk_maxage_mins) {
+        if (my_psk_mask != psk_mask || my_psk_maxage_mins != psk_maxage_mins || new_call) {
             n_reports = 0;
             for (int i = 0; i < HAMBAND_N; i++)
                 bstats[i] = {};
@@ -700,6 +774,7 @@ bool updatePSKReporter (const SBox &box, bool force)
         my_psk_mask = psk_mask;
         my_psk_maxage_mins = psk_maxage_mins;
         my_psk_bands = psk_bands;
+        quietStrncpy (my_psk_call, psk_call, sizeof(my_psk_call));
         psk_backoff = 0;                                // healthy again
         psk_next_fetch = 0;                             // allow a fetch right now
     }
@@ -791,6 +866,33 @@ void checkPSKReporter (void)
         drawPSKPane (plot_b[pp]);
 }
 
+/* let the user choose whose spots to show, eg a remote receiver such as KC4AAA-2, or blank for DE.
+ * choosing a call also switches to Call mode since a grid query ignores it.
+ */
+static void askPSKCall (const SBox &box)
+{
+    char call[NV_CALLSIGN_LEN];
+    quietStrncpy (call, psk_call, sizeof(call));
+    if (!askModalText ("Live Spots Call", "Show spots of or by this call, blank for DE:",
+                                                call, sizeof(call), true, " ,;:&=?\"'")) {
+        drawPSKPane (box);
+        return;
+    }
+
+    char ynot[60];
+    if (!setPSKCall (call, ynot, sizeof(ynot))) {
+        plotMessage (box, RA8875_RED, ynot);
+        wdDelay (3000);
+        drawPSKPane (box);
+        return;
+    }
+
+    if (psk_call[0])
+        psk_mask |= PSKMB_CALL;
+    savePSKState();
+    updatePSKReporter (box, true);
+}
+
 /* check for tap at s known to be within a PLOT_CH_PSK box.
  * return whether it was ours.
  */
@@ -799,6 +901,12 @@ bool checkPSKTouch (const SCoord &s, const SBox &box)
     // done if tap title
     if (s.y < box.y + PANETITLE_H)
         return (false);
+
+    // tap the "of/by call" subtitle, above the first band row, to choose whose spots to show
+    if (liveSpotsOtherCall() && s.y < box.y + LISTING_Y0 - LISTING_OS) {
+        askPSKCall (box);
+        return (true);
+    }
 
     // handy menu entry indices
     // N.B. must be in column-major order
@@ -1066,7 +1174,7 @@ bool checkPSKTouch (const SCoord &s, const SBox &box)
  */
 bool getPSKReportsOfDE (const DXSpot* &rp, int &n_rep)
 {
-    if (findPaneForChoice(PLOT_CH_PSK) == PANE_NONE || !(psk_mask & PSKMB_OFDE))
+    if (findPaneForChoice(PLOT_CH_PSK) == PANE_NONE || !(psk_mask & PSKMB_OFDE) || getPSKWatching())
         return (false);
     rp = reports;
     n_rep = n_reports;

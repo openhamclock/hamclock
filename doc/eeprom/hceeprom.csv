@@ -260,3 +260,5 @@ Addr,Name,Len,Type,Description
 0xDAD,NV_BIGDIALOGS,1,i,"whether menus use the large, full-screen, touch friendly layout"
 0xDAF,NV_MAPBADGES,1,i,"whether to show the on-map badges (Borders, Fires, WEFAX, Wind, ADS-B)"
 0xDB1,NV_ONTA_REGIONMASK,1,i,"ONTA region filter, bit (1<<ContinentId) per continent shown"
+0xDB3,NV_PSK_CALL,12,s,"Live Spots call to watch instead of DE's own, eg KC4AAA-2;"
+0xDC0,NV_PSK_OTHERCALL,1,i,"whether Live Spots may watch NV_PSK_CALL, else always DE"

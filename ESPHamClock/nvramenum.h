@@ -463,6 +463,10 @@ typedef enum {
     NV_MAPBADGES,                   // whether to show the on-map badges (Borders, Fires, WEFAX, Wind, ADS-B)
     NV_ONTA_REGIONMASK,             // ONTA region filter, bit (1<<ContinentId) per continent shown
 
+    NV_PSK_CALL,                    // Live Spots call to watch instead of DE's own, eg KC4AAA-2;
+                                     // "" means DE's own call, as before this existed
+    NV_PSK_OTHERCALL,               // whether Live Spots may watch NV_PSK_CALL, else always DE
+
     NV_N
 
 } NV_Name;
