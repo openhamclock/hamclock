@@ -145,7 +145,7 @@ var Module = {
       requestAnimationFrame(draw);
       setTimeout(saveFS, 2500);                // persist first-run .mac_address and initial config early
       setInterval(saveFS, 30000);
-      addEventListener('pagehide', saveFS);
+      addEventListener('pagehide', () => saveFS());
     });
   },
 };
