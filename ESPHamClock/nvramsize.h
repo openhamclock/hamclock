@@ -459,6 +459,7 @@ static const uint8_t nv_sizes[] = {
 
     NV_CALLSIGN_LEN,            // NV_PSK_CALL
     1,                          // NV_PSK_OTHERCALL
+    1,                          // NV_SATANIM
 
 };
 

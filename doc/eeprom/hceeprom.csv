@@ -262,3 +262,4 @@ Addr,Name,Len,Type,Description
 0xDB1,NV_ONTA_REGIONMASK,1,i,"ONTA region filter, bit (1<<ContinentId) per continent shown"
 0xDB3,NV_PSK_CALL,12,s,"Live Spots call to watch instead of DE's own, eg KC4AAA-2;"
 0xDC0,NV_PSK_OTHERCALL,1,i,"whether Live Spots may watch NV_PSK_CALL, else always DE"
+0xDC2,NV_SATANIM,1,i,whether to animate satellite paths

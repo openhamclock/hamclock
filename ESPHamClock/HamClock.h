@@ -1856,6 +1856,7 @@ extern int getSatFreqs (int norad, SatFreq **fpp);      // caller must free *fpp
 
 extern void updateSatPath(void);
 extern void updateSatFootprintFast(void);
+extern void updateSatAnts(void);
 extern void drawSatPathAndFoot(void);
 extern void updateSatPass(void);
 extern bool querySatSelection(void);
@@ -3337,6 +3338,7 @@ extern bool showPIP(void);
 extern bool showPlanets(void);
 extern bool bigDialogs(void);
 extern bool mapBadges(void);
+extern bool animateSatPaths(void);
 extern bool liveSpotsOtherCall(void);
 extern bool wefaxEnabled(void);
 extern bool autoMap(void);

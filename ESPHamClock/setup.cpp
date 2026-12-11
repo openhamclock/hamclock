@@ -708,6 +708,7 @@ typedef enum {
     // page "6" -- color editor
 
     // page "7"
+    SATANIM_BPR,
     PSKOTHERCALL_BPR,
 
     N_BPR,                                      // number of fields
@@ -1049,6 +1050,9 @@ static BoolPrompt bool_pr[N_BPR] = {
     // "page 6" -- index 5
 
     // "page 7" -- index 6
+
+    {6, {10, R2Y(5), 370, PR_H}, {390, R2Y(5), 60, PR_H}, false, "Animate satellite paths?", "No", "Yes", NOMATE,
+                    "Whether the dashes march along each satellite path, else show a plain solid path"},
 
     {6, {10, R2Y(6), 370, PR_H}, {390, R2Y(6), 60, PR_H}, false, "Look up other calls in Live Spots?", "No", "Yes", NOMATE,
                     "Whether tapping the call in Live Spots lets you show PSK, WSPR or RBN spots for a "
@@ -2083,6 +2087,7 @@ static void nextTabFocus (bool backwards)
 
         {       &string_pr[HAMALERTUSER_SPR], NULL},
         {       &string_pr[HAMALERTPASSWD_SPR], NULL},
+        { NULL, &bool_pr[SATANIM_BPR] },
         { NULL, &bool_pr[PSKOTHERCALL_BPR] },
 
     };
@@ -4969,6 +4974,13 @@ static void initSetup()
     }
     bool_pr[MAPBADGES_BPR].state = (map_badges != 0);
 
+    uint8_t sat_anim;
+    if (!NVReadUInt8 (NV_SATANIM, &sat_anim)) {
+        sat_anim = 1;                               // default Yes
+        NVWriteUInt8 (NV_SATANIM, sat_anim);
+    }
+    bool_pr[SATANIM_BPR].state = (sat_anim != 0);
+
     uint8_t psk_othercall;
     if (!NVReadUInt8 (NV_PSK_OTHERCALL, &psk_othercall)) {
         psk_othercall = 1;                          // default Yes
@@ -5910,6 +5922,7 @@ static void saveParams2NV()
     NVWriteUInt8 (NV_SHOWPLANETS, showPlanets());
     NVWriteUInt8 (NV_BIGDIALOGS, bigDialogs() ? BIGDIALOGS_ON : 0);
     NVWriteUInt8 (NV_MAPBADGES, mapBadges());
+    NVWriteUInt8 (NV_SATANIM, animateSatPaths());
     NVWriteUInt8 (NV_PSK_OTHERCALL, liveSpotsOtherCall());
     NVWriteUInt8 (NV_WEFAX_ENABLE, wefaxEnabled());
     NVWriteUInt8 (NV_AUTOMAP, autoMap());
@@ -6905,6 +6918,13 @@ bool bigDialogs()
 bool mapBadges()
 {
     return (bool_pr[MAPBADGES_BPR].state);
+}
+
+/* return whether to animate satellite paths
+ */
+bool animateSatPaths()
+{
+    return (bool_pr[SATANIM_BPR].state);
 }
 
 /* return whether Live Spots may show spots for some call other than DE

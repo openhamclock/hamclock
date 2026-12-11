@@ -466,6 +466,7 @@ typedef enum {
     NV_PSK_CALL,                    // Live Spots call to watch instead of DE's own, eg KC4AAA-2;
                                      // "" means DE's own call, as before this existed
     NV_PSK_OTHERCALL,               // whether Live Spots may watch NV_PSK_CALL, else always DE
+    NV_SATANIM,                     // whether to animate satellite paths
 
     NV_N
 
