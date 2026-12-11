@@ -101,8 +101,15 @@ cmake --build wasm/build/800x480 -j
   `hamclock.wasm`, `index.html`, and `devserver.py` there. Because each size has its own build
   directory, building multiple sizes does not clobber object files or interfere with native builds
   in `ESPHamClock/`.
-- To strip debug info for distribution (~9 MB down to ~2 MB), run Binaryen's `wasm-opt` from
-  `emsdk`:
+- To build all four sizes at once, stripped, with `launcher.py` copied into `wasm/build/` (so that
+  folder can be run with the launcher or copied to another computer as it is):
+  ```sh
+  wasm/build_all.sh                    # or name sizes: wasm/build_all.sh 800x480 1600x960
+  ```
+  It checks for Emscripten first, and only rebuilds and strips what changed. `--no-strip` keeps
+  the debug info.
+- To strip one size by hand (about 2.0 MB down to 1.8 MB at 800x480), run Binaryen's `wasm-opt`
+  from `emsdk`:
   ```sh
   "$(em-config BINARYEN_ROOT)/bin/wasm-opt" \
     --enable-threads --enable-bulk-memory --enable-mutable-globals --enable-sign-ext \
