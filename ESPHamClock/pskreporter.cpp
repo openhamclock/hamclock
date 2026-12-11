@@ -12,7 +12,7 @@ uint16_t psk_maxage_mins;                       // query period, minutes
 uint8_t psk_showdist;                           // show max distances, else count
 uint8_t psk_showpath;                           // show paths, else not
 uint8_t psk_showonmap;                          // show spots on map at all, else suppress
-char psk_call[NV_CALLSIGN_LEN];                 // call to watch when PSKMB_CALL, "" means DE's own call
+char psk_call[NV_CALLSIGN_LEN];                 // call to watch instead of DE, "" means DE's own call
 
 // query urls
 static const char psk_page[] PROGMEM = "/fetchPSKReporter.pl";
@@ -162,7 +162,7 @@ bool maxPSKageOk (int m)
     return (m==15 || m==30 || m==60 || m==360 || m==1440);
 }
 
-/* return the call Live Spots uses when PSKMB_CALL: the watched call if set and allowed, else DE's own call.
+/* return the call Live Spots uses: the watched call if set and allowed, else DE's own call.
  */
 const char *getPSKCall (void)
 {
@@ -174,7 +174,7 @@ const char *getPSKCall (void)
  */
 bool getPSKWatching (void)
 {
-    return ((psk_mask & PSKMB_CALL) != 0 && strcasecmp (getPSKCall(), getCallsign()) != 0);
+    return (strcasecmp (getPSKCall(), getCallsign()) != 0);
 }
 
 /* set the call to watch from the given string, which may be modified.
@@ -302,7 +302,7 @@ static void drawPSKPane (const SBox &box)
     prepPlotBox (box);
 
     // handy
-    bool use_call = (psk_mask & PSKMB_CALL) != 0;
+    bool use_call = (psk_mask & PSKMB_CALL) != 0 || getPSKWatching();    // a grid query can't watch a call
     bool of_de = (psk_mask & PSKMB_OFDE) != 0;
     bool ispsk = (psk_mask & PSKMB_SRCMASK) == PSKMB_PSK;
     bool iswspr = (psk_mask & PSKMB_SRCMASK) == PSKMB_WSPR;
@@ -394,7 +394,7 @@ static void pskQuery (char *query, size_t qsize)
 {
     bool ispsk = (psk_mask & PSKMB_SRCMASK) == PSKMB_PSK;
     bool iswspr = (psk_mask & PSKMB_SRCMASK) == PSKMB_WSPR;
-    bool use_call = (psk_mask & PSKMB_CALL) != 0;
+    bool use_call = (psk_mask & PSKMB_CALL) != 0 || getPSKWatching();    // a grid query can't watch a call
     bool of_de = (psk_mask & PSKMB_OFDE) != 0;
 
     char de_maid[MAID_CHARLEN];
@@ -489,7 +489,7 @@ static PSKParse parsePSK (const char *fn_path)
     bool ispsk = (psk_mask & PSKMB_SRCMASK) == PSKMB_PSK;
     bool iswspr = (psk_mask & PSKMB_SRCMASK) == PSKMB_WSPR;
     bool isrbn = (psk_mask & PSKMB_SRCMASK) == PSKMB_RBN;
-    bool use_call = (psk_mask & PSKMB_CALL) != 0;
+    bool use_call = (psk_mask & PSKMB_CALL) != 0 || getPSKWatching();    // a grid query can't watch a call
     bool of_de = (psk_mask & PSKMB_OFDE) != 0;
     bool watching = getPSKWatching();
 
@@ -867,7 +867,7 @@ void checkPSKReporter (void)
 }
 
 /* let the user choose whose spots to show, eg a remote receiver such as KC4AAA-2, or blank for DE.
- * choosing a call also switches to Call mode since a grid query ignores it.
+ * a watched call is used in Grid mode too, so blank goes back to whichever mode the user chose.
  */
 static void askPSKCall (const SBox &box)
 {
@@ -887,8 +887,6 @@ static void askPSKCall (const SBox &box)
         return;
     }
 
-    if (psk_call[0])
-        psk_mask |= PSKMB_CALL;
     savePSKState();
     updatePSKReporter (box, true);
 }

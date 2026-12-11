@@ -1196,7 +1196,7 @@ static bool getWiFiConfig (WiFiClient &client, char *unused_line, size_t line_le
         snprintf (buf, sizeof(buf), "%s %s %s using %s\n",
                             psk_mask & PSKMB_OFDE ? "of" : "by",
                             getPSKWatching() ? psk_call : "DE",
-                            psk_mask & PSKMB_CALL ? "call" : "grid",
+                            psk_mask & PSKMB_CALL || getPSKWatching() ? "call" : "grid",
                             (ispsk ? "PSK" : (iswspr ? "WSPR" : "RBN")));
     } else {
         strcpy (buf, "off\n");
@@ -4930,8 +4930,6 @@ static bool setWiFiLiveSpots (WiFiClient &client, char line[], size_t line_len)
             strncpy (line, ynot, line_len);
             return (false);
         }
-        if (new_call[0])
-            new_mask |= PSKMB_CALL;                     // a call means nothing to a grid query
     }
 
     if (wa.found[_LS_SPOT]) {
