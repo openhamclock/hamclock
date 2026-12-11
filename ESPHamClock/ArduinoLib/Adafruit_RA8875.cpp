@@ -1243,6 +1243,39 @@ void Adafruit_RA8875::endRecolor (void)
 	pthread_mutex_unlock (&fb_lock);
 }
 
+/* until endSave(), remember each pixel plotfb changes so restoreSaved() can lift that drawing off again.
+ * N.B. holds fb_lock so drawing by other threads is not saved.
+ */
+void Adafruit_RA8875::beginSave (void)
+{
+	pthread_mutex_lock(&fb_lock);
+	save_on = true;
+}
+
+/* end beginSave()
+ */
+void Adafruit_RA8875::endSave (void)
+{
+	save_on = false;
+	pthread_mutex_unlock (&fb_lock);
+}
+
+/* put back the pixels changed since beginSave(), except any something else has since drawn over.
+ */
+void Adafruit_RA8875::restoreSaved (void)
+{
+	pthread_mutex_lock(&fb_lock);
+	    for (size_t i = saved_pix.size(); i-- > 0; ) {      // newest first so the oldest .was wins
+		fbpix_t &pix = fb_canvas[saved_pix[i].y*FB_XRES + saved_pix[i].x];
+		if (pix == saved_pix[i].now)
+		    pix = saved_pix[i].was;
+	    }
+	    if (!saved_pix.empty())
+		fb_dirty = true;
+	    saved_pix.clear();
+	pthread_mutex_unlock (&fb_lock);
+}
+
 /* Adafruit's drawRect of width w draws from x0 through x0+w-1, ie, it draws w pixels wide and skips w-2
  */
 void Adafruit_RA8875::drawRect(int16_t x0, int16_t y0, int16_t w, int16_t h, uint16_t color16)
@@ -1820,6 +1853,8 @@ void Adafruit_RA8875::plotfb (int16_t x, int16_t y, fbpix_t color)
         fbpix_t &pix = fb_canvas[y*FB_XRES + x];
         if (recolor_on && pix != recolor_old1 && pix != recolor_old2)
             return;
+        if (save_on && pix != color)
+            saved_pix.push_back ({x, y, pix, color});
         pix = color;
 }
 

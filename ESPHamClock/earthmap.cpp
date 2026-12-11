@@ -70,6 +70,7 @@ void finishMapSweepNow (void)
  */
 void scheduleMapRedraw (void)
 {
+    tft.restoreSaved();                         // the sweep repaints under any saved sat foot
     moremap_s.x = 0;
     moremap_s.y = map_b.y;
     moremap_active = true;
@@ -84,6 +85,18 @@ void scheduleMapRedraw (void)
 bool mapSweepActive (void)
 {
     return (moremap_active);
+}
+
+/* draw the buttons and badges that sit on the map, eg, after something was drawn under them.
+ */
+void drawMapBadges (void)
+{
+    drawMapMenuButton();
+    drawBordersButton();
+    drawFiresButton();
+    drawWefaxButton();
+    drawWindButton();
+    drawADSBBadge();
 }
 
 /* redraw just the given screen box: restore the underlying map pixels then redraw everything
@@ -101,6 +114,7 @@ bool mapSweepActive (void)
  */
 void redrawMapBox (const SBox &box)
 {
+    tft.restoreSaved();                         // sat foot outside box is redrawn below too
     for (uint16_t y = box.y; y < box.y + box.h; y++)
         for (uint16_t x = box.x; x < box.x + box.w; x++)
             drawMapCoord (x, y);
@@ -123,12 +137,7 @@ void redrawMapBox (const SBox &box)
 
     // the box repaint above overwrote any part of the on-map badges inside it (View/Borders/Fires/
     // WEFAX/Wind/ADS-B) -- restore them exactly as a full sweep does when it finishes, in the same order.
-    drawMapMenuButton();
-    drawBordersButton();
-    drawFiresButton();
-    drawWefaxButton();
-    drawWindButton();
-    drawADSBBadge();
+    drawMapBadges();
 
     tft.drawPR();
 }
@@ -1290,12 +1299,7 @@ void initEarthMap()
     updateClocks(true);
 
     // draw map view button
-    drawMapMenuButton();
-    drawBordersButton();
-    drawFiresButton();
-    drawWefaxButton();
-    drawWindButton();
-    drawADSBBadge();
+    drawMapBadges();
 
     // update astro info
     updateCircumstances();
@@ -1419,12 +1423,7 @@ void drawMoreEarth()
 
         // the sweep just painted over the whole map, including these -- restore them every time,
         // not just after a full initEarthMap(), or they silently vanish after the next redraw
-        drawMapMenuButton();
-        drawBordersButton();
-        drawFiresButton();
-        drawWefaxButton();
-        drawWindButton();
-        drawADSBBadge();
+        drawMapBadges();
 
         // draw now
         tft.drawPR();
