@@ -1856,6 +1856,7 @@ extern int getSatFreqs (int norad, SatFreq **fpp);      // caller must free *fpp
 
 extern void updateSatPath(void);
 extern void updateSatFootprintFast(void);
+extern void updateSatAnts(void);
 extern void drawSatPathAndFoot(void);
 extern void updateSatPass(void);
 extern bool querySatSelection(void);
@@ -2792,7 +2793,7 @@ typedef enum {
 // current stats for each band
 typedef struct {
     int count;                          // spots count
-    float maxkm;                        // distance of farthest spot from DE, km
+    float maxkm;                        // distance of farthest spot from DE, or path length if watching, km
     LatLong maxll;                      // location of farthest spot
     char maxcall[MAX_SPOTCALL_LEN];     // call of farthest station
 } PSKBandStats;
@@ -2803,6 +2804,7 @@ extern uint16_t psk_maxage_mins;        // max age, minutes
 extern uint8_t psk_showdist;            // show distances, else counts
 extern uint8_t psk_showpath;            // whether to draw paths
 extern uint8_t psk_showonmap;           // whether to draw spots on the map at all
+extern char psk_call[NV_CALLSIGN_LEN];  // call to watch when PSKMB_CALL, "" means DE's own call
 
 extern bool updatePSKReporter (const SBox &box, bool force);
 #if defined(_PSK_TEST)
@@ -2814,6 +2816,9 @@ extern void initPSKState(void);
 extern void savePSKState(void);
 extern void drawFarthestPSKSpots(void);
 extern bool maxPSKageOk (int m);
+extern const char *getPSKCall (void);
+extern bool getPSKWatching (void);
+extern bool setPSKCall (char *call, char *ynot, size_t ynot_len);
 extern uint16_t getBandColor (float kHz);
 extern bool getBandPathDashed (float kHz);
 extern int getRawBandPathWidth (float kHz);
@@ -3333,6 +3338,8 @@ extern bool showPIP(void);
 extern bool showPlanets(void);
 extern bool bigDialogs(void);
 extern bool mapBadges(void);
+extern bool animateSatPaths(void);
+extern bool liveSpotsOtherCall(void);
 extern bool wefaxEnabled(void);
 extern bool autoMap(void);
 extern int getMapRotationPeriod(void);

@@ -114,6 +114,15 @@ Set Live Spots to report spots made by DE call using wspr on 40, 30 and 20m
 
         curl 'http://192.168.7.101:8080/set_livespots?spot=by&what=call&data=wspr&bands=40,30,20
 
+Set Live Spots to show the last 24 hours of WSPR spots heard by HamSCI receiver KC4AAA-2 at the South Pole
+(any call may be watched this way; tapping the "of/by" line in the Live Spots pane does the same):
+
+        curl 'http://192.168.7.101:8080/set_livespots?spot=by&call=KC4AAA-2&data=wspr&age=1440'
+
+... then go back to DE's own call:
+
+        curl 'http://192.168.7.101:8080/set_livespots?call=DE'
+
 Set Pane 3 to rotate through NOAA Space weather, X-Ray flux and DRAP trend:
 
         curl 'http://192.168.7.101:8080/set_pane?Pane3=Space_Wx,X-Ray,DRAP'

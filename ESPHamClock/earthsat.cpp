@@ -23,6 +23,9 @@ bool dx_info_for_sat;                   // global to indicate whether dx_info_b 
 #define ARROW_N         25              // n arrows
 #define ARROW_EVERY     (MAX_PATHPTS/ARROW_N)   // one arrow every these many steps
 #define ARROW_L         15              // arrow length, canonical pixels
+#define ANT_MS          250             // marching dash step interval, ms
+#define ANT_PTS         4               // path points in each marching dash and each gap
+#define ANT_GAP(c)      RGB565(RGB565_R(c)/4, RGB565_G(c)/4, RGB565_B(c)/4)     // gap color for path color c
 
 
 // layout
@@ -1942,76 +1945,144 @@ void updateSatFootprintFast()
                                                             box.x, box.y, box.w, box.h, scl);
 }
 
+static unsigned ant_phase;                              // marching dash position, path points
+
+/* advance ant_phase if it's time, return whether it did.
+ */
+static bool stepSatAnts (void)
+{
+    static uint32_t step_ms;
+    uint32_t now_ms = millis();
+    if (now_ms - step_ms < ANT_MS)
+        return (false);
+    step_ms = now_ms;
+    ant_phase++;
+    return (true);
+}
+
+/* return color for the line segment ending at s.path[i], given path color pc.
+ */
+static uint16_t satPathColor (const SatState &s, int i, uint16_t pc)
+{
+    if (!animateSatPaths())
+        return (pc);
+
+    // keep the dot at the current location solid
+    int dot_r = 2*getRawPathWidth(s.cs);
+    if (abs (s.path[i].x - s.path[0].x) <= dot_r && abs (s.path[i].y - s.path[0].y) <= dot_r)
+        return (pc);
+
+    return ((i - ant_phase) % (2*ANT_PTS) < ANT_PTS ? pc : ANT_GAP(pc));
+}
+
+/* draw path of s with arrows, pw pixels wide.
+ * ants means just recolor the path already on the map to show its dashes at ant_phase.
+ */
+static void drawSatPath (const SatState &s, int pw, bool ants)
+{
+    const uint16_t pc = getMapColor(s.cs);
+    if (ants)
+        tft.beginRecolor (pc, ANT_GAP(pc));
+
+    static const float cos_20 = 0.940F;
+    static const float sin_20 = 0.342F;
+    const bool dashed = getPathDashed(s.cs);
+    int prev_vis_i = 0;                             // last i drawn in this segment
+    int last_vis_i;                                 // very last path i that is visible
+    bool prev_vis = true;                           // whether previous point was visible
+    for (last_vis_i = s.n_path-1; s.path[last_vis_i].x == OFFSCRN; --last_vis_i )
+        continue;
+    for (int i = 1; i < s.n_path; i++) {
+        SCoord &sp0 = s.path[i-1];
+        SCoord &sp1 = s.path[i];
+        if (segmentSpanOkRaw(sp0, sp1, 2*pw)) {
+            if (i == 1 && !ants) {
+                // first coord is always the current location, show only if visible
+                // N.B. set ll2s edge to accommodate this dot
+                tft.fillCircleRaw (sp0.x, sp0.y, 2*pw, pc);
+                tft.drawCircleRaw (sp0.x, sp0.y, 2*pw, RA8875_BLACK);
+            }
+
+            // shouldn't matter but this aligns with arrows better than sp0.sp1
+            tft.drawLineRaw (sp1.x, sp1.y, sp0.x, sp0.y, pw, satPathColor (s, i, pc));
+
+            // directional arrow flares out 20 degs from sp1 or last point drawn if dashed
+            if (i == last_vis_i ||
+                            ((dashed && !prev_vis) || (!dashed && (i % ARROW_EVERY) == 0))) {
+                int tip_i = dashed && !prev_vis ? prev_vis_i : i;         // tip index
+                SCoord &arrow_tip = s.path[tip_i];                        // tip point
+                int flare_i = tip_i > ARROW_EVERY/2 ? tip_i - ARROW_EVERY/2 : 0;  // beware short paths
+                SCoord &arrow_flare = s.path[flare_i];                    // flare point halfway back
+                if (segmentSpanOkRaw(arrow_tip, arrow_flare, 2*pw)) {
+                    int path_dx = (int)arrow_flare.x - (int)arrow_tip.x;  // dx tip to flare
+                    int path_dy = (int)arrow_flare.y - (int)arrow_tip.y;  // dy tip to flare
+                    float path_len = hypotf (path_dx, path_dy);
+                    float arrow_dx = path_dx * ARROW_L * pw / path_len;
+                    float arrow_dy = path_dy * ARROW_L * pw / path_len;
+                    float ccw_dx =  arrow_dx * cos_20 - arrow_dy * sin_20;
+                    float ccw_dy =  arrow_dx * sin_20 + arrow_dy * cos_20;
+                    float cw_dx  =  arrow_dx * cos_20 + arrow_dy * sin_20;
+                    float cw_dy  = -arrow_dx * sin_20 + arrow_dy * cos_20;
+                    SCoord ccw, cw;
+                    ccw.x =  roundf (arrow_tip.x + ccw_dx/2);
+                    ccw.y =  roundf (arrow_tip.y + ccw_dy/2);
+                    cw.x  =  roundf (arrow_tip.x + cw_dx/2);
+                    cw.y  =  roundf (arrow_tip.y + cw_dy/2);
+                    if (segmentSpanOkRaw(arrow_tip, ccw, 2*pw) && segmentSpanOkRaw(arrow_tip, cw, 2*pw))
+                        tft.fillTriangleRaw (arrow_tip.x, arrow_tip.y, ccw.x, ccw.y, cw.x, cw.y, pc);
+                }
+            }
+
+            // update state for dashed arrows
+            prev_vis_i = i;
+            prev_vis = true;
+
+        } else
+            prev_vis = false;
+    }
+    if (ants)
+        tft.endRecolor();
+}
+
+/* advance the dashes marching along each sat path.
+ * N.B. just recolors the paths already on the map, so costs far less than any redraw.
+ */
+void updateSatAnts()
+{
+    // N.B. drawPR() would show a sweep before its overlays are drawn; they step when it finishes
+    if (!animateSatPaths() || !obs || core_map == CM_USER || mapSweepActive() || !stepSatAnts())
+        return;
+
+    bool any = false;
+    for (int i = 0; i < MAX_ACTIVE_SATS; i++) {
+        SatState &s = sat_state[i];
+        int pw = getRawPathWidth(s.cs);
+        if (s.sat && s.path && s.show_path && pw) {
+            drawSatPath (s, pw, true);
+            any = true;
+        }
+    }
+
+    if (any)
+        tft.drawPR();
+}
+
 /* draw the entire sat paths and footprints, connecting points with lines.
  */
 void drawSatPathAndFoot()
 {
+    stepSatAnts();
+
     for (int i = 0; i < MAX_ACTIVE_SATS; i++) {
 
         SatState &s = sat_state[i];
         if (!s.sat)
             continue;
 
-        // draw path if on with arrows
+        // draw path if on
         int pw = getRawPathWidth(s.cs);
-        if (s.show_path && pw) {
-            static const float cos_20 = 0.940F;
-            static const float sin_20 = 0.342F;
-            const bool dashed = getPathDashed(s.cs);
-            uint16_t pc = getMapColor(s.cs);
-            int prev_vis_i = 0;                             // last i drawn in this segment
-            int last_vis_i;                                 // very last path i that is visible
-            bool prev_vis = true;                           // whether previous point was visible
-            for (last_vis_i = s.n_path-1; s.path[last_vis_i].x == OFFSCRN; --last_vis_i )
-                continue;
-            for (int i = 1; i < s.n_path; i++) {
-                SCoord &sp0 = s.path[i-1];
-                SCoord &sp1 = s.path[i];
-                if (segmentSpanOkRaw(sp0, sp1, 2*pw)) {
-                    if (i == 1) {
-                        // first coord is always the current location, show only if visible
-                        // N.B. set ll2s edge to accommodate this dot
-                        tft.fillCircleRaw (sp0.x, sp0.y, 2*pw, pc);
-                        tft.drawCircleRaw (sp0.x, sp0.y, 2*pw, RA8875_BLACK);
-                    }
-
-                    // shouldn't matter but this aligns with arrows better than sp0.sp1
-                    tft.drawLineRaw (sp1.x, sp1.y, sp0.x, sp0.y, pw, pc);
-
-                    // directional arrow flares out 20 degs from sp1 or last point drawn if dashed
-                    if (i == last_vis_i || 
-                                    ((dashed && !prev_vis) || (!dashed && (i % ARROW_EVERY) == 0))) {
-                        int tip_i = dashed && !prev_vis ? prev_vis_i : i;         // tip index
-                        SCoord &arrow_tip = s.path[tip_i];                        // tip point
-                        SCoord &arrow_flare = s.path[tip_i - ARROW_EVERY/2];      // flare point halfway back
-                        if (segmentSpanOkRaw(arrow_tip, arrow_flare, 2*pw)) {
-                            int path_dx = (int)arrow_flare.x - (int)arrow_tip.x;  // dx tip to flare
-                            int path_dy = (int)arrow_flare.y - (int)arrow_tip.y;  // dy tip to flare
-                            float path_len = hypotf (path_dx, path_dy);
-                            float arrow_dx = path_dx * ARROW_L * pw / path_len;
-                            float arrow_dy = path_dy * ARROW_L * pw / path_len;
-                            float ccw_dx =  arrow_dx * cos_20 - arrow_dy * sin_20;
-                            float ccw_dy =  arrow_dx * sin_20 + arrow_dy * cos_20;
-                            float cw_dx  =  arrow_dx * cos_20 + arrow_dy * sin_20;
-                            float cw_dy  = -arrow_dx * sin_20 + arrow_dy * cos_20;
-                            SCoord ccw, cw;
-                            ccw.x =  roundf (arrow_tip.x + ccw_dx/2);
-                            ccw.y =  roundf (arrow_tip.y + ccw_dy/2);
-                            cw.x  =  roundf (arrow_tip.x + cw_dx/2);
-                            cw.y  =  roundf (arrow_tip.y + cw_dy/2);
-                            if (segmentSpanOkRaw(arrow_tip, ccw, 2*pw) && segmentSpanOkRaw(arrow_tip, cw, 2*pw))
-                                tft.fillTriangleRaw (arrow_tip.x, arrow_tip.y, ccw.x, ccw.y, cw.x, cw.y, pc);
-                        }
-                    }
-
-                    // update state for dashed arrows
-                    prev_vis_i = i;
-                    prev_vis = true;
-
-                } else
-                    prev_vis = false;
-            }
-        }
+        if (s.show_path && pw)
+            drawSatPath (s, pw, false);
 
         // draw foots
         int fw = getRawPathWidth(s.cs);

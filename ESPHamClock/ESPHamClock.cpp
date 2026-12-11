@@ -803,6 +803,9 @@ void loop()
             updateSatFootprintFast();
         }
 
+        // march the dashes along the satellite path(s)
+        updateSatAnts();
+
         // other goodies
         updateCallsignStatus(false);
         followBrightness();

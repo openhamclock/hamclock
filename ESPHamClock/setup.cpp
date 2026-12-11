@@ -430,8 +430,7 @@ typedef enum {
     CSELGRN_SPR,
     CSELBLU_SPR,
 
-    // page "7" -- HamAlert's own dedicated page (index HAMALERT_PAGE), so it never has to
-    // compete for space with anything else again
+    // page "7" -- HamAlert (index HAMALERT_PAGE)
     HAMALERTUSER_SPR,
     HAMALERTPASSWD_SPR,
 
@@ -579,7 +578,7 @@ static StringPrompt string_pr[N_SPR] = {
     {5, {CSEL_VX, CSEL_VYB, 0, PR_H}, {CSEL_VX, CSEL_VYB, 80, PR_H}, NULL, NULL, 0, 0, 0,
                 "Enter magnitude of blue on a scale of 0-255"},                                   // shadowed
 
-    // "page 7" -- index 6 -- HAMALERT_PAGE, entirely dedicated to HamAlert. Plenty of clean,
+    // "page 7" -- index 6 -- HAMALERT_PAGE. Plenty of clean,
     // empty space here, so both fields get generous width with room to spare -- no cramming,
     // no sharing a row with anything else, nowhere near the keyboard's top edge (KB_Y0). Left
     // an extra blank row between them (row 3 instead of row 2) since the tight, code-standard
@@ -707,6 +706,10 @@ typedef enum {
     MAPBADGES_BPR,
 
     // page "6" -- color editor
+
+    // page "7"
+    SATANIM_BPR,
+    PSKOTHERCALL_BPR,
 
     N_BPR,                                      // number of fields
 
@@ -1047,6 +1050,13 @@ static BoolPrompt bool_pr[N_BPR] = {
     // "page 6" -- index 5
 
     // "page 7" -- index 6
+
+    {6, {10, R2Y(5), 370, PR_H}, {390, R2Y(5), 60, PR_H}, false, "Animate satellite paths?", "No", "Yes", NOMATE,
+                    "Whether the dashes march along each satellite path, else show a plain solid path"},
+
+    {6, {10, R2Y(6), 370, PR_H}, {390, R2Y(6), 60, PR_H}, false, "Look up other calls in Live Spots?", "No", "Yes", NOMATE,
+                    "Whether tapping the call in Live Spots lets you show PSK, WSPR or RBN spots for a "
+                    "different call, else always show your own"},
 
     // on/off table
 
@@ -2073,6 +2083,13 @@ static void nextTabFocus (bool backwards)
         {       &string_pr[CSELGRN_SPR], NULL},
         {       &string_pr[CSELBLU_SPR], NULL},
 
+        // page 7
+
+        {       &string_pr[HAMALERTUSER_SPR], NULL},
+        {       &string_pr[HAMALERTPASSWD_SPR], NULL},
+        { NULL, &bool_pr[SATANIM_BPR] },
+        { NULL, &bool_pr[PSKOTHERCALL_BPR] },
+
     };
     #define N_TAB_FIELDS    NARRAY(tab_fields)
 
@@ -2863,8 +2880,8 @@ static void drawNTPPrompts (void)
 static void drawCurrentPageFields()
 {
     {
-        // "HamAlert User:" (row 1) and "HamAlert Password:" (row 2) on their own dedicated page
-        // (HAMALERT_PAGE), left-aligned at x=10. Nothing else is ever on this page, so the value
+        // "HamAlert User:" (row 1) and "HamAlert Password:" (row 3) on HAMALERT_PAGE,
+        // left-aligned at x=10. Nothing else is ever on these rows, so the value
         // boxes extend generously toward the right edge rather than being squeezed. x/w are still
         // computed from the font's real measured label width so nothing is hand-guessed.
         StringPrompt &su = string_pr[HAMALERTUSER_SPR];
@@ -4957,6 +4974,20 @@ static void initSetup()
     }
     bool_pr[MAPBADGES_BPR].state = (map_badges != 0);
 
+    uint8_t sat_anim;
+    if (!NVReadUInt8 (NV_SATANIM, &sat_anim)) {
+        sat_anim = 1;                               // default Yes
+        NVWriteUInt8 (NV_SATANIM, sat_anim);
+    }
+    bool_pr[SATANIM_BPR].state = (sat_anim != 0);
+
+    uint8_t psk_othercall;
+    if (!NVReadUInt8 (NV_PSK_OTHERCALL, &psk_othercall)) {
+        psk_othercall = 1;                          // default Yes
+        NVWriteUInt8 (NV_PSK_OTHERCALL, psk_othercall);
+    }
+    bool_pr[PSKOTHERCALL_BPR].state = (psk_othercall != 0);
+
     uint8_t wefax_enable;
     if (!NVReadUInt8 (NV_WEFAX_ENABLE, &wefax_enable)) {
         wefax_enable = 1;                          // default On -- NVWriteUInt8 below makes this
@@ -5891,6 +5922,8 @@ static void saveParams2NV()
     NVWriteUInt8 (NV_SHOWPLANETS, showPlanets());
     NVWriteUInt8 (NV_BIGDIALOGS, bigDialogs() ? BIGDIALOGS_ON : 0);
     NVWriteUInt8 (NV_MAPBADGES, mapBadges());
+    NVWriteUInt8 (NV_SATANIM, animateSatPaths());
+    NVWriteUInt8 (NV_PSK_OTHERCALL, liveSpotsOtherCall());
     NVWriteUInt8 (NV_WEFAX_ENABLE, wefaxEnabled());
     NVWriteUInt8 (NV_AUTOMAP, autoMap());
     NVWriteUInt8 (NV_GRAYDPY, (uint8_t)getGrayDisplay());
@@ -6885,6 +6918,20 @@ bool bigDialogs()
 bool mapBadges()
 {
     return (bool_pr[MAPBADGES_BPR].state);
+}
+
+/* return whether to animate satellite paths
+ */
+bool animateSatPaths()
+{
+    return (bool_pr[SATANIM_BPR].state);
+}
+
+/* return whether Live Spots may show spots for some call other than DE
+ */
+bool liveSpotsOtherCall()
+{
+    return (bool_pr[PSKOTHERCALL_BPR].state);
 }
 
 /* return whether the WEFAX feature is enabled at all (Setup screen master switch)
