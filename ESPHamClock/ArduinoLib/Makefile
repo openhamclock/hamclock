@@ -5,9 +5,6 @@
 .PHONY: default
 
 CXX = g++
-# override AR and RANLIB from the command line, eg for Emscripten's emar and emranlib
-AR ?= ar
-RANLIB ?= ranlib
 
 OBJS = \
 	Adafruit_BME280.o \
@@ -37,8 +34,8 @@ default:
 
 libarduino.a: $(OBJS)
 	rm -f $@
-	$(AR) r $@ $(OBJS)
-	$(RANLIB) $@
+	ar r $@ $(OBJS)
+	ranlib $@
 
 clean:
 	touch x.o x.a x.a.1

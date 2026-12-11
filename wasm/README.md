@@ -18,7 +18,9 @@ that isn't set up for development, or keeping it in a tab next to other work all
 
 - `wasm_glue.cpp`: the C++ entry points the page calls: the framebuffer, a lock-free input queue
   drained by an input thread, links going out, and restarts (through `hamclock_restart_hook`, as
-  Vega does). Built by the `hamclock-wasm` targets only.
+  Vega does).
+- `CMakeLists.txt`: out-of-tree Emscripten CMake build; reads source lists from `ESPHamClock/`
+  Makefiles so they stay in sync.
 - `index.html`: the page: canvas, mouse, touch and keyboard, links, saved settings, and notices
   when its server stops or HamClock is open in another tab.
 - `devserver.py`: the local server, Python standard library only. It serves the page with the
@@ -29,46 +31,28 @@ that isn't set up for development, or keeping it in a tab next to other work all
   and stop HamClock, and see its output.
 - `build/`: build output, ignored by git.
 
-## Prerequisites
+## Download and Run
 
-- [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) 6.0.3 (the tested
-  version), plus `make` and Python 3:
+### Prerequisites
 
-  ```sh
-  git clone https://github.com/emscripten-core/emsdk.git ~/emsdk
-  ~/emsdk/emsdk install 6.0.3 && ~/emsdk/emsdk activate 6.0.3
-  ```
+- Python 3, and a recent Chrome, Edge, Firefox or Safari (15.2 or later). The launcher also needs
+  tkinter, which the [python.org](https://www.python.org/downloads/) installers for macOS and Windows
+  include. Homebrew's Python needs `brew install python-tk`, and Linux distributions package it
+  separately (`python3-tk`).
 
-- To run it: Python 3, and a recent Chrome, Edge, Firefox or Safari (15.2 or later). The launcher
-  also needs tkinter, which the [python.org](https://www.python.org/downloads/) installers for
-  macOS and Windows include. Homebrew's Python needs `brew install python-tk`, and Linux
-  distributions package it separately (`python3-tk`).
+### Download
 
-## Build
+Download `hamclock-wasm-<tag>.zip` from the
+[Latest Release](https://github.com/openhamclock/hamclock/releases/latest) page (or check
+[all releases](https://github.com/openhamclock/hamclock/releases) for beta builds) and unzip it.
 
-From `ESPHamClock/`, in a shell where Emscripten is set up:
+### Run
 
-```sh
-source ~/emsdk/emsdk_env.sh
-make hamclock-wasm-800x480                 # or -1600x960, -2400x1440, -3200x1920 (hamclock-wasm = 800x480)
-make hamclock-wasm-all-with-launcher       # all four sizes, stripped, plus launcher.py
-```
-
-- Each size goes to `wasm/build/<size>/`: `hamclock.js`, `hamclock.wasm`, `index.html` and
-  `devserver.py`. The all-sizes target also puts `launcher.py` in `wasm/build/`, so that folder
-  can be copied to another computer as it is.
-- These targets pick Emscripten's compilers themselves, and stop at once if Emscripten isn't set
-  up.
-- Building a different size cleans first, since all sizes share the object files in
-  `ESPHamClock/`. So does a native build after a browser one.
-
-## Run
-
-With the launcher:
+With the launcher, from inside the unzipped folder:
 
 ```sh
-python3 wasm/launcher.py                   # macOS and Linux
-py wasm\launcher.py                        # Windows (python3 there usually opens the Microsoft Store)
+python3 launcher.py                        # macOS and Linux
+py launcher.py                             # Windows (python3 there usually opens the Microsoft Store)
 ```
 
 Choose a size and a backend (Open HamClock Backend, hamclock.com, or your own host:port), then
@@ -76,11 +60,11 @@ Choose a size and a backend (Open HamClock Backend, hamclock.com, or your own ho
 **Stop HamClock** stops the server; the browser tab says so, and carries on if you start it again.
 Sizes that haven't been built are greyed out.
 
-Or run a size's server yourself and open http://localhost:8000/:
+Or run one size's server directly without tkinter and open http://localhost:8000/:
 
 ```sh
-python3 wasm/build/800x480/devserver.py
-python3 wasm/build/800x480/devserver.py --backend-url http://myserver.example.com:80
+python3 1600x960/devserver.py
+python3 1600x960/devserver.py --backend-url http://myserver.example.com:80
 ```
 
 `python3 devserver.py --help` lists its options, such as `--port`, `--tcp-allow` to let the relay
@@ -89,6 +73,54 @@ reach a host on your own network, and `--no-tcp` to turn the relay off.
 Settings are kept in the browser (IndexedDB), per browser and per address, so they survive
 reloads and restarts. HamClock runs in one tab at a time: a second tab waits until the first is
 closed.
+
+## Build from Source
+
+### Build Prerequisites
+
+- [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) 6.0.3 (the tested
+  version), plus `cmake` and Python 3:
+
+  ```sh
+  git clone https://github.com/emscripten-core/emsdk.git ~/emsdk
+  ~/emsdk/emsdk install 6.0.3 && ~/emsdk/emsdk activate 6.0.3
+  ```
+
+### Build
+
+From the repository root, in a shell where Emscripten is set up:
+
+```sh
+source ~/emsdk/emsdk_env.sh
+emcmake cmake -S wasm -B wasm/build/800x480 -DHC_SIZE=800x480
+cmake --build wasm/build/800x480 -j
+```
+
+- Valid `HC_SIZE` values are `800x480` (default), `1600x960`, `2400x1440`, and `3200x1920`.
+- Each size builds out-of-tree into `wasm/build/<size>/` and stages `hamclock.js`,
+  `hamclock.wasm`, `index.html`, and `devserver.py` there. Because each size has its own build
+  directory, building multiple sizes does not clobber object files or interfere with native builds
+  in `ESPHamClock/`.
+- To strip debug info for distribution (~9 MB down to ~2 MB), run Binaryen's `wasm-opt` from
+  `emsdk`:
+  ```sh
+  "$(em-config BINARYEN_ROOT)/bin/wasm-opt" \
+    --enable-threads --enable-bulk-memory --enable-mutable-globals --enable-sign-ext \
+    --strip-debug -O2 wasm/build/800x480/hamclock.wasm -o wasm/build/800x480/hamclock.wasm
+  ```
+
+### Run from Source Build
+
+```sh
+python3 wasm/launcher.py                   # macOS and Linux
+py wasm\launcher.py                        # Windows
+```
+
+Or run one size directly:
+
+```sh
+python3 wasm/build/800x480/devserver.py
+```
 
 ## How it works
 

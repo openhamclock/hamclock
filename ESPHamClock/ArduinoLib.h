@@ -20,6 +20,8 @@
 
 #if defined(__ANDROID__)
   #define _IS_ANDROID
+#elif defined(__EMSCRIPTEN__)
+  #define _IS_WASM
 #elif defined(__linux__)
   #define _IS_LINUX
 #endif

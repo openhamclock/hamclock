@@ -18,7 +18,7 @@
 #include <netdb.h>
 
 #include "ESP8266WiFi.h"
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
 #include <pthread.h>
 #endif
 
@@ -136,7 +136,7 @@ IPAddress WiFi::localIP(void)
 {
 	static IPAddress a;                     // cache once found
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
         return (a);                             // browser: no local IP to discover, and no raw sockets
 #endif
 
@@ -419,7 +419,7 @@ bool WiFi::RSSI(int &value, bool &is_dbm)
 
 int WiFi::status(void)
 {
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
         // browser: no interfaces to enumerate; if the page loaded, we have a network
         return (WL_CONNECTED);
 #endif
@@ -461,7 +461,7 @@ int WiFi::mode (int m)
 
 std::string WiFi::macAddress(void)
 {
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
 	// browser: no /sbin/ip or /sbin/ifconfig; persist a per-install virtual MAC in our_dir
 	static pthread_mutex_t mac_lock = PTHREAD_MUTEX_INITIALIZER;
 	static std::string cached_mac;

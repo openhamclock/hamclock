@@ -1,7 +1,4 @@
 CXX=g++
-# override AR and RANLIB from the command line, eg for Emscripten's emar and emranlib
-AR ?= ar
-RANLIB ?= ranlib
 
 LIBOBJ =  \
 	adler32.o \
@@ -15,8 +12,8 @@ LIBOBJ =  \
 	zutil.o
 
 libzlib-hc.a: $(LIBOBJ)
-	$(AR) rc libzlib-hc.a $(LIBOBJ)
-	$(RANLIB) libzlib-hc.a
+	ar rc libzlib-hc.a $(LIBOBJ)
+	ranlib libzlib-hc.a
 
 zpipe: zpipe.o libzlib-hc.a
 	$(CXX) -o zpipe zpipe.o libzlib-hc.a

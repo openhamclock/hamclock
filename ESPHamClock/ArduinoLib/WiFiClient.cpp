@@ -99,7 +99,8 @@ bool resolveIPv4 (const char *host, int port, struct sockaddr_in *sa)
     return (true);
 }
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
+#include <atomic>
 #include <string>
 #include <vector>
 #include <map>
@@ -131,7 +132,7 @@ bool resolveIPv4 (const char *host, int port, struct sockaddr_in *sa)
  *     holds this thread until the browser gives up.
  */
 
-static int wasm_next_fd = 100000;         // fake fds for virtual connections, never passed to libc
+static std::atomic<int> wasm_next_fd{100000}; // fake fds for virtual connections, never passed to libc
 
 /* emscripten_fetch() in synchronous mode, for every request this file makes.
  *
@@ -200,7 +201,8 @@ bool WiFiClient::wasmPerform()
 
     // build the URL and pick out the request headers worth forwarding
     std::vector<std::string> hdrs;              // extra request headers: name, value, name, value...
-    std::string url, ims, ua;
+    std::string url, ims, ua, ct, body;
+    bool is_post = false;
     if (!m_host[0]) {
 
         // curl mode: m_req is the URL, m_xhdrs the -A and -H headers from the command line
@@ -227,6 +229,8 @@ bool WiFiClient::wasmPerform()
             const char *xb = getenv ("HC_XHTTP_BASE");
             if (be && be[0] && host == backend_host) {
                 url = std::string (be) + path;
+                hdrs.push_back ("X-HamClock-Proxy");
+                hdrs.push_back ("1");
             } else if (xb && xb[0]) {
                 url = std::string (xb) + "/" + hostpath;
                 hdrs.push_back ("X-HamClock-Proxy");
@@ -238,12 +242,14 @@ bool WiFiClient::wasmPerform()
 
         const std::string &req = m_req;
 
-        // request line: GET <path> HTTP/1.0
+        // request line: GET|POST <path> HTTP/1.0
         size_t eol = req.find ("\r\n");
         std::string line0 = req.substr (0, eol);
         size_t sp1 = line0.find (' ');
         size_t sp2 = sp1 == std::string::npos ? std::string::npos : line0.find (' ', sp1 + 1);
-        if (line0.compare (0, 4, "GET ") != 0 || sp2 == std::string::npos) {
+        bool is_post_line = line0.compare (0, 5, "POST ") == 0;
+        is_post = is_post_line;
+        if ((!is_post && line0.compare (0, 4, "GET ") != 0) || sp2 == std::string::npos) {
             printf ("WiFiCl: unexpected request: %s\n", line0.c_str());
             return (false);
         }
@@ -256,12 +262,16 @@ bool WiFiClient::wasmPerform()
                     ims = value;
                 else if (strcasecmp (name.c_str(), "User-Agent") == 0)
                     ua = value;
+                else if (strcasecmp (name.c_str(), "Content-Type") == 0)
+                    ct = value;
             });
 
         // origin: backend_host may be redirected to a same-origin or CORS-enabled base
         const char *be = getenv ("HC_BACKEND_BASE");
         if (be && be[0] && strcmp (m_host, backend_host) == 0) {
             url = be;
+            hdrs.push_back ("X-HamClock-Proxy");
+            hdrs.push_back ("1");
         } else {
             url = m_port == 443 ? "https://" : "http://";
             url += m_host;
@@ -269,6 +279,11 @@ bool WiFiClient::wasmPerform()
                 url += ":" + std::to_string (m_port);
         }
         url += path;
+        if (is_post) {
+            size_t hdr_end = req.find ("\r\n\r\n");
+            if (hdr_end != std::string::npos)
+                body = req.substr (hdr_end + 4);
+        }
     }
 
     // name/value pairs, NULL terminated
@@ -280,6 +295,10 @@ bool WiFiClient::wasmPerform()
         hdrs.push_back ("X-HamClock-UA");
         hdrs.push_back (ua);
     }
+    if (!ct.empty()) {
+        hdrs.push_back ("Content-Type");
+        hdrs.push_back (ct);
+    }
     std::vector<const char *> headers;
     for (const std::string &h : hdrs)
         headers.push_back (h.c_str());
@@ -289,17 +308,22 @@ bool WiFiClient::wasmPerform()
     // HamClock keeps its own cache in ~/.hamclock.
     emscripten_fetch_attr_t attr;
     emscripten_fetch_attr_init (&attr);
-    strcpy (attr.requestMethod, "GET");
+    strcpy (attr.requestMethod, is_post ? "POST" : "GET");
     attr.attributes = EMSCRIPTEN_FETCH_LOAD_TO_MEMORY | EMSCRIPTEN_FETCH_SYNCHRONOUS | EMSCRIPTEN_FETCH_REPLACE;
     attr.requestHeaders = headers.data();
+    if (is_post && !body.empty()) {
+        attr.requestData = body.data();
+        attr.requestDataSize = body.size();
+    }
     emscripten_fetch_t *f = syncFetch (&attr, url.c_str());
     if (!f) {
-        printf ("WiFiCl: GET %s: emscripten_fetch() refused\n", url.c_str());
+        printf ("WiFiCl: %s %s: emscripten_fetch() refused\n", attr.requestMethod, url.c_str());
         return (false);
     }
     if (f->status == 0) {
         // the browser reports no status for network errors, CORS refusals and unreachable hosts
-        printf ("WiFiCl: GET %s failed: network error, CORS refusal or unreachable host\n", url.c_str());
+        printf ("WiFiCl: %s %s failed: network error, CORS refusal or unreachable host\n",
+                                                                attr.requestMethod, url.c_str());
         emscripten_fetch_close (f);
         return (false);
     }
@@ -444,7 +468,11 @@ static void *relayPoller (void *)
             }
             auto it = relay_conns.find (id);
             if (it != relay_conns.end()) {
-                it->second.rx.append (resp, nl + 1, (size_t)len);
+                static const size_t RELAY_MAX_RX = 1u << 20;
+                if (it->second.rx.size() + (size_t)len <= RELAY_MAX_RX)
+                    it->second.rx.append (resp, nl + 1, (size_t)len);
+                else
+                    it->second.eof = true;
                 if (eof)
                     it->second.eof = true;
             }
@@ -458,6 +486,7 @@ static void *relayPoller (void *)
 
 bool WiFiClient::relayConnect (const char *host, int port)
 {
+    pthread_mutex_lock (&relay_lock);
     if (!relay_sid[0]) {
         uint8_t r[16];
         if (getentropy (r, sizeof(r)) != 0)
@@ -466,6 +495,7 @@ bool WiFiClient::relayConnect (const char *host, int port)
         for (size_t i = 0; i < sizeof(r); i++)
             snprintf (relay_sid + 2*i, 3, "%02x", r[i]);
     }
+    pthread_mutex_unlock (&relay_lock);
 
     std::string q = "host=";
     for (const char *c = host; *c; c++) {
@@ -572,7 +602,7 @@ void WiFiClient::relayStop()
     m_relayId = 0;
 }
 
-#endif // __EMSCRIPTEN__
+#endif // _IS_WASM
 
 // default constructor
 WiFiClient::WiFiClient()
@@ -584,7 +614,7 @@ WiFiClient::WiFiClient()
     read_pending_ms = get_timeout_ms();
     m_isPipe = false;
     m_pipe = nullptr;
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     m_relayId = 0;
     m_relayGen = 0;
     wasmReset();
@@ -604,7 +634,7 @@ WiFiClient::WiFiClient(int fd)
     read_pending_ms = get_timeout_ms();
     m_isPipe = false;
     m_pipe = nullptr;
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     m_relayId = 0;
     m_relayGen = 0;
     wasmReset();
@@ -693,7 +723,7 @@ extern "C" bool vega_connect_http(const char *cmd, int *read_fd);
 
 bool WiFiClient::connectCommand(const char* command)
 {
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     // no processes in a browser: take the URL and any -A user agent and -H headers (eg an API
     // key) from the curl command and fetch it directly. curl prints only the body, so deliver
     // it without headers.
@@ -829,7 +859,7 @@ bool WiFiClient::connectHost(const char *host, int port)
     m_isPipe = false;
     m_pipe = nullptr;
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     // browser build: HTTP becomes a virtual connection performed later with the Fetch API. Browsers
     // can not open raw TCP (HamAlert, DX clusters, APRS-IS...), so other ports go through the
     // page server's relay when it has one.
@@ -892,7 +922,7 @@ bool WiFiClient::connect(IPAddress ip, int port)
 void WiFiClient::setNoDelay(bool on)
 {
     // control Nagle algorithm
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     if (m_isHttp || m_relayId) return;
 #endif
     socklen_t flag = on;
@@ -902,7 +932,7 @@ void WiFiClient::setNoDelay(bool on)
 
 void WiFiClient::stop()
 {
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     if (m_relayId) {
         relayStop();
         socket = -1;
@@ -990,7 +1020,7 @@ int WiFiClient::available (int pending_ms)
     if (next_peek < n_peek)
         return (1);
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     if (m_relayId)
         return (relayAvailable (pending_ms));
     if (m_isHttp) {
@@ -1083,7 +1113,7 @@ int WiFiClient::write (const uint8_t *buf, int n)
     if (socket < 0)
         return (0);
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     if (m_relayId) {
         std::string resp;
         int status = relayRequest ("POST", "send", "id=" + std::to_string (m_relayId), buf, n, &resp);
@@ -1232,7 +1262,7 @@ void WiFiClient::println (uint32_t i)
 
 IPAddress WiFiClient::remoteIP()
 {
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
     if (m_isHttp || m_relayId)
         return (IPAddress(0,0,0,0));
 #endif

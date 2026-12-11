@@ -73,6 +73,14 @@ on:
           - 'false'
           - 'true'
         default: 'false'
+      build_wasm:
+        description: 'Build WebAssembly (browser) bundle (.zip) and attach it to the release'
+        required: true
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+        default: 'true'
       amazon_submit_for_review:
         description: 'Submit Amazon upload directly for review (default false: leave as draft so DRM can be set in the console; auto: true for stable, false for beta)'
         required: true
@@ -236,6 +244,43 @@ jobs:
             cp "build/$arch-release/hamclock_$arch.vpkg" "../dist/org.openhamclock.hamclock-$TAG-vega-$arch.vpkg"
           done
 
+      - name: Set up Emscripten 6.0.3 for WebAssembly release bundle
+        if: ${{ github.event.inputs.build_wasm != 'false' }}
+        continue-on-error: true
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '6.0.3'
+
+      - name: Build WebAssembly bundle (.zip)
+        if: ${{ github.event.inputs.build_wasm != 'false' }}
+        continue-on-error: true
+        env:
+          TAG: ${{ github.event.inputs.tag_name }}
+        run: |
+          HC_TAG="${TAG%.*}"
+          HC_TAG="${HC_TAG#v}"
+          HC_TAG="${HC_TAG#V}"
+          sed -i 's/\(hc_version = "\)[^"]\+\(".*\)/\1'$HC_TAG'\2/' ESPHamClock/version.cpp
+
+          WASM_OPT="$(em-config BINARYEN_ROOT)/bin/wasm-opt"
+          STAGE="dist/hamclock-wasm-$TAG"
+          rm -rf "$STAGE" "dist/hamclock-wasm-$TAG.zip"
+          mkdir -p "$STAGE"
+          cp wasm/launcher.py "$STAGE/"
+
+          for size in 800x480 1600x960 2400x1440 3200x1920; do
+            emcmake cmake -S wasm -B "wasm/build/$size" -DHC_SIZE="$size"
+            cmake --build "wasm/build/$size" -j"$(nproc)"
+            mkdir -p "$STAGE/$size"
+            cp "wasm/build/$size/hamclock.js" "wasm/build/$size/index.html" "wasm/build/$size/devserver.py" "$STAGE/$size/"
+            "$WASM_OPT" --enable-threads --enable-bulk-memory --enable-mutable-globals --enable-sign-ext \
+              --strip-debug -O2 "wasm/build/$size/hamclock.wasm" -o "$STAGE/$size/hamclock.wasm"
+          done
+
+          (cd dist && zip -r "hamclock-wasm-$TAG.zip" "hamclock-wasm-$TAG")
+          rm -rf "$STAGE"
+          git checkout -- ESPHamClock/version.cpp
+
       # Prepare release notes for app store uploads (Google Play / Amazon Appstore)
       - name: Prepare Store Release Notes
         if: ${{ github.event_name == 'push' || github.event.inputs.push_play_store == 'true' || github.event.inputs.push_play_store == true || inputs.push_play_store == 'true' || inputs.push_play_store == true || github.event.inputs.push_amazon_appstore == 'true' || github.event.inputs.push_amazon_appstore == true || inputs.push_amazon_appstore == 'true' || inputs.push_amazon_appstore == true }}
@@ -365,6 +410,9 @@ jobs:
             arch=${vpkg%.vpkg}; arch=${arch##*-}
             ASSETS+=("$vpkg#HamClock Vega OS (Fire TV) package, $arch")
           done
+          if [ -f "dist/hamclock-wasm-$TAG.zip" ]; then
+            ASSETS+=("dist/hamclock-wasm-$TAG.zip#HamClock WebAssembly (Browser) bundle")
+          fi
 
           EXTRA_FLAGS=()
           if [ "$PUBLISH_RELEASE" = "false" ]; then

@@ -110,6 +110,7 @@ static RotMsg_t rot_msg = ROTM_RSSI;
 TouchType wifi_tt;
 SCoord wifi_tt_s;
 bool wifi_tt_live;                     // whether the pending wifi_tt came from a Live Web client,
+pthread_mutex_t wifi_tt_lock = PTHREAD_MUTEX_INITIALIZER;
                                         // set alongside wifi_tt/wifi_tt_s by setLiveTouch() and
                                         // consumed atomically with them below in checkTouch() --
                                         // see isLiveWebTouch() in liveweb.cpp for why this can't
@@ -199,6 +200,14 @@ static void showDefines(void)
         _PR_MAC(_IS_ANDROID);
     #endif
 
+    #if defined(_IS_VEGA)
+        _PR_MAC(_IS_VEGA);
+    #endif
+
+    #if defined(_IS_WASM)
+        _PR_MAC(_IS_WASM);
+    #endif
+
     #if defined(_IS_LINUX)
         _PR_MAC(_IS_LINUX);
     #endif
@@ -265,6 +274,14 @@ static void showDefines(void)
 
     #if defined(NO_HAMCLOCK_CONTROLS)
         _PR_MAC(NO_HAMCLOCK_CONTROLS);
+    #endif
+
+    #if defined(NO_NTP)
+        _PR_MAC(NO_NTP);
+    #endif
+
+    #if defined(OPEN_URL_VIA_LIVEWEB)
+        _PR_MAC(OPEN_URL_VIA_LIVEWEB);
     #endif
 
     #if defined(_SUPPORT_KX3)
@@ -954,6 +971,7 @@ static void checkTouch()
     SCoord s;
 
     // check for remote and local touch
+    pthread_mutex_lock (&wifi_tt_lock);
     if (wifi_tt != TT_NONE) {
         // save and reset remote touch, along with whether it came from a Live Web client --
         // captured here in lockstep with wifi_tt/wifi_tt_s themselves rather than queried later
@@ -966,7 +984,9 @@ static void checkTouch()
         wifi_tt = TT_NONE;
         cur_touch_live = wifi_tt_live;
         wifi_tt_live = false;
+        pthread_mutex_unlock (&wifi_tt_lock);
     } else {
+        pthread_mutex_unlock (&wifi_tt_lock);
         // check tap
         tt = readCalTouch (s);
         if (tt == TT_NONE)
@@ -1590,7 +1610,7 @@ static void drawRotatingMessage(bool force)
 
         case ROTM_LIP: {
 
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
             // browser: pages can not learn their local IP; say where we are instead of "No Network"
             strcpy (str, "Web browser");
             break;
@@ -1660,7 +1680,7 @@ static void drawRotatingMessage(bool force)
             break;
 
         case ROTM_BEIP: {
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
             // browser: getaddrinfo() returns made-up addresses, and the page fetches via its own origin
             strcpy (str, getenv("HC_BACKEND_BASE") ? getenv("HC_BACKEND_BASE") : "BE via browser");
             break;
@@ -2916,6 +2936,8 @@ void doExit()
 #if defined(_IS_ANDROID)
     android_request_exit();
     for(;;);
+#elif defined(_IS_WASM)
+    wasm_request_exit();
 #else
     _exit(0);
 #endif

@@ -2070,7 +2070,7 @@ extern bool liveweb_fs_ready;
 extern int n_roweb, n_rwweb;
 extern void openLiveWebURL (const char *url);
 extern void openLiveWebURLEmbedded (const char *url);
-#if defined(__EMSCRIPTEN__)
+#if defined(_IS_WASM)
 extern bool takeLiveWebURL (char *buf, size_t buf_len);
 #endif
 extern void requestLiveWebPaste (void);
@@ -3833,8 +3833,12 @@ extern TouchType checkKBWarp (SCoord &s);
 extern TouchType wifi_tt;
 extern SCoord wifi_tt_s;
 extern bool wifi_tt_live;
+extern pthread_mutex_t wifi_tt_lock;
 extern bool wifi_kb_live;
 extern bool cur_touch_live;
+#if defined(_IS_WASM)
+extern void wasm_request_exit (void);
+#endif
 
 
 

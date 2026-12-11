@@ -137,17 +137,34 @@ var Module = {
       // -o: log to the console instead of a file
       // -b: backend, as on the native command line
       Module.callMain(['-b', BACKEND_HOST, '-e', '-1', '-r', '-1', '-w', '-1', '-o',
-                       ...(params.get('args') ? params.get('args').split(' ') : []),
+                       ...(params.get('args') ? params.get('args').trim().split(/\s+/).filter(Boolean) : []),
                        ...restartArgs]);
       Module._hc_input_start();
       running = true;
       setInterval(() => { pollURL(); pollRestart(); }, 100);
       requestAnimationFrame(draw);
-      setInterval(() => FS.syncfs(false, (e) => e && console.warn('IDBFS save', e)), 30000);
-      addEventListener('pagehide', () => FS.syncfs(false, () => {}));
+      setTimeout(saveFS, 2500);                // persist first-run .mac_address and initial config early
+      setInterval(saveFS, 30000);
+      addEventListener('pagehide', saveFS);
     });
   },
 };
+
+let syncing = false, syncQueued = false;
+function saveFS(cb) {
+  if (syncing) {
+    syncQueued = true;
+    if (cb) setTimeout(() => saveFS(cb), 50);
+    return;
+  }
+  syncing = true;
+  Module.FS.syncfs(false, (e) => {
+    if (e) console.warn('IDBFS save', e);
+    syncing = false;
+    if (cb) cb(e);
+    if (syncQueued) { syncQueued = false; saveFS(); }
+  });
+}
 
 // copy the staged framebuffer (0x00RRGGBB words in shared wasm memory) to the canvas, only when
 // HamClock has staged a new frame. Big builds (3200x1920 is 6M pixels) make this matter.
@@ -158,9 +175,8 @@ function draw(t) {
   lastDraw = t;
   const ptr = Module._hc_fb_pixels();
   if (!ptr) return;
-  const frame = Module._hc_fb_frames();
-  if (frame === lastFrame) return;
-  lastFrame = frame;
+  const seq1 = Module._hc_fb_frames();
+  if ((seq1 & 1) || seq1 === lastFrame) return;
   const w = Module._hc_fb_width(), h = Module._hc_fb_height();
   if (!image || image.width !== w || image.height !== h) {
     canvas.width = w; canvas.height = h;
@@ -176,6 +192,8 @@ function draw(t) {
     const p = src[i];
     dst32[i] = 0xff000000 | (p & 0x00ff00) | (p >>> 16 & 0xff) | ((p & 0xff) << 16);
   }
+  if (Module._hc_fb_frames() !== seq1) return; // fbThread wrote during copy; retry next rAF
+  lastFrame = seq1;
   ctx.putImageData(image, 0, 0);
 }
 
@@ -226,21 +244,23 @@ canvas.addEventListener('keydown', (e) => {
 
 // restart: HamClock's restart hook raised hc_restart_req (see wasm_glue.cpp). Save ~/.hamclock first: HamClock
 // may have just written new settings, eg after restoring a saved configuration.
-const RESTART_K = 2, RESTART_0 = 4;
+const RESTART_K = 2, RESTART_0 = 4, RESTART_EXIT = 8;
 let restarting = false;
 function pollRestart() {
   const r = Module._hc_restart_req();
   if (!r || restarting) return;
   restarting = true;
+  if (r & RESTART_EXIT) {
+    running = false;
+    saveFS(() => showNotice('exited'));
+    return;
+  }
   const args = [];
   if (r & RESTART_K) args.push('-K');
   if (r & RESTART_0) args.push('-0');
   try { sessionStorage.setItem(RESTART_KEY, args.join(' ')); } catch (e) {}
   status('restarting…');
-  Module.FS.syncfs(false, (err) => {
-    if (err) console.warn('IDBFS save before restart', err);
-    location.reload();
-  });
+  saveFS(() => location.reload());
 }
 
 // links: HamClock's openURL() hands urls to this page through wasm memory (see wasm_glue.cpp), as
@@ -354,6 +374,8 @@ const NOTICES = {
             () => "<p>Waiting for it to come back.</p>" + howToStart() + SAVED],
   busy:    ["HamClock is already open in another tab",
             () => "<p>Use that tab, or close it and HamClock will start here.</p>"],
+  exited:  ["HamClock has exited",
+            () => "<p>Reload this page to start HamClock again, or close this tab.</p>" + SAVED],
 };
 function showNotice(kind) {
   $('notice-title').textContent = NOTICES[kind][0];

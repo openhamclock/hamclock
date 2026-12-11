@@ -1,0 +1,39 @@
+name: Build Wasm
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'ESPHamClock/**'
+      - 'wasm/**'
+      - '.github/workflows/wasm.yml'
+  pull_request:
+    paths:
+      - 'ESPHamClock/**'
+      - 'wasm/**'
+      - '.github/workflows/wasm.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wasm:
+    name: wasm 800x480
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Emscripten 6.0.3
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '6.0.3'
+
+      - name: Configure
+        run: emcmake cmake -S wasm -B wasm/build/800x480 -DHC_SIZE=800x480
+
+      - name: Build
+        run: cmake --build wasm/build/800x480 -j"$(nproc)"
