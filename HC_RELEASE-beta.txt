@@ -1,8 +1,13 @@
 Changes with latest release:
+- WebAssembly browser build
 - NA Time Zones map grid
 - Big dialogs menu option
 - hide extra map badges option
 - ONTA spot region filter
-- Android battery indicator
+- Android/Vega 2400x1440 size
+- Android live DE & battery icon
+- background fetch, no UI stalls
+- lower idle CPU & throttle fix
 - remove dashboard.html
 - fix NCDXF/SpcWx menu & clipping
+- hide Android background option on API 31+

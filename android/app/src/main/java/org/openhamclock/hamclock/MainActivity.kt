@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.KeyEvent
+import android.view.PointerIcon
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -149,6 +150,12 @@ class MainActivity : AppCompatActivity() {
         hideSystemUI()
 
         webView = findViewById(R.id.hamclock_webview)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            // Request standard arrow pointer on Fire OS 6+ (API 24+) where manifest meta-data alone can be ignored
+            val arrow = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_ARROW)
+            window.decorView.pointerIcon = arrow
+            webView.pointerIcon = arrow
+        }
         progressBar = findViewById(R.id.progress_bar)
         statusText = findViewById(R.id.status_text)
         btnSettings = findViewById(R.id.btn_settings)
@@ -318,7 +325,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun performAppExitOrBackground() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val runInBackground = prefs.getBoolean(PREF_RUN_IN_BACKGROUND, false)
+        val runInBackground = AutoStartHelper.isRunInBackgroundSupported() &&
+            prefs.getBoolean(PREF_RUN_IN_BACKGROUND, false)
         if (runInBackground) {
             Log.i(TAG, "Run in background enabled - moving task to back on Back press")
             moveTaskToBack(true)
@@ -1300,7 +1308,8 @@ class MainActivity : AppCompatActivity() {
         settingsPanelController = null
         mainHandler.removeCallbacks(dpadCenterLongPressRunnable)
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val runInBackground = prefs.getBoolean(PREF_RUN_IN_BACKGROUND, false)
+        val runInBackground = AutoStartHelper.isRunInBackgroundSupported() &&
+            prefs.getBoolean(PREF_RUN_IN_BACKGROUND, false)
         HamClockNative.setAppControlListener(null)
 
         if (isExplicitExit || !runInBackground) {

@@ -162,6 +162,8 @@ class Adafruit_RA8875 {
         // non-standard access to full underlying resolution
 	void drawPixelRaw(int16_t x, int16_t y, uint16_t color16);
 	void drawLineRaw(int16_t x0, int16_t y0, int16_t x1, int16_t y1, int16_t thickness, uint16_t color16);
+	void beginRecolor(uint16_t old1, uint16_t old2);
+	void endRecolor(void);
 	void fillRectRaw(int16_t x0, int16_t y0, int16_t w, int16_t h, uint16_t color16);
 	void drawRectRaw(int16_t x0, int16_t y0, int16_t w, int16_t h, uint16_t color16);
 	void fillCircleRaw(int16_t x0, int16_t y0, uint16_t r, uint16_t color16);
@@ -353,7 +355,10 @@ class Adafruit_RA8875 {
 	int FB_Y0;
 
         // full res helpers
+	fbpix_t grayfb (fbpix_t color);
 	void plotfb (int16_t x, int16_t y, fbpix_t color);
+	bool recolor_on = false;        // set when plotfb may only replace these two colors
+	fbpix_t recolor_old1 = 0, recolor_old2 = 0;
         void plotDrawRect (int16_t x0, int16_t y0, int16_t w, int16_t h, fbpix_t fbpix);
         void plotFillRect (int16_t x0, int16_t y0, int16_t w, int16_t h, fbpix_t fbpix);
         void plotDrawCircle (int16_t x0, int16_t y0, uint16_t r0, fbpix_t fbpix);

@@ -342,6 +342,20 @@ static void updateExistingClient (ws_cli_conn_t *client)
         }
     }
 
+    // browsers fail to decode a sprite image this wide, eg one 128000 pixels wide for a Big dialog,
+    // and then ask for the whole screen anyway. so send that now instead: a png alone is a full image.
+    #define MAX_SPRITE_W 16384                          // pixels
+    if (n_bloks*BLOK_W > MAX_SPRITE_W) {
+        stbi_write_png_compression_level = 2;
+        stbi_write_png_to_func (wifiSTBWrite_helper, client, BUILD_W, BUILD_H, COMP_RGB, img_now, LIVE_RBYTES);
+        if (debugLevel (DEBUG_WEB, 1))
+            Serial.printf ("LIVE: client %s: %d changed blocks, sent full PNG\n", ws_getaddress(client), n_bloks);
+        free (locs);
+        free (img_client);
+        return_session_pixels (pixels);
+        return;
+    }
+
     // now create one wide image containing each region as a separate sprite.
     // remember each region must work as a separate image of size lx1 blocks.
     uint8_t *chg_regns = (uint8_t*) malloc (n_bloks * BLOK_NBYTES);

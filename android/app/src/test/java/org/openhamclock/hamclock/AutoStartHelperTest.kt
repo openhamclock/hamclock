@@ -36,4 +36,12 @@ class AutoStartHelperTest {
         assertTrue(AutoStartHelper.isStartOnBootSupported(isTv = true, sdkInt = 31, isRootedOrCustom = true))
         assertTrue(AutoStartHelper.isStartOnBootSupported(isTv = true, sdkInt = 34, isRootedOrCustom = true))
     }
+
+    @Test
+    fun testRunInBackgroundSupport() {
+        assertTrue(AutoStartHelper.isRunInBackgroundSupported(sdkInt = 21))
+        assertTrue(AutoStartHelper.isRunInBackgroundSupported(sdkInt = 30))
+        assertFalse(AutoStartHelper.isRunInBackgroundSupported(sdkInt = 31))
+        assertFalse(AutoStartHelper.isRunInBackgroundSupported(sdkInt = 36))
+    }
 }

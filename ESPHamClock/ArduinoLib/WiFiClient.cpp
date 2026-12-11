@@ -3,8 +3,101 @@
 
 #include <signal.h>
 
+#include <chrono>
+#include <condition_variable>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+
 #include "IPAddress.h"
 #include "WiFiClient.h"
+
+/* DNS lookups that can't freeze the caller.
+ * getaddrinfo() has no timeout: with the resolver unreachable it can block for many seconds, and most
+ * callers run on the main thread. So each lookup runs on its own detached thread and the caller waits
+ * at most DNS_WAIT_MS. If it is slow or fails, use the last address that worked for that host, so a DNS
+ * hiccup alone doesn't break connections; after that, callers don't wait again until a lookup succeeds.
+ */
+#define DNS_WAIT_MS 2000
+
+struct DNSLookup {
+    bool done = false;
+    int err = 0;
+    struct sockaddr_in sa;
+};
+struct DNSState {
+    std::mutex lock;
+    std::condition_variable cv;
+    std::map<std::string, struct sockaddr_in> good;                     // last good address per host
+    std::map<std::string, std::shared_ptr<DNSLookup>> pending;          // lookups still running
+    std::map<std::string, bool> failing;                                // last lookup failed or was slow
+    std::map<std::string, bool> unreachable;                            // last connect to host failed
+};
+static DNSState &dns = *new DNSState;           // never freed: lookup threads may outlast exit()
+
+static void dnsLookupThread (std::string host, std::shared_ptr<DNSLookup> lu)
+{
+    struct addrinfo hints, *aip = NULL;
+    memset (&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    int err = ::getaddrinfo (host.c_str(), NULL, &hints, &aip);
+
+    std::lock_guard<std::mutex> g (dns.lock);
+    lu->err = err;
+    if (!err) {
+        memcpy (&lu->sa, aip->ai_addr, sizeof(lu->sa));
+        dns.good[host] = lu->sa;
+        freeaddrinfo (aip);
+    }
+    dns.failing[host] = err != 0;
+    lu->done = true;
+    dns.pending.erase (host);
+    dns.cv.notify_all();
+}
+
+bool resolveIPv4 (const char *host, int port, struct sockaddr_in *sa)
+{
+    std::string h (host);
+    std::unique_lock<std::mutex> lk (dns.lock);
+    auto good = dns.good.find (h);
+    std::shared_ptr<DNSLookup> lu;
+
+    // start a lookup unless one is still running
+    auto p = dns.pending.find (h);
+    if (p != dns.pending.end()) {
+        lu = p->second;
+    } else {
+        lu = std::make_shared<DNSLookup>();
+        dns.pending[h] = lu;
+        std::thread (dnsLookupThread, h, lu).detach();
+    }
+
+    // wait for it unless DNS is already known to be failing and we have a fallback
+    if (good == dns.good.end() || !dns.failing[h]) {
+        if (!dns.cv.wait_for (lk, std::chrono::milliseconds(DNS_WAIT_MS), [&]{ return lu->done; }))
+            dns.failing[h] = true;
+    }
+
+    if (lu->done && !lu->err) {
+        *sa = lu->sa;
+    } else if ((good = dns.good.find (h)) != dns.good.end()) {
+        if (lu->done)
+            printf ("DNS: %s: %s, using last good address\n", host, gai_strerror(lu->err));
+        else
+            printf ("DNS: %s: lookup slow, using last good address\n", host);
+        *sa = good->second;
+    } else {
+        if (lu->done)
+            printf ("DNS: %s: %s\n", host, gai_strerror(lu->err));
+        else
+            printf ("DNS: %s: lookup timed out\n", host);
+        return (false);
+    }
+    sa->sin_port = htons (port);
+    return (true);
+}
 
 #if defined(_IS_WASM)
 #include <atomic>
@@ -736,10 +829,31 @@ bool WiFiClient::connectCommand(const char* command)
     return true;
 #endif
 }
+/* return whether the most recent connect() to host, from any thread, failed.
+ */
+bool hostUnreachable (const char *host)
+{
+    std::lock_guard<std::mutex> g (dns.lock);
+    auto u = dns.unreachable.find (host);
+    return (u != dns.unreachable.end() && u->second);
+}
+
+static void noteReachable (const char *host, bool ok)
+{
+    std::lock_guard<std::mutex> g (dns.lock);
+    dns.unreachable[host] = !ok;
+}
+
 bool WiFiClient::connect(const char *host, int port)
 {
-    struct addrinfo hints, *aip;
-    char port_str[16];
+    bool ok = connectHost (host, port);
+    noteReachable (host, ok);
+    return (ok);
+}
+
+bool WiFiClient::connectHost(const char *host, int port)
+{
+    struct sockaddr_in sa;
     int sockfd;
     /* connect is not a command pipe so clear pipe information */
     m_isPipe = false;
@@ -765,31 +879,20 @@ bool WiFiClient::connect(const char *host, int port)
     errno = ENOTSUP;
     return (false);
 #endif
-    /* lookup host address.
-     * N.B. must call freeaddrinfo(aip) after successful call before returning
-     */
-    memset (&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    snprintf (port_str, sizeof(port_str), "%d", port);
-    int error = ::getaddrinfo (host, port_str, &hints, &aip);
-    if (error) {
-        printf ("WiFiCl: getaddrinfo(%s:%d): %s\n", host, port, gai_strerror(error));
+    /* lookup host address */
+    if (!resolveIPv4 (host, port, &sa))
         return (false);
-    }
 
     /* create socket */
-    sockfd = ::socket (aip->ai_family, aip->ai_socktype, aip->ai_protocol);
+    sockfd = ::socket (AF_INET, SOCK_STREAM, 0);
     if (sockfd < 0) {
-        freeaddrinfo (aip);
         printf ("WiFiCl: socket(%s:%d): %s\n", host, port, strerror(errno));
         return (false);
     }
 
     /* connect */
-    if (connect_to (sockfd, aip->ai_addr, aip->ai_addrlen, 8000) < 0) {
+    if (connect_to (sockfd, (struct sockaddr *)&sa, sizeof(sa), 8000) < 0) {
         printf ("WiFiCl: connect(%s:%d): %s\n", host, port, strerror(errno));
-        freeaddrinfo (aip);
         close (sockfd);
         return (false);
     }
@@ -800,7 +903,6 @@ bool WiFiClient::connect(const char *host, int port)
     /* ok start fresh */
     if (debugLevel (DEBUG_NET, 1))
         printf ("WiFiCl: new %s:%d fd %d\n", host, port, sockfd);
-    freeaddrinfo (aip);
 
     // init much like constructors
     socket = sockfd;

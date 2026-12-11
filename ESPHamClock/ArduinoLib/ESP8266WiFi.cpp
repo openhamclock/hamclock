@@ -358,7 +358,7 @@ bool WiFi::RSSI(int &value, bool &is_dbm)
                (iwstats.qual.updated & IW_QUAL_LEVEL_UPDATED ? " (updated)" :""));
         }
         is_dbm = (iwstats.qual.updated & IW_QUAL_DBM) != 0;
-        value = is_dbm ? -iwstats.qual.level/10 : iwstats.qual.level;    // level is -dbm*10 else percentage
+        value = is_dbm ? (int8_t)iwstats.qual.level : iwstats.qual.level;   // dBm is stored as a signed byte
     } else if (debugLevel(DEBUG_WIFI, 1))
         printf ("No wifi found\n");
 

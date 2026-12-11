@@ -144,6 +144,7 @@ class SettingsPanelController(private val activity: MainActivity) {
         val llAutostartHelper = dialogView.findViewById<LinearLayout>(R.id.ll_autostart_helper)
         val tvAutostartNotice = dialogView.findViewById<TextView>(R.id.tv_autostart_notice)
         val btnOpenAutostart = dialogView.findViewById<Button>(R.id.btn_open_autostart)
+        val llRunInBackgroundSection = dialogView.findViewById<LinearLayout>(R.id.ll_run_in_background_section)
         val cbRunInBackground = dialogView.findViewById<CheckBox>(R.id.cb_run_in_background)
         val btnUpdateOn = dialogView.findViewById<Button>(R.id.btn_update_on)
         val btnUpdateOff = dialogView.findViewById<Button>(R.id.btn_update_off)
@@ -373,9 +374,13 @@ class SettingsPanelController(private val activity: MainActivity) {
         fun setupPage2FocusNavigation() {
             val isTv = activity.isFireTvOrTv()
             val startOnBootSupported = AutoStartHelper.isStartOnBootSupported(isTv)
+            val runInBackgroundSupported = AutoStartHelper.isRunInBackgroundSupported()
+            val afterBootTargetId = if (runInBackgroundSupported) R.id.cb_run_in_background else R.id.btn_update_on
 
             etMdnsName.nextFocusUpId = R.id.btn_settings_back
             btnSettingsBack.nextFocusDownId = R.id.et_mdns_name
+
+            var lastBeforeUpdateId = R.id.et_backend_host
 
             if (isTv) {
                 etBackendHost.nextFocusDownId = R.id.btn_overscan_0
@@ -389,18 +394,18 @@ class SettingsPanelController(private val activity: MainActivity) {
                     btnOverscan5.nextFocusDownId = R.id.cb_start_on_boot
                     cbStartOnBoot.nextFocusUpId = R.id.btn_overscan_0
                 } else {
-                    btnOverscan0.nextFocusDownId = R.id.cb_run_in_background
-                    btnOverscan3.nextFocusDownId = R.id.cb_run_in_background
-                    btnOverscan5.nextFocusDownId = R.id.cb_run_in_background
-                    cbRunInBackground.nextFocusUpId = R.id.btn_overscan_0
+                    btnOverscan0.nextFocusDownId = afterBootTargetId
+                    btnOverscan3.nextFocusDownId = afterBootTargetId
+                    btnOverscan5.nextFocusDownId = afterBootTargetId
+                    lastBeforeUpdateId = R.id.btn_overscan_0
                 }
             } else {
                 if (startOnBootSupported) {
                     etBackendHost.nextFocusDownId = R.id.cb_start_on_boot
                     cbStartOnBoot.nextFocusUpId = R.id.et_backend_host
                 } else {
-                    etBackendHost.nextFocusDownId = R.id.cb_run_in_background
-                    cbRunInBackground.nextFocusUpId = R.id.et_backend_host
+                    etBackendHost.nextFocusDownId = afterBootTargetId
+                    lastBeforeUpdateId = R.id.et_backend_host
                 }
             }
 
@@ -408,14 +413,22 @@ class SettingsPanelController(private val activity: MainActivity) {
                 if (llAutostartHelper.visibility == View.VISIBLE) {
                     cbStartOnBoot.nextFocusDownId = R.id.btn_open_autostart
                     btnOpenAutostart.nextFocusUpId = R.id.cb_start_on_boot
-                    btnOpenAutostart.nextFocusDownId = R.id.cb_run_in_background
-                    cbRunInBackground.nextFocusUpId = R.id.btn_open_autostart
+                    btnOpenAutostart.nextFocusDownId = afterBootTargetId
+                    lastBeforeUpdateId = R.id.btn_open_autostart
                 } else {
-                    cbStartOnBoot.nextFocusDownId = R.id.cb_run_in_background
-                    if (isTv) {
-                        cbRunInBackground.nextFocusUpId = R.id.cb_start_on_boot
-                    }
+                    cbStartOnBoot.nextFocusDownId = afterBootTargetId
+                    lastBeforeUpdateId = R.id.cb_start_on_boot
                 }
+            }
+
+            if (runInBackgroundSupported) {
+                cbRunInBackground.nextFocusUpId = lastBeforeUpdateId
+                cbRunInBackground.nextFocusDownId = R.id.btn_update_on
+                btnUpdateOn.nextFocusUpId = R.id.cb_run_in_background
+                btnUpdateOff.nextFocusUpId = R.id.cb_run_in_background
+            } else {
+                btnUpdateOn.nextFocusUpId = lastBeforeUpdateId
+                btnUpdateOff.nextFocusUpId = lastBeforeUpdateId
             }
         }
 
@@ -537,7 +550,8 @@ class SettingsPanelController(private val activity: MainActivity) {
             return when {
                 llTvOverscan.visibility == View.VISIBLE -> btnOverscan0
                 llStartOnBootSection.visibility == View.VISIBLE -> cbStartOnBoot
-                else -> cbRunInBackground
+                llRunInBackgroundSection.visibility == View.VISIBLE -> cbRunInBackground
+                else -> btnUpdateOn
             }
         }
 
@@ -675,9 +689,14 @@ class SettingsPanelController(private val activity: MainActivity) {
         }
 
         // Run in Background
-        applyFocusZoom(cbRunInBackground, 1.02f)
-        cbRunInBackground.setOnCheckedChangeListener { _, isChecked ->
-            prefs.edit().putBoolean(PREF_RUN_IN_BACKGROUND, isChecked).commit()
+        if (!AutoStartHelper.isRunInBackgroundSupported()) {
+            llRunInBackgroundSection.visibility = View.GONE
+        } else {
+            llRunInBackgroundSection.visibility = View.VISIBLE
+            applyFocusZoom(cbRunInBackground, 1.02f)
+            cbRunInBackground.setOnCheckedChangeListener { _, isChecked ->
+                prefs.edit().putBoolean(PREF_RUN_IN_BACKGROUND, isChecked).commit()
+            }
         }
 
         // Check for Updates

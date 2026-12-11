@@ -9,7 +9,7 @@
  *   NV_xxx
  * sizes that are not numbers must be of the form NV_xxx_LEN and be defined in nvramlen.h
  */
-static const uint8_t nv_sizes[NV_N] = {
+static const uint8_t nv_sizes[] = {
 
     // 0
     4,                          // NV_TOUCH_CAL_A
@@ -457,6 +457,13 @@ static const uint8_t nv_sizes[NV_N] = {
     1,                          // NV_MAPBADGES
     1,                          // NV_ONTA_REGIONMASK
 
+    NV_CALLSIGN_LEN,            // NV_PSK_CALL
+    1,                          // NV_PSK_OTHERCALL
+    1,                          // NV_SATANIM
+
 };
+
+// a missing size would shift every later item onto its neighbor's bytes
+static_assert (sizeof(nv_sizes) == NV_N, "nv_sizes[] must have one entry per NV_Name");
 
 #endif // _NVRAMSIZE_H

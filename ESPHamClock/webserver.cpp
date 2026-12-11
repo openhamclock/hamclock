@@ -1193,8 +1193,9 @@ static bool getWiFiConfig (WiFiClient &client, char *unused_line, size_t line_le
     if (findPaneForChoice(PLOT_CH_PSK) != PANE_NONE) {
         bool ispsk = (psk_mask & PSKMB_SRCMASK) == PSKMB_PSK;
         bool iswspr = (psk_mask & PSKMB_SRCMASK) == PSKMB_WSPR;
-        snprintf (buf, sizeof(buf), "%s DE %s using %s\n", 
+        snprintf (buf, sizeof(buf), "%s %s %s using %s\n",
                             psk_mask & PSKMB_OFDE ? "of" : "by",
+                            getPSKWatching() ? psk_call : "DE",
                             psk_mask & PSKMB_CALL ? "call" : "grid",
                             (ispsk ? "PSK" : (iswspr ? "WSPR" : "RBN")));
     } else {
@@ -4874,12 +4875,13 @@ static bool setWiFiScreenLock (WiFiClient &client, char line[], size_t line_len)
 /* change the live spots configuration
  *   spot=of|by&what=call|grid&show=maxdist|counts&data=psk|wspr|rbn&age=mins
  *   &bands=all|160,...,2,2200,630,4,23 (2200/630/4/23 mutually exclusive)
+ *   &call=XXX to watch another call, eg KC4AAA-2, implies what=call; call= or call=DE for DE's own
  */
 static bool setWiFiLiveSpots (WiFiClient &client, char line[], size_t line_len)
 {
     // handy names -- N.B. keep in sync!
     enum {
-        _LS_SPOT, _LS_WHAT, _LS_DATA, _LS_BANDS, _LS_AGE, _LS_SHOW, _LS_PATH
+        _LS_SPOT, _LS_WHAT, _LS_DATA, _LS_BANDS, _LS_AGE, _LS_SHOW, _LS_PATH, _LS_CALL
     };
 
     WebArgs wa;
@@ -4891,10 +4893,12 @@ static bool setWiFiLiveSpots (WiFiClient &client, char line[], size_t line_len)
     wa.name[wa.nargs++] = "age";
     wa.name[wa.nargs++] = "show";
     wa.name[wa.nargs++] = "path";
+    wa.name[wa.nargs++] = "call";
 
     const char *usage =
         "spot=of|by&what=call|grid&show=maxdist|counts&data=psk|wspr|rbn&age=mins"
-        "&bands=all|160,...,2,2200,630,4,23 (2200/630/4/23 mutually exclusive, 23=23cm)";
+        "&bands=all|160,...,2,2200,630,4,23 (2200/630/4/23 mutually exclusive, 23=23cm)"
+        "&call=XXX|DE (watch another call, eg KC4AAA-2)";
 
     // parse
     if (!parseWebCommand (wa, line, line_len)) {
@@ -4904,6 +4908,31 @@ static bool setWiFiLiveSpots (WiFiClient &client, char line[], size_t line_len)
 
     // since components are optional we start with the current mask and modify
     uint8_t new_mask = psk_mask;
+
+    // new call to watch, if set. checked here but not engaged until everything else is ok.
+    // N.B. setPSKCall() writes psk_call so try it on a copy first
+    char new_call[NV_CALLSIGN_LEN];
+    quietStrncpy (new_call, psk_call, sizeof(new_call));
+    if (wa.found[_LS_CALL]) {
+        if (!liveSpotsOtherCall()) {
+            strcpy (line, "looking up other calls is off in Setup");
+            return (false);
+        }
+        char old_call[NV_CALLSIGN_LEN];
+        quietStrncpy (old_call, psk_call, sizeof(old_call));
+        char try_call[NV_CALLSIGN_LEN+10];
+        quietStrncpy (try_call, wa.value[_LS_CALL] ? wa.value[_LS_CALL] : "", sizeof(try_call));
+        char ynot[60];
+        bool ok = setPSKCall (try_call, ynot, sizeof(ynot));
+        quietStrncpy (new_call, psk_call, sizeof(new_call));
+        quietStrncpy (psk_call, old_call, sizeof(psk_call));
+        if (!ok) {
+            strncpy (line, ynot, line_len);
+            return (false);
+        }
+        if (new_call[0])
+            new_mask |= PSKMB_CALL;                     // a call means nothing to a grid query
+    }
 
     if (wa.found[_LS_SPOT]) {
         const char *spot = wa.value[_LS_SPOT];
@@ -5038,10 +5067,10 @@ static bool setWiFiLiveSpots (WiFiClient &client, char line[], size_t line_len)
     // change path, if set
     uint8_t new_path = psk_showpath;
     if (wa.found[_LS_PATH]) {
-        if (strcmp (wa.value[_LS_PATH], "on") == 0)
-            new_dist = 1;
-        else if (strcmp (wa.value[_LS_PATH], "off") == 0)
-            new_dist = 0;
+        if (wa.value[_LS_PATH] && strcmp (wa.value[_LS_PATH], "on") == 0)
+            new_path = 1;
+        else if (wa.value[_LS_PATH] && strcmp (wa.value[_LS_PATH], "off") == 0)
+            new_path = 0;
         else {
             strcpy (line, "path: on or off");
             return (false);
@@ -5050,12 +5079,14 @@ static bool setWiFiLiveSpots (WiFiClient &client, char line[], size_t line_len)
 
     // skip if no changes
     if (psk_mask == new_mask && psk_bands == new_bands && psk_maxage_mins == new_age
-                        && psk_showdist == new_dist && psk_showpath == new_path) {
+                        && psk_showdist == new_dist && psk_showpath == new_path
+                        && strcmp (psk_call, new_call) == 0) {
         strncpy (line, usage, line_len);
         return (false);
     }
 
     // ok - engage
+    quietStrncpy (psk_call, new_call, sizeof(psk_call));
     psk_mask = new_mask;
     psk_bands = new_bands;
     psk_maxage_mins = new_age;

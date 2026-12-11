@@ -1224,6 +1224,26 @@ uint16_t color16)
 	pthread_mutex_unlock (&fb_lock);
 }
 
+/* until endRecolor(), all drawing only changes pixels that are now old1 or old2, so whatever else has
+ * since been drawn on top of something stays there when that something is redrawn.
+ * N.B. holds fb_lock so drawing by other threads is not affected.
+ */
+void Adafruit_RA8875::beginRecolor (uint16_t old1, uint16_t old2)
+{
+	pthread_mutex_lock(&fb_lock);
+	recolor_old1 = grayfb (RGB16TOFBPIX(old1));
+	recolor_old2 = grayfb (RGB16TOFBPIX(old2));
+	recolor_on = true;
+}
+
+/* end beginRecolor()
+ */
+void Adafruit_RA8875::endRecolor (void)
+{
+	recolor_on = false;
+	pthread_mutex_unlock (&fb_lock);
+}
+
 /* Adafruit's drawRect of width w draws from x0 through x0+w-1, ie, it draws w pixels wide and skips w-2
  */
 void Adafruit_RA8875::drawRect(int16_t x0, int16_t y0, int16_t w, int16_t h, uint16_t color16)
@@ -1767,11 +1787,10 @@ int16_t thick, fbpix_t color)
 
 
 
-/* place the given raw pixel at the given raw frame buffer location.
+/* return the given pixel after applying gray_type
  */
-void Adafruit_RA8875::plotfb (int16_t x, int16_t y, fbpix_t color)
+fbpix_t Adafruit_RA8875::grayfb (fbpix_t color)
 {
-        // perform gray_type
         switch (gray_type) {
         case GRAY_OFF:
         case GRAY_MAP:
@@ -1787,11 +1806,22 @@ void Adafruit_RA8875::plotfb (int16_t x, int16_t y, fbpix_t color)
             }
             break;
         }
+        return (color);
+}
+
+/* place the given raw pixel at the given raw frame buffer location.
+ */
+void Adafruit_RA8875::plotfb (int16_t x, int16_t y, fbpix_t color)
+{
+        color = grayfb (color);
 
         // clip each axis, else a pixel past the right edge wraps to the left edge of the next row
         if (x < 0 || x >= FB_XRES || y < 0 || y >= FB_YRES)
             return;
-        fb_canvas[y*FB_XRES + x] = color;
+        fbpix_t &pix = fb_canvas[y*FB_XRES + x];
+        if (recolor_on && pix != recolor_old1 && pix != recolor_old2)
+            return;
+        pix = color;
 }
 
 /* plot hi res earth lat0,lng0 at app's screen location x0,y0.
@@ -1966,67 +1996,52 @@ void *Adafruit_RA8875::fbThreadHelper(void *me)
 // _USE_X11
 void Adafruit_RA8875::drawCanvas()
 {
-        // send one block containing the rectangular bounding box of the changed pixels. smaller
-        // transations would send fewer pixels but each transaction is expensive.. found no happy medium.
+        // send just the tiles that contain changed pixels, joining neighbors in each row of tiles.
+        // one box around all changes would be nearly the whole screen for a long thin change, eg, a
+        // satellite path.
+        #define CANVAS_TILE 32                  // pixels on each side
 
-        bool any_change = false;
+        for (int ty = 0; ty < FB_YRES; ty += CANVAS_TILE) {
 
-        // bounding box
-        int bb_x0 = 0, bb_y0 = 0, bb_x1 = 0, bb_y1 = 0;
+            bool dirty[(FB_XRES+CANVAS_TILE-1)/CANVAS_TILE] = {};
+            const int n_dirty = sizeof(dirty)/sizeof(dirty[0]);
+            const int ty1 = ty + CANVAS_TILE < FB_YRES ? ty + CANVAS_TILE : FB_YRES;
 
-        for (int y = 0; y < FB_YRES; y++) {
+            for (int y = ty; y < ty1; y++) {
 
-            // we assume protected region is at lower right
-            int max_x = pr_draw || pr_w == 0 || y < pr_y ? FB_XRES : pr_x;
+                // we assume protected region is at lower right
+                int max_x = pr_draw || pr_w == 0 || y < pr_y ? FB_XRES : pr_x;
 
-            // handy start of this row
-            fbpix_t *stage_p = &fb_stage[y*FB_XRES];
-            fbpix_t *canvas_p = &fb_canvas[y*FB_XRES];
+                // handy start of this row
+                fbpix_t *stage_p = &fb_stage[y*FB_XRES];
+                fbpix_t *canvas_p = &fb_canvas[y*FB_XRES];
 
-            for (int x = 0; x < FB_XRES; x++) {
+                for (int x = 0; x < FB_XRES; x++) {
 
-                int max_y = pr_draw || pr_h == 0 || x < pr_x ? FB_YRES : pr_y;
-                if (x >= max_x && y >= max_y)
-                    continue;
+                    int max_y = pr_draw || pr_h == 0 || x < pr_x ? FB_YRES : pr_y;
+                    if (x >= max_x && y >= max_y)
+                        continue;
 
-                if (stage_p[x] != canvas_p[x]) {
-
-                    // update pixel
-                    stage_p[x] = canvas_p[x];
-
-                    // update bounding box
-                    if (!any_change) {
-                        bb_x0 = bb_x1 = x;
-                        bb_y0 = bb_y1 = y;
+                    if (stage_p[x] != canvas_p[x]) {
+                        stage_p[x] = canvas_p[x];
+                        dirty[x/CANVAS_TILE] = true;
                     }
-                    if (x < bb_x0)
-                        bb_x0 = x;
-                    if (x > bb_x1)
-                        bb_x1 = x;
-                    if (y > bb_y1)
-                        bb_y1 = y;
-                    // y can't get any smaller
-
-                    // found something to do
-                    any_change = true;
                 }
             }
-        }
 
-        if (any_change) {
-
-            // update bounding box (inclusive of both edges)
-            int nx = bb_x1-bb_x0+1;
-            int ny = bb_y1-bb_y0+1;
-            XPutImage(display, pixmap, black_gc, img, bb_x0, bb_y0, bb_x0, bb_y0, nx, ny);
-            XCopyArea(display, pixmap, win, black_gc, bb_x0, bb_y0, nx, ny, FB_X0+bb_x0, FB_Y0+bb_y0);
-
-            // struct timeval tv;
-            // gettimeofday(&tv, NULL);
-            // ::printf ("XCopyArea %ld.%06ld [%6d, %6d] %6d x %6d = %6d\n", tv.tv_sec, tv.tv_usec, bb_x0, bb_y0, nx, ny, nx*ny);
-
-            // let server catch up before next loop
-            XSync (display, false);
+            // send each run of dirty tiles.
+            // N.B. sync each one, else X compositors can merge them back into one big box
+            for (int c = 0; c < n_dirty; c++) {
+                if (!dirty[c])
+                    continue;
+                int x0 = c*CANVAS_TILE;
+                while (c < n_dirty && dirty[c])
+                    c++;
+                int x1 = c*CANVAS_TILE < FB_XRES ? c*CANVAS_TILE : FB_XRES;
+                XPutImage(display, pixmap, black_gc, img, x0, ty, x0, ty, x1-x0, ty1-ty);
+                XCopyArea(display, pixmap, win, black_gc, x0, ty, x1-x0, ty1-ty, FB_X0+x0, FB_Y0+ty);
+                XSync (display, false);
+            }
         }
 }
 

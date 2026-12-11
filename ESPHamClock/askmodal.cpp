@@ -179,6 +179,8 @@ bool askModalText (const char *title, const char *prompt, char text[], size_t ma
         Serial.printf ("askModalText: failed to get backing store\n");
         return false;
     }
+    const SBox full_b = {0, 0, (uint16_t)tft.width(), (uint16_t)tft.height()};
+    const SBox *prev_cover = menuCoverBox (&full_b);
 
     FontWeight saved_fw;
     FontSize saved_fs;
@@ -378,6 +380,7 @@ bool askModalText (const char *title, const char *prompt, char text[], size_t ma
     }
 
     // restore screen backing store
+    menuCoverBox (prev_cover);
     if (!tft.setBackingStore (backing_store, 0, 0, tft.width(), tft.height()))
         fatalError ("mem pixel restore failed in askModalText");
     selectFontStyle (saved_fw, saved_fs);

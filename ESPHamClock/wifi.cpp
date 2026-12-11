@@ -2722,6 +2722,9 @@ void updateWiFi(PlotPane skip_pp)
     // check for new Message of the Day file on backend
     checkMOTD();
 
+    // install Live Spots from a finished background fetch
+    checkPSKReporter();
+
     // update lightning overlay if due
     updateLightning();
 

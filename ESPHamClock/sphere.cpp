@@ -33,8 +33,9 @@ void solveSphere (float A, float b, float cc, float sc, float *cap, float *Bp)
 
         if (Bp) {
             float sA = sinf(A);
-            float y = sA*sb*sc;
-            float x = cb - ca*cc;
+            // N.B. cb - ca*cc over sc^2 is the same angle but is all rounding error near the poles where sc -> 0
+            float y = sA*sb;
+            float x = cb*sc - sb*cc*cA;
             *Bp = atan2f (y,x);
         }
 }
