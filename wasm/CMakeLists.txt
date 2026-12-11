@@ -94,9 +94,12 @@ target_link_options(hamclock PRIVATE
   -sEXPORTED_FUNCTIONS=_main,_malloc,_free)
 
 # Stage web assets alongside hamclock.js and hamclock.wasm so devserver.py and launcher.py
-# can run directly from the build directory.
-add_custom_command(TARGET hamclock POST_BUILD
+# can run directly from the build directory. A separate target that runs on every build, not a
+# POST_BUILD step, so a change to index.html or devserver.py alone still reaches the build folder.
+add_custom_target(hamclock_web ALL
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/index.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/devserver.py"
-    "$<TARGET_FILE_DIR:hamclock>/")
+    "$<TARGET_FILE_DIR:hamclock>/"
+  COMMENT "Staging index.html and devserver.py")
+add_dependencies(hamclock_web hamclock)
