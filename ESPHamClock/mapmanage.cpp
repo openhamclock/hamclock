@@ -200,7 +200,7 @@ static bool installFilePixels (const char *dfile, const char *nfile)
                 }
                 gettimeofday (&tv1, NULL);
                 Serial.printf ("gray conversion took %ld us\n",
-                                            (tv1.tv_sec-tv0.tv_sec)*1000000 + (tv1.tv_usec - tv0.tv_usec));
+                                            (long)((tv1.tv_sec-tv0.tv_sec)*1000000 + (tv1.tv_usec - tv0.tv_usec)));
 
                 // replace mmap with gray memory copy
                 munmap (day_pixels, day_nbytes);

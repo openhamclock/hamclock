@@ -39,9 +39,6 @@
 static const int ltg_ring_dist[] = { 100, 200, 300, 400, 500 };
 #define LTG_N_RINGS  ((int)NARRAY(ltg_ring_dist))
 
-// OHB endpoint
-static const char ltg_strikes[] = "/ham/HamClock/lightning/strikes.pl";
-
 // ---- types ---------------------------------------------------------------
 
 typedef struct {

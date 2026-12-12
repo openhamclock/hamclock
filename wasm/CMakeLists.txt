@@ -79,6 +79,7 @@ target_compile_options(hamclock PRIVATE -O2 -g -Wall -pthread)
 
 target_link_options(hamclock PRIVATE
   -pthread
+  -Wno-pthreads-mem-growth
   -sPROXY_TO_PTHREAD
   -sPTHREAD_POOL_SIZE=16
   -sALLOW_MEMORY_GROWTH=1

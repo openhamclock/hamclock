@@ -223,7 +223,7 @@ static void updateExistingClient (ws_cli_conn_t *client)
         struct timeval tv1;
         gettimeofday (&tv1, NULL);
         Serial.printf ("LIVE: client %s: copying img and reading new pixels took %ld usec\n",
-                                ws_getaddress(client), TVDELUS (tv0,tv1));
+                                ws_getaddress(client), (long)TVDELUS (tv0,tv1));
     }
 
     // draw connection counter on main page if not covered by an active menu
@@ -377,7 +377,7 @@ static void updateExistingClient (ws_cli_conn_t *client)
         struct timeval tv1;
         gettimeofday (&tv1, NULL);
         Serial.printf ("LIVE: client %s: built %d regions from %d blocks in %ld usec\n",
-                        ws_getaddress(client), n_regns, n_bloks, TVDELUS (tv0, tv1));
+                        ws_getaddress(client), n_regns, n_bloks, (long)TVDELUS (tv0, tv1));
     }
 
     // time header creation and png write
@@ -412,7 +412,7 @@ static void updateExistingClient (ws_cli_conn_t *client)
         struct timeval tv1;
         gettimeofday (&tv1, NULL);
         Serial.printf ("LIVE: client %s: write hdr %d bytes and update took %ld usec\n",
-                        ws_getaddress(client), hdr_l, TVDELUS (tv0,tv1));
+                        ws_getaddress(client), hdr_l, (long)TVDELUS (tv0,tv1));
     }
 
     if (debugLevel (DEBUG_WEB, 2))

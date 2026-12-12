@@ -56,8 +56,6 @@ static const char *bandact_continents[] = { "NA","SA","EU","AF","AS","OC","AN" }
 static uint32_t bandact_counts[N_BANDACT_BANDS][N_BANDACT_CONTINENTS];  // 0 until first fetch
 static time_t bandact_generated;                                        // server's generation time,
                                                                           // from the file's own header
-static bool bandact_have_data;                                          // false until first
-                                                                          // successful parse
 
 /* find the row index for a band_activity.txt band string (eg "20m"), or -1 if it's not one
  * of bandact_bands[] -- see that array's own comment for why a non-matching band is dropped
@@ -149,7 +147,6 @@ static bool retrieveBandActivity (void)
 
     fclose (fp);
 
-    bandact_have_data = true;
     return (true);
 }
 

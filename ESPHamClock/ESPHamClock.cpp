@@ -2583,6 +2583,7 @@ bool postDiags (void)
 }
 
 
+#if !defined(NO_SYSTEM_CONTROLS)
 /* fork then run execv(3) command without a shell to retain our rootiness.
  * return exit status from waitpid().
  * N.B. caller must end list with a NULL
@@ -2616,6 +2617,7 @@ static int runExecv (const char *path, ...)
         waitpid (pid, &status, 0);
         return (status);
 }
+#endif // !NO_SYSTEM_CONTROLS
 
 
 /* ask Are You Sure for the given question.
@@ -2642,6 +2644,7 @@ static bool RUSure (SBox &box, const char *q)
     return (runMenu (menu));
 }
 
+#if !defined(NO_HAMCLOCK_CONTROLS)
 /* recursively remove the contents of a directory.
  * if is_root is true, .mac_address is preserved.
  */
@@ -2742,6 +2745,7 @@ static void doFactoryReset(void)
 
     doReboot (false, false);
 }
+#endif // !NO_HAMCLOCK_CONTROLS
 
 /* offer power down, restart etc 
  */
