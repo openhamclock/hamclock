@@ -71,11 +71,24 @@ static void dispatch (const HCEvent &e)
 #define RESTART_EXIT 8                          // HamClock exited (doExit / fatalError)
 static std::atomic<int> restart_req;
 
-void wasm_request_exit (void)
+static void wasm_request_exit (void)
 {
     restart_req.store (RESTART_EXIT, std::memory_order_release);
     for (;;)
         usleep (1000000);
+}
+
+static bool wasmIpStrHook (bool backend, char *buf, size_t buf_len)
+{
+    if (backend) {
+        // browser: getaddrinfo() returns made-up addresses, and the page fetches via its own origin
+        const char *base = getenv("HC_BACKEND_BASE");
+        snprintf (buf, buf_len, "%s", base ? base : "BE via browser");
+    } else {
+        // browser: pages can not learn their local IP; say where we are instead of "No Network"
+        snprintf (buf, buf_len, "Web browser");
+    }
+    return true;
 }
 
 /* hamclock_restart_hook: ESP::restart() calls this with the arguments for the next run instead of
@@ -100,10 +113,14 @@ static void restartHook (char *argv[])
         usleep (1000000);
 }
 
-// install the hook before HamClock starts (it is a plain pointer, so it's set before main() runs)
-static struct InstallRestartHook {
-    InstallRestartHook() { hamclock_restart_hook = restartHook; }
-} install_restart_hook;
+// install hooks before HamClock starts (plain pointers, so they're set before main() runs)
+static struct InstallWasmHooks {
+    InstallWasmHooks() {
+        hamclock_restart_hook = restartHook;
+        hamclock_exit_hook = wasm_request_exit;
+        hamclock_ip_str_hook = wasmIpStrHook;
+    }
+} install_wasm_hooks;
 
 // one staged url for the page, as "open URL" or "embed URL"; url_ready says url_slot is full
 static char url_slot[2048];

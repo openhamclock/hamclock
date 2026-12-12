@@ -27,6 +27,11 @@ char **our_argv;                // our argv for restarting
 volatile bool hamclock_stop_requested;          // see Arduino.h
 void (*hamclock_restart_hook) (char *argv[]);   // see Arduino.h
 void (*hamclock_stop_hook) (void);              // see Arduino.h
+unsigned hamclock_run_count;                    // see Arduino.h
+void (*hamclock_exit_hook) (void);              // see Arduino.h
+void (*hamclock_open_url_hook) (const char *url); // see Arduino.h
+bool (*hamclock_get_clipboard_hook) (char *buf, size_t buf_len); // see Arduino.h
+bool (*hamclock_ip_str_hook) (bool backend, char *buf, size_t buf_len); // see Arduino.h
 std::string our_dir;            // our storage directory, including trailing /
 bool rm_eeprom;                 // set by -0 to rm eeprom to restore defaults
 bool ignore_x11geom;            // set by -q to ignore startup loc and size
@@ -707,6 +712,8 @@ static void crackArgs (int ac, char *av[])
  */
 int hamclock_main (int ac, char *av[])
 {
+    ++hamclock_run_count;
+
     // save our args for restart or remote update
     our_argv = av;
 

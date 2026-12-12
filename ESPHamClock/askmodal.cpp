@@ -296,10 +296,8 @@ bool askModalText (const char *title, const char *prompt, char text[], size_t ma
             drawStringInBox ("Paste", modal_paste_b, true, RA8875_CYAN);
             StackMalloc paste_mem (max_len + 100);
             char *paste_buf = (char *) paste_mem.getMem();
-            bool got_clip = false;
-#if defined(_IS_ANDROID)
-            got_clip = android_get_clipboard (paste_buf, max_len + 100);
-#endif
+            bool got_clip = hamclock_get_clipboard_hook
+                            && hamclock_get_clipboard_hook (paste_buf, max_len + 100);
             if (got_clip) {
                 strTrimAll (paste_buf);
                 for (int i = 0; paste_buf[i] != '\0'; i++) {

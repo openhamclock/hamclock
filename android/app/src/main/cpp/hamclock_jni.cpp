@@ -702,6 +702,26 @@ extern "C" void android_open_url(const char *url) {
     }
 }
 
+static void android_restart_hook(char *argv[]) {
+    bool minus_K = false;
+    for (int i = 1; argv && argv[i] != nullptr; i++) {
+        if (strcmp(argv[i], "-K") == 0)
+            minus_K = true;
+    }
+    android_request_restart(minus_K);
+    for (;;)
+        usleep(1000000);
+}
+
+static struct InstallAndroidHooks {
+    InstallAndroidHooks() {
+        hamclock_restart_hook = android_restart_hook;
+        hamclock_exit_hook = android_request_exit;
+        hamclock_open_url_hook = android_open_url;
+        hamclock_get_clipboard_hook = android_get_clipboard;
+    }
+} install_android_hooks;
+
 extern "C" bool platform_connect_http(const char *cmd, int *read_fd) {
     if (!cmd || !read_fd) return false;
     LOGI("platform_connect_http parsing command: %s", cmd);

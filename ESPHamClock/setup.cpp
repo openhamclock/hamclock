@@ -5393,10 +5393,8 @@ static void runSetup()
             if (sp) {
                 drawStringInBox ("Paste", paste_b, true, RA8875_CYAN);
                 char paste_buf[128];
-                bool got_clip = false;
-#if defined(_IS_ANDROID)
-                got_clip = android_get_clipboard (paste_buf, sizeof(paste_buf));
-#endif
+                bool got_clip = hamclock_get_clipboard_hook
+                                && hamclock_get_clipboard_hook (paste_buf, sizeof(paste_buf));
                 if (got_clip) {
                     strTrimAll (paste_buf);
                     bool truncated = false;

@@ -1610,11 +1610,9 @@ static void drawRotatingMessage(bool force)
 
         case ROTM_LIP: {
 
-#if defined(_IS_WASM)
-            // browser: pages can not learn their local IP; say where we are instead of "No Network"
-            strcpy (str, "Web browser");
-            break;
-#endif
+            if (hamclock_ip_str_hook && hamclock_ip_str_hook (false, str, sizeof(str)))
+                break;
+
             IPAddress ip = WiFi.localIP();
             bool net_ok = ip[0] != '\0';
             if (net_ok) {
@@ -1680,11 +1678,8 @@ static void drawRotatingMessage(bool force)
             break;
 
         case ROTM_BEIP: {
-#if defined(_IS_WASM)
-            // browser: getaddrinfo() returns made-up addresses, and the page fetches via its own origin
-            strcpy (str, getenv("HC_BACKEND_BASE") ? getenv("HC_BACKEND_BASE") : "BE via browser");
-            break;
-#endif
+            if (hamclock_ip_str_hook && hamclock_ip_str_hook (true, str, sizeof(str)))
+                break;
             // resolving can wait on DNS, so the background thread does it about once an hour
             static time_t ip_asked, ip_mtime;
             static char be_addr[INET_ADDRSTRLEN];
@@ -2015,16 +2010,13 @@ void tftMsg (bool verbose, uint32_t dwell_ms, const char *fmt, ...)
     StackMalloc msg_buf(300);
     char *buf = (char *) msg_buf.getMem();
 
-#if defined(_IS_VEGA)
-    // the Vega app restarts hamclock_main in the same process: start each run at the top
-    extern unsigned vega_engine_run;
+    // reset boot-message position if hamclock_main() is re-entered in the same process
     static unsigned msg_run;
-    if (msg_run != vega_engine_run) {
-        msg_run = vega_engine_run;
+    if (msg_run != hamclock_run_count) {
+        msg_run = hamclock_run_count;
         row = col = 0;
         prev_hold = false;
     }
-#endif
 
     // NULL fmt signals return to normal row advancing
     if (!fmt) {
@@ -2914,13 +2906,8 @@ static void runShutdownMenu(void)
 void doReboot(bool minus_K, bool minus_0)
 {
     defaultState();
-#if defined(_IS_ANDROID)
-    android_request_restart(minus_K);
-    for(;;);
-#else
     ESP.restart (minus_K, minus_0);
     for(;;);
-#endif
 }
 
 /* do exit, as best we can
@@ -2933,14 +2920,11 @@ void doExit()
         // X11 calls doExit on window close, so drawing would be recursive back to that thread
         eraseScreen();
     #endif
-#if defined(_IS_ANDROID)
-    android_request_exit();
-    for(;;);
-#elif defined(_IS_WASM)
-    wasm_request_exit();
-#else
+    if (hamclock_exit_hook) {
+        hamclock_exit_hook();
+        for(;;);
+    }
     _exit(0);
-#endif
 }
 
 /* call to display one final message, never returns
