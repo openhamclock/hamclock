@@ -1,3 +1,4 @@
 # build output
 build/
+dist/
 __pycache__/

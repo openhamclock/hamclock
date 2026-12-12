@@ -2907,7 +2907,7 @@ void doReboot(bool minus_K, bool minus_0)
 {
     defaultState();
     ESP.restart (minus_K, minus_0);
-    for(;;);
+    for(;;) wdDelay(1000);      // avoid empty-loop UB at -O2 and busy-spin
 }
 
 /* do exit, as best we can
@@ -2922,7 +2922,7 @@ void doExit()
     #endif
     if (hamclock_exit_hook) {
         hamclock_exit_hook();
-        for(;;);
+        for(;;) wdDelay(1000);  // avoid empty-loop UB at -O2 and busy-spin
     }
     _exit(0);
 }
