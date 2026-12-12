@@ -27,6 +27,11 @@ char **our_argv;                // our argv for restarting
 volatile bool hamclock_stop_requested;          // see Arduino.h
 void (*hamclock_restart_hook) (char *argv[]);   // see Arduino.h
 void (*hamclock_stop_hook) (void);              // see Arduino.h
+unsigned hamclock_run_count;                    // see Arduino.h
+void (*hamclock_exit_hook) (void);              // see Arduino.h
+void (*hamclock_open_url_hook) (const char *url); // see Arduino.h
+bool (*hamclock_get_clipboard_hook) (char *buf, size_t buf_len); // see Arduino.h
+bool (*hamclock_ip_str_hook) (bool backend, char *buf, size_t buf_len); // see Arduino.h
 std::string our_dir;            // our storage directory, including trailing /
 bool rm_eeprom;                 // set by -0 to rm eeprom to restore defaults
 bool ignore_x11geom;            // set by -q to ignore startup loc and size
@@ -48,38 +53,26 @@ char build_variables[128];
 char build_B[128];
 
 #if defined(_USE_FB0)
-  #if defined(_CLOCK_1600x960)
-      char our_make[] = "hamclock-fb0-1600x960";
-  #elif defined(_CLOCK_2400x1440)
-      char our_make[] = "hamclock-fb0-2400x1440";
-  #elif defined(_CLOCK_3200x1920)
-      char our_make[] = "hamclock-fb0-3200x1920";
-  #else
-      char our_make[] = "hamclock-fb0-800x480";
-  #endif
+  #define HC_BACKEND_NAME "hamclock-fb0-"
 #elif defined(_USE_X11)
-  #if defined(_CLOCK_1600x960)
-      char our_make[] = "hamclock-1600x960";
-  #elif defined(_CLOCK_2400x1440)
-      char our_make[] = "hamclock-2400x1440";
-  #elif defined(_CLOCK_3200x1920)
-      char our_make[] = "hamclock-3200x1920";
-  #else
-      char our_make[] = "hamclock-800x480";
-  #endif
+  #define HC_BACKEND_NAME "hamclock-"
 #elif defined(_WEB_ONLY)
-  #if defined(_CLOCK_1600x960)
-      char our_make[] = "hamclock-web-1600x960";
-  #elif defined(_CLOCK_2400x1440)
-      char our_make[] = "hamclock-web-2400x1440";
-  #elif defined(_CLOCK_3200x1920)
-      char our_make[] = "hamclock-web-3200x1920";
-  #else
-      char our_make[] = "hamclock-web-800x480";
-  #endif
+  #define HC_BACKEND_NAME "hamclock-web-"
 #else
   #error Unknown build configuration
 #endif
+
+#if defined(_CLOCK_1600x960)
+  #define HC_SIZE_NAME "1600x960"
+#elif defined(_CLOCK_2400x1440)
+  #define HC_SIZE_NAME "2400x1440"
+#elif defined(_CLOCK_3200x1920)
+  #define HC_SIZE_NAME "3200x1920"
+#else
+  #define HC_SIZE_NAME "800x480"
+#endif
+
+char our_make[] = HC_BACKEND_NAME HC_SIZE_NAME;
 
 
 // public for user agent
@@ -113,7 +106,7 @@ static void initBuildVariables(void)
  */
 uint32_t millis(void)
 {
-    #if defined(__linux__)
+    #if defined(_IS_LINUX) || defined(_IS_ANDROID)
         // use the monotonic clock: gettimeofday() follows the wall clock, which can be stepped backwards
         // (eg by WSL2 or NTP), making millis() run backwards. that turned wdDelay() into a multi-minute sleep.
     static struct timespec t0;
@@ -719,6 +712,8 @@ static void crackArgs (int ac, char *av[])
  */
 int hamclock_main (int ac, char *av[])
 {
+    ++hamclock_run_count;
+
     // save our args for restart or remote update
     our_argv = av;
 
@@ -841,7 +836,7 @@ int hamclock_main (int ac, char *av[])
     return 0;
 }
 
-#if !defined(__ANDROID__)
+#if !defined(_IS_ANDROID)
 /* Standard main entry point for standalone binaries */
 int main (int ac, char *av[])
 {

@@ -2071,9 +2071,7 @@ extern bool liveweb_fs_ready;
 extern int n_roweb, n_rwweb;
 extern void openLiveWebURL (const char *url);
 extern void openLiveWebURLEmbedded (const char *url);
-#if defined(_IS_WASM)
 extern bool takeLiveWebURL (char *buf, size_t buf_len);
-#endif
 extern void requestLiveWebPaste (void);
 extern bool isLiveWebTouch (void);
 extern void setLiveWebKbNav (bool on);
@@ -3837,9 +3835,6 @@ extern bool wifi_tt_live;
 extern pthread_mutex_t wifi_tt_lock;
 extern bool wifi_kb_live;
 extern bool cur_touch_live;
-#if defined(_IS_WASM)
-extern void wasm_request_exit (void);
-#endif
 
 
 
@@ -3903,7 +3898,7 @@ extern bool parseWebCommand (WebArgs &wa, char line[], size_t line_len);
 extern void initWebServer(void);
 extern void checkWebServer(bool ro);
 extern TouchType readCalTouchWS (SCoord &s);
-#if defined(_IS_ANDROID) || defined(__ANDROID__)
+#if defined(_IS_ANDROID)
 extern char platform[32];
 #else
 extern const char platform[];

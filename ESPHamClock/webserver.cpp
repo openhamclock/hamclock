@@ -7,29 +7,11 @@
 #include <vector>
 
 
-// platform
-#if defined (_IS_ESP8266)
-const char platform[] = "ESPHamClock";
-#elif defined(_IS_VEGA)
-const char platform[] = "HamClock-vega";
-#elif defined(_IS_ANDROID) || defined(__ANDROID__)
-char platform[32] = "HamClock-android";
-#elif defined(_IS_WASM)
-const char platform[] = "HamClock-wasm";
-#elif defined(_IS_LINUX_ARMBIAN)
-const char platform[] = "HamClock-armbian";
-#elif defined(_IS_LINUX_RPI)
-const char platform[] = "HamClock-rpi";
-#elif defined(_IS_LINUX)
-const char platform[] = "HamClock-linux";
-#elif defined (_IS_APPLE)
-const char platform[] = "HamClock-apple";
-#elif defined (_IS_FREEBSD)
-const char platform[] = "HamClock-FreeBSD";
-#elif defined (_IS_NETBSD)
-const char platform[] = "HamClock-NetBSD";
+// platform (Android mutates this at runtime to "HamClock-amazon" on Fire/Amazon devices)
+#if defined(_IS_ANDROID)
+char platform[32] = HC_PLATFORM_NAME;
 #else
-const char platform[] = "HamClock-UNIX";
+const char platform[] = HC_PLATFORM_NAME;
 #endif
 
 
@@ -4501,15 +4483,6 @@ static bool setWiFiTouch (WiFiClient &client, char line[], size_t line_len)
         snprintf (line,line_len, "require 0 .. x .. %d and 0 .. y .. %d", tft.width()-1, tft.height()-1);
         return (false);
     }
-
-#ifdef _NO_IN_MAP_TOUCH         // why did we ever prevent this?
-    // require x and y outside map_b
-    SCoord s = {(uint16_t)x, (uint16_t)y};
-    if (inBox (s, map_b)) {
-        snprintf (line, line_len, "touch coords must be outside the map");
-        return (false);
-    }
-#endif
 
     // inform checkTouch() to use wifi_tt_s; it will reset
     wifi_tt_s.x = x;
