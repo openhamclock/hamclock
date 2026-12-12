@@ -2916,10 +2916,10 @@ void doReboot(bool minus_K, bool minus_0)
     defaultState();
 #if defined(_IS_ANDROID)
     android_request_restart(minus_K);
-    for(;;);
+    for(;;) wdDelay(1000);      // avoid empty-loop UB at -O2 and busy-spin
 #else
     ESP.restart (minus_K, minus_0);
-    for(;;);
+    for(;;) wdDelay(1000);
 #endif
 }
 
@@ -2935,7 +2935,7 @@ void doExit()
     #endif
 #if defined(_IS_ANDROID)
     android_request_exit();
-    for(;;);
+    for(;;) wdDelay(1000);      // avoid empty-loop UB at -O2 and busy-spin
 #elif defined(_IS_WASM)
     wasm_request_exit();
 #else
