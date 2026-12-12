@@ -43,6 +43,19 @@
 #if defined(_IS_WASM)
 #include <atomic>
 extern std::atomic<uint32_t> wasm_frames;       // seqlock counter of staged frames (even = stable)
+static inline uint32_t wasmFrameBegin()
+{
+    uint32_t seq = wasm_frames.load(std::memory_order_relaxed);
+    wasm_frames.store(seq + 1, std::memory_order_release); // odd: write in progress
+    return seq;
+}
+static inline void wasmFrameEnd(uint32_t seq)
+{
+    wasm_frames.store(seq + 2, std::memory_order_release); // even: stable frame
+}
+#else
+static inline uint32_t wasmFrameBegin() { return 0; }
+static inline void wasmFrameEnd(uint32_t) {}
 #endif
 
 
@@ -188,6 +201,57 @@ static int myXIOErrorHandler (Display *dpy)
 }
 #endif // _USE_X11
 
+void Adafruit_RA8875::initCanvasAndStage(void)
+{
+	fb_canvas = (fbpix_t *) malloc (fb_nbytes);
+	if (!fb_canvas) {
+	    ::printf ("Can not malloc(%d) for canvas\n", fb_nbytes);
+	    exit(1);
+	}
+	memset (fb_canvas, 0, fb_nbytes);       // black
+
+	fb_stage = (fbpix_t *) malloc (fb_nbytes);
+	if (!fb_stage) {
+	    ::printf ("Can not malloc(%d) for stage\n", fb_nbytes);
+	    exit(1);
+	}
+	memset (fb_stage, 1, fb_nbytes);        // unlikely color
+}
+
+void Adafruit_RA8875::initInputLocks(void)
+{
+	if (pthread_mutex_init (&mouse_lock, NULL)) {
+	    ::printf ("mouse_lock: %s\n", strerror(errno));
+	    exit(1);
+	}
+	mouse_downs = mouse_ups = 0;
+	if (pthread_mutex_init (&kb_lock, NULL)) {
+	    ::printf ("kb_lock: %s\n", strerror(errno));
+	    exit(1);
+	}
+	kb_qhead = kb_qtail = 0;
+}
+
+void Adafruit_RA8875::initFBLockAndThread(void)
+{
+	pthread_mutexattr_t fb_attr;
+	pthread_mutexattr_init (&fb_attr);
+	pthread_mutexattr_settype (&fb_attr, PTHREAD_MUTEX_RECURSIVE);
+	if (pthread_mutex_init (&fb_lock, &fb_attr)) {
+	    ::printf ("fb_lock: %s\n", strerror(errno));
+	    exit(1);
+	}
+
+	current_font = &Courier_Prime_Sans6pt7b;
+
+	pthread_t tid;
+	int e = pthread_create (&tid, NULL, fbThreadHelper, this);
+	if (e) {
+	    ::printf ("fbThreadhelper: %s\n", strerror(e));
+	    exit(1);
+	}
+}
+
 bool Adafruit_RA8875::begin (int not_used)
 {
         (void)not_used;
@@ -223,53 +287,9 @@ bool Adafruit_RA8875::begin (int not_used)
         FB_Y0 = 0;
         fb_nbytes = FB_XRES * FB_YRES * BYTESPFBPIX;
 
-        // get memory for canvas where the drawing methods update their pixels
-        fb_canvas = (fbpix_t *) malloc (fb_nbytes);
-        if (!fb_canvas) {
-            ::printf ("Can not malloc(%d) for canvas\n", fb_nbytes);
-            exit(1);
-        }
-        memset (fb_canvas, 0, fb_nbytes);       // black
-
-        // get memory for the staging area used to find dirty pixels
-        fb_stage = (fbpix_t *) malloc (fb_nbytes);
-        if (!fb_stage) {
-            ::printf ("Can not malloc(%d) for stage\n", fb_nbytes);
-            exit(1);
-        }
-        memset (fb_stage, 1, fb_nbytes);        // unlikely color
-
-        // prep for mouse and keyboard info
-        if (pthread_mutex_init (&mouse_lock, NULL)) {
-            ::printf ("mouse_lock: %s\n", strerror(errno));
-            exit(1);
-        }
-        mouse_downs = mouse_ups = 0;
-        if (pthread_mutex_init (&kb_lock, NULL)) {
-            ::printf ("kb_lock: %s\n", strerror(errno));
-            exit(1);
-        }
-        kb_qhead = kb_qtail = 0;
-
-        // set up a reentrantable lock for fb
-        pthread_mutexattr_t fb_attr;
-        pthread_mutexattr_init (&fb_attr);
-        pthread_mutexattr_settype (&fb_attr, PTHREAD_MUTEX_RECURSIVE);
-        if (pthread_mutex_init (&fb_lock, &fb_attr)) {
-            ::printf ("fb_lock: %s\n", strerror(errno));
-            exit(1);
-        }
-
-        // start with default font
-        current_font = &Courier_Prime_Sans6pt7b;
-
-        // start X11 thread
-        pthread_t tid;
-        int e = pthread_create (&tid, NULL, fbThreadHelper, this);
-        if (e) {
-            ::printf ("fbThreadhelper: %s\n", strerror(e));
-            exit(1);
-        }
+        initCanvasAndStage();
+        initInputLocks();
+        initFBLockAndThread();
 
         // everything is ready
         return (true);
@@ -337,21 +357,7 @@ bool Adafruit_RA8875::begin (int not_used)
         FB_Y0 = (fb_si.yres - FB_YRES)/2;
         fb_nbytes = FB_XRES * FB_YRES * BYTESPFBPIX;
 
-	// get memory for canvas where the drawing methods update their pixels
-	fb_canvas = (fbpix_t *) malloc (fb_nbytes);
-	if (!fb_canvas) {
-	    ::printf ("Can not malloc(%d) for canvas\n", fb_nbytes);
-	    exit(1);
-	}
-	memset (fb_canvas, 0, fb_nbytes);       // black
-
-	// get memory for the staging area used to find dirty pixels
-	fb_stage = (fbpix_t *) malloc (fb_nbytes);
-	if (!fb_stage) {
-	    ::printf ("Can not malloc(%d) for stage\n", fb_nbytes);
-	    exit(1);
-	}
-	memset (fb_stage, 1, fb_nbytes);        // unlikely color
+	initCanvasAndStage();
 
 	// create XImage using staging area
 	img = XCreateImage(display, visual, visdepth, ZPixmap, 0, (char*)fb_stage, FB_XRES, FB_YRES,
@@ -434,37 +440,8 @@ bool Adafruit_RA8875::begin (int not_used)
         wmDeleteMessage = XInternAtom(display, "WM_DELETE_WINDOW", False);
         XSetWMProtocols(display, win, &wmDeleteMessage, 1);
 
-	// prep for mouse and keyboard info
-	if (pthread_mutex_init (&mouse_lock, NULL)) {
-	    ::printf ("mouse_lock: %s\n", strerror(errno));
-	    exit(1);
-	}
-	mouse_downs = mouse_ups = 0;
-	if (pthread_mutex_init (&kb_lock, NULL)) {
-	    ::printf ("kb_lock: %s\n", strerror(errno));
-	    exit(1);
-	}
-	kb_qhead = kb_qtail = 0;
-
-	// set up a reentrantable lock for fb
-	pthread_mutexattr_t fb_attr;
-	pthread_mutexattr_init (&fb_attr);
-	pthread_mutexattr_settype (&fb_attr, PTHREAD_MUTEX_RECURSIVE);
-	if (pthread_mutex_init (&fb_lock, &fb_attr)) {
-	    ::printf ("fb_lock: %s\n", strerror(errno));
-	    exit(1);
-	}
-
-	// start with default font
-	current_font = &Courier_Prime_Sans6pt7b;
-
-	// start X11 thread
-	pthread_t tid;
-	int e = pthread_create (&tid, NULL, fbThreadHelper, this);
-	if (e) {
-	    ::printf ("fbThreadhelper: %s\n", strerror(e));
-	    exit(1);
-	}
+	initInputLocks();
+	initFBLockAndThread();
 
 	// everything is ready
 	return (true);
@@ -557,42 +534,15 @@ bool Adafruit_RA8875::begin (int not_used)
 
 	// make backing buffers
         fb_nbytes = FB_XRES * FB_YRES * sizeof(*fb_canvas);
-	fb_canvas = (fbpix_t *) malloc (fb_nbytes);
-	if (!fb_canvas) {
-	    ::printf ("Can not malloc(%d) for canvas\n", fb_nbytes);
-	    close(fb_fd);
-	    exit(1);
-	}
-	memset (fb_canvas, 0, fb_nbytes);       // black
-	fb_stage = (fbpix_t *) malloc (fb_nbytes);
+	initCanvasAndStage();
 	fb_cursor = (fbpix_t *) malloc (fb_nbytes);
-	if (!fb_stage || !fb_cursor) {
-	    ::printf ("Can not malloc(%d) for stage or cursor\n", fb_nbytes);
-	    close(fb_fd);
-	    exit(1);
-	}
-	memset (fb_stage, 1, fb_nbytes);        // unlikely color
-
-	// set up a reentrantable lock
-	pthread_mutexattr_t fb_attr;
-	pthread_mutexattr_init (&fb_attr);
-	pthread_mutexattr_settype (&fb_attr, PTHREAD_MUTEX_RECURSIVE);
-	if (pthread_mutex_init (&fb_lock, &fb_attr)) {
-	    ::printf ("fb_lock: %s\n", strerror(errno));
+	if (!fb_cursor) {
+	    ::printf ("Can not malloc(%d) for cursor\n", fb_nbytes);
 	    close(fb_fd);
 	    exit(1);
 	}
 
-	// start with default font
-	current_font = &Courier_Prime_Sans6pt7b;
-
-	// start fb thread
-	e = pthread_create (&tid, NULL, fbThreadHelper, this);
-	if (e) {
-	    ::printf ("fbThreadhelper: %s\n", strerror(e));
-	    close(fb_fd);
-	    exit(1);
-	}
+	initFBLockAndThread();
 
         // capture screen size
         screen_w = fb_si.xres;
@@ -2630,16 +2580,11 @@ void Adafruit_RA8875::fbThread ()
             // show any changes
             pthread_mutex_lock (&fb_lock);
                 if (fb_dirty || pr_draw) {
-#if defined(_IS_WASM)
-                    uint32_t seq = wasm_frames.load(std::memory_order_relaxed);
-                    wasm_frames.store(seq + 1, std::memory_order_release); // odd: write in progress
-#endif
+                    uint32_t seq = wasmFrameBegin();
                     drawCanvas();
                     fb_dirty = false;
                     pr_draw = false;
-#if defined(_IS_WASM)
-                    wasm_frames.store(seq + 2, std::memory_order_release); // even: stable frame
-#endif
+                    wasmFrameEnd(seq);
                 }
             pthread_mutex_unlock (&fb_lock);
 

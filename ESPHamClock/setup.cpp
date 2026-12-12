@@ -1756,6 +1756,32 @@ static void drawDoneButton(bool on)
 
 /* return whether the given bool prompt is currently relevant
  */
+#if defined(_USE_X11)
+static const bool has_x11 = true;
+#else
+static const bool has_x11 = false;
+#endif
+#if defined(_SUPPORT_KX3)
+static const bool has_kx3 = true;
+#else
+static const bool has_kx3 = false;
+#endif
+#if defined(_SUPPORT_NATIVE_GPIO)
+static const bool has_native_gpio = true;
+#else
+static const bool has_native_gpio = false;
+#endif
+#if defined(_WIFI_NEVER)
+static const bool wifi_never = true;
+#else
+static const bool wifi_never = false;
+#endif
+#if defined(_WIFI_ASK)
+static const bool wifi_ask = true;
+#else
+static const bool wifi_ask = false;
+#endif
+
 static bool boolIsRelevant (BoolPrompt *bp)
 {
     if (bp->page != cur_page)
@@ -1763,19 +1789,11 @@ static bool boolIsRelevant (BoolPrompt *bp)
 
 #if !defined (_SHOW_ALL)
 
-#if !defined(_USE_X11)
-    if (bp == &bool_pr[X11_FULLSCRN_BPR])
+    if (bp == &bool_pr[X11_FULLSCRN_BPR] && !has_x11)
         return (false);
-#endif
 
-    if (bp == &bool_pr[WIFI_BPR]) {
-        #if defined(_WIFI_ALWAYS) || defined(_WIFI_NEVER)
-            return (false);
-        #endif
-        #if defined(_WIFI_ASK)
-            return (good_wpa);
-        #endif
-    }
+    if (bp == &bool_pr[WIFI_BPR])
+        return (wifi_ask ? good_wpa : false);
 
     if (bp == &bool_pr[CLISUDP_BPR]) {
         if (!bool_pr[CLUSTER_BPR].state)
@@ -1799,21 +1817,12 @@ static bool boolIsRelevant (BoolPrompt *bp)
             return (false);
     }
 
-    if (bp == &bool_pr[KX3A_BPR]) {
-        #if !defined(_SUPPORT_KX3)
-            return (false);
-        #else
-            return (bool_pr[GPIOOK_BPR].state);
-        #endif
-    }
+    if (bp == &bool_pr[KX3A_BPR])
+        return (has_kx3 && bool_pr[GPIOOK_BPR].state);
 
     if (bp == &bool_pr[KX3B_BPR]) {
-        #if !defined(_SUPPORT_KX3)
+        if (!has_kx3 || !bool_pr[KX3A_BPR].state || !bool_pr[GPIOOK_BPR].state)
             return (false);
-        #else
-            if (!bool_pr[KX3A_BPR].state || !bool_pr[GPIOOK_BPR].state)
-                return (false);
-        #endif
     }
 
     if (bp == &bool_pr[DATEFMT_DMYYMD_BPR]) {
@@ -1822,11 +1831,8 @@ static bool boolIsRelevant (BoolPrompt *bp)
             return (false);
     }
 
-    if (bp == &bool_pr[GPIOOK_BPR]) {
-        #if !defined(_SUPPORT_NATIVE_GPIO)
-            return (false);
-        #endif
-    }
+    if (bp == &bool_pr[GPIOOK_BPR] && !has_native_gpio)
+        return (false);
 
     if (bp == &bool_pr[GPSDFOLLOW_BPR]) {
         if (!bool_pr[GPSDON_BPR].state)
@@ -1864,13 +1870,8 @@ static bool stringIsRelevant (StringPrompt *sp)
 #if !defined (_SHOW_ALL)
 
     if (sp == &string_pr[WIFISSID_SPR] || sp == &string_pr[WIFIPASS_SPR]) {
-        #if defined(_WIFI_NEVER)
+        if (wifi_never || (wifi_ask && !bool_pr[WIFI_BPR].state))
             return (false);
-        #endif
-        #if defined(_WIFI_ASK)
-            if (!bool_pr[WIFI_BPR].state)
-                return (false);
-        #endif
     }
 
     if (sp == &string_pr[DXHOST_SPR]) {
@@ -5726,8 +5727,7 @@ static void runSetup()
                 changePage (cur_page);
             } 
 
-          #if defined(_WIFI_ASK)
-            else if (bp == &bool_pr[WIFI_BPR]) {
+            else if (wifi_ask && bp == &bool_pr[WIFI_BPR]) {
                 // show/hide wifi prompts
                 if (bp->state) {
                     eraseBPState (&bool_pr[WIFI_BPR]);
@@ -5739,10 +5739,8 @@ static void runSetup()
                     drawBPState (&bool_pr[WIFI_BPR]);
                 }
             }
-          #endif // _WIFI_ASK
 
-          #if defined(_SUPPORT_KX3)
-            else if (bp == &bool_pr[KX3A_BPR]) {
+            else if (has_kx3 && bp == &bool_pr[KX3A_BPR]) {
                 // show/hide baud rate but honor GPIOOK
                 if (bool_pr[GPIOOK_BPR].state) {
                     drawEntangledBools(&bool_pr[KX3A_BPR], &bool_pr[KX3B_BPR]);
@@ -5752,7 +5750,6 @@ static void runSetup()
                     drawBPPromptState (&bool_pr[KX3A_BPR]);
                 }
             }
-          #endif // _SUPPORT_KX3
 
         } else if (tappedSPEye (ui.tap, &sp)) {
 

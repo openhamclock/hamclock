@@ -4484,15 +4484,6 @@ static bool setWiFiTouch (WiFiClient &client, char line[], size_t line_len)
         return (false);
     }
 
-#ifdef _NO_IN_MAP_TOUCH         // why did we ever prevent this?
-    // require x and y outside map_b
-    SCoord s = {(uint16_t)x, (uint16_t)y};
-    if (inBox (s, map_b)) {
-        snprintf (line, line_len, "touch coords must be outside the map");
-        return (false);
-    }
-#endif
-
     // inform checkTouch() to use wifi_tt_s; it will reset
     wifi_tt_s.x = x;
     wifi_tt_s.y = y;
