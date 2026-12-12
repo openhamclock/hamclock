@@ -57,7 +57,7 @@ set(HC_ENGINE_SRCS ${HC_MAIN_SRCS} ${HC_ARDUINO_SRCS} ${HC_WS_SRCS} ${HC_ZLIB_SR
 list(LENGTH HC_ENGINE_SRCS HC_ENGINE_COUNT)
 message(STATUS "HamClock engine: ${HC_ENGINE_COUNT} sources from ${HC_DIR}")
 
-# Same as `make hamclock-web-2400x1440`, plus the switches for an app-store build.
+# Same as `make hamclock-web-1600x960`, plus the switches for an app-store build.
 add_library(hamclock_engine OBJECT ${HC_ENGINE_SRCS}
     kepler/engine/NvSeed.cpp      # host code that needs HamClock headers, so built with the engine flags
     kepler/engine/FirstRunPresets.cpp
@@ -67,7 +67,7 @@ set_source_files_properties(${HC_ENGINE_SRCS} PROPERTIES LANGUAGE CXX)
 target_include_directories(hamclock_engine PRIVATE
     ${HC_DIR} ${HC_DIR}/ArduinoLib ${HC_DIR}/wsServer/include ${HC_DIR}/zlib-hc)
 target_compile_definitions(hamclock_engine PRIVATE
-    _WEB_ONLY _CLOCK_2400x1440   # web server only, 2400x1440 canvas
+    _WEB_ONLY _CLOCK_1600x960   # web server only, 1600x960 canvas
     NO_UPGRADE                  # updates come from the Appstore
     NO_SYSTEM_CONTROLS          # no OS shutdown/reboot from the clock
     _IS_VEGA)
