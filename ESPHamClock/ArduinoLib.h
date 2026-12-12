@@ -98,6 +98,57 @@
   #endif
 #endif
 
+// canonical platform identifier string
+#if defined(_IS_ESP8266)
+  #define HC_PLATFORM_NAME "ESPHamClock"
+#elif defined(_IS_VEGA)
+  #define HC_PLATFORM_NAME "HamClock-vega"
+#elif defined(_IS_ANDROID)
+  #define HC_PLATFORM_NAME "HamClock-android"
+#elif defined(_IS_WASM)
+  #define HC_PLATFORM_NAME "HamClock-wasm"
+#elif defined(_IS_LINUX_ARMBIAN)
+  #define HC_PLATFORM_NAME "HamClock-armbian"
+#elif defined(_IS_LINUX_RPI)
+  #define HC_PLATFORM_NAME "HamClock-rpi"
+#elif defined(_IS_LINUX)
+  #define HC_PLATFORM_NAME "HamClock-linux"
+#elif defined(_IS_APPLE)
+  #define HC_PLATFORM_NAME "HamClock-apple"
+#elif defined(_IS_FREEBSD)
+  #define HC_PLATFORM_NAME "HamClock-FreeBSD"
+#elif defined(_IS_NETBSD)
+  #define HC_PLATFORM_NAME "HamClock-NetBSD"
+#else
+  #define HC_PLATFORM_NAME "HamClock-UNIX"
+#endif
+
+// default capability flags per platform
+#if defined(_IS_WASM)
+  #ifndef NO_UPGRADE
+    #define NO_UPGRADE
+  #endif
+  #ifndef NO_SYSTEM_CONTROLS
+    #define NO_SYSTEM_CONTROLS
+  #endif
+  #ifndef NO_HAMCLOCK_CONTROLS
+    #define NO_HAMCLOCK_CONTROLS
+  #endif
+  #ifndef NO_NTP
+    #define NO_NTP
+  #endif
+  #ifndef OPEN_URL_VIA_LIVEWEB
+    #define OPEN_URL_VIA_LIVEWEB
+  #endif
+#elif defined(_IS_ANDROID) || defined(_IS_VEGA)
+  #ifndef NO_UPGRADE
+    #define NO_UPGRADE
+  #endif
+  #ifndef NO_SYSTEM_CONTROLS
+    #define NO_SYSTEM_CONTROLS
+  #endif
+#endif
+
 
 // tcp ports
 #define RESTFUL_PORT    8080

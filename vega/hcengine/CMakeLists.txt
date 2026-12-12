@@ -68,8 +68,6 @@ target_include_directories(hamclock_engine PRIVATE
     ${HC_DIR} ${HC_DIR}/ArduinoLib ${HC_DIR}/wsServer/include ${HC_DIR}/zlib-hc)
 target_compile_definitions(hamclock_engine PRIVATE
     _WEB_ONLY _CLOCK_2400x1440   # web server only, 2400x1440 canvas
-    NO_UPGRADE                  # updates come from the Appstore
-    NO_SYSTEM_CONTROLS          # no OS shutdown/reboot from the clock
     _IS_VEGA)
 target_compile_options(hamclock_engine PRIVATE -w -pthread)  # upstream code; don't drown our warnings
 set_target_properties(hamclock_engine PROPERTIES

@@ -7,8 +7,6 @@ set(HC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../ESPHamClock")
 add_compile_definitions(
     _WEB_ONLY
     _CLOCK_2400x1440
-    NO_UPGRADE
-    NO_SYSTEM_CONTROLS
 )
 
 include_directories(

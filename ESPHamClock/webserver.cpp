@@ -7,29 +7,11 @@
 #include <vector>
 
 
-// platform
-#if defined (_IS_ESP8266)
-const char platform[] = "ESPHamClock";
-#elif defined(_IS_VEGA)
-const char platform[] = "HamClock-vega";
-#elif defined(_IS_ANDROID) || defined(__ANDROID__)
-char platform[32] = "HamClock-android";
-#elif defined(_IS_WASM)
-const char platform[] = "HamClock-wasm";
-#elif defined(_IS_LINUX_ARMBIAN)
-const char platform[] = "HamClock-armbian";
-#elif defined(_IS_LINUX_RPI)
-const char platform[] = "HamClock-rpi";
-#elif defined(_IS_LINUX)
-const char platform[] = "HamClock-linux";
-#elif defined (_IS_APPLE)
-const char platform[] = "HamClock-apple";
-#elif defined (_IS_FREEBSD)
-const char platform[] = "HamClock-FreeBSD";
-#elif defined (_IS_NETBSD)
-const char platform[] = "HamClock-NetBSD";
+// platform (Android mutates this at runtime to "HamClock-amazon" on Fire/Amazon devices)
+#if defined(_IS_ANDROID)
+char platform[32] = HC_PLATFORM_NAME;
 #else
-const char platform[] = "HamClock-UNIX";
+const char platform[] = HC_PLATFORM_NAME;
 #endif
 
 

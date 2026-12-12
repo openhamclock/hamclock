@@ -3903,7 +3903,7 @@ extern bool parseWebCommand (WebArgs &wa, char line[], size_t line_len);
 extern void initWebServer(void);
 extern void checkWebServer(bool ro);
 extern TouchType readCalTouchWS (SCoord &s);
-#if defined(_IS_ANDROID) || defined(__ANDROID__)
+#if defined(_IS_ANDROID)
 extern char platform[32];
 #else
 extern const char platform[];
