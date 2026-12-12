@@ -1390,12 +1390,17 @@ void drawMoreEarth()
     uint32_t sweep_generation = moremap_generation;
     uint16_t last_x = map_b.x + EARTH_W - 1;
 
-    // draw next row
-    for (moremap_s.x = map_b.x; moremap_s.x <= last_x; moremap_s.x++)
-        drawMapCoord (moremap_s);               // does not draw grid
+    // draw rows for up to SWEEP_BUDGET_MS so a sweep needs far fewer passes through loop(),
+    // which matters where each pass is slow, while still returning often for touch and clocks
+    #define SWEEP_BUDGET_MS 15U
+    uint32_t rows_t0 = millis();
+    do {
+        for (moremap_s.x = map_b.x; moremap_s.x <= last_x; moremap_s.x++)
+            drawMapCoord (moremap_s);           // does not draw grid
+    } while (++moremap_s.y < map_b.y + EARTH_H && millis() - rows_t0 < SWEEP_BUDGET_MS);
 
-    // advance row, wrap and reset and finish up at the end
-    if ((moremap_s.y += 1) >= map_b.y + EARTH_H) {
+    // finish up at the end
+    if (moremap_s.y >= map_b.y + EARTH_H) {
 
         // the whole map was just repainted from the base map, so no beacon symbol is on screen now
         beaconsMapRepainted (NULL);
