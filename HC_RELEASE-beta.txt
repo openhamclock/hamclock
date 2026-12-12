@@ -1,13 +1,13 @@
 Changes with latest release:
 - WebAssembly browser build
+- Live Spots: watch any callsign
+- smooth sat track & marching path
 - NA Time Zones map grid
-- Big dialogs menu option
-- hide extra map badges option
+- Big dialogs & hide map badges
 - ONTA spot region filter
-- Android/Vega 2400x1440 size
 - Android live DE & battery icon
+- Android 12+: hide bg option
 - background fetch, no UI stalls
 - lower idle CPU & throttle fix
-- remove dashboard.html
 - fix NCDXF/SpcWx menu & clipping
-- hide Android background option on API 31+
+- remove dashboard.html
