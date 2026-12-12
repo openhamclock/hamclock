@@ -101,13 +101,16 @@ cmake --build wasm/build/800x480 -j
   `hamclock.wasm`, `index.html`, and `devserver.py` there. Because each size has its own build
   directory, building multiple sizes does not clobber object files or interfere with native builds
   in `ESPHamClock/`.
-- To build all four sizes at once, stripped, with `launcher.py` copied into `wasm/build/` (so that
-  folder can be run with the launcher or copied to another computer as it is):
+- To build all four sizes at once and assemble `wasm/dist/`, a clean folder with only what runs
+  (`launcher.py`, and for each size `hamclock.js`, a stripped `hamclock.wasm`, `index.html` and
+  `devserver.py`, the same layout as the release zip):
   ```sh
   wasm/build_all.sh                    # or name sizes: wasm/build_all.sh 800x480 1600x960
+  python3 wasm/dist/launcher.py
   ```
-  It checks for Emscripten first, and only rebuilds and strips what changed. `--no-strip` keeps
-  the debug info.
+  `wasm/dist/` can be zipped or copied to another computer as it is; the `wasm/build/` folders
+  also hold CMake's files and object files. The script checks for Emscripten first, and CMake only
+  recompiles what changed. `--no-strip` keeps the debug info.
 - To strip one size by hand (about 2.0 MB down to 1.8 MB at 800x480), run Binaryen's `wasm-opt`
   from `emsdk`:
   ```sh
@@ -119,8 +122,9 @@ cmake --build wasm/build/800x480 -j
 ### Run from Source Build
 
 ```sh
-python3 wasm/launcher.py                   # macOS and Linux
+python3 wasm/launcher.py                   # macOS and Linux: uses wasm/build/
 py wasm\launcher.py                        # Windows
+python3 wasm/dist/launcher.py              # after build_all.sh: uses wasm/dist/
 ```
 
 Or run one size directly:
