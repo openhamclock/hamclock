@@ -54,7 +54,10 @@ set(HC_SRCS ${HC_MAIN_SRCS} ${HC_ARDUINO_SRCS} ${HC_WS_SRCS} ${HC_ZLIB_SRCS})
 list(LENGTH HC_SRCS HC_SRC_COUNT)
 message(STATUS "HamClock Wasm (${HC_SIZE}): ${HC_SRC_COUNT} sources from ${HC_DIR}")
 
-add_executable(hamclock ${HC_SRCS} "${CMAKE_CURRENT_SOURCE_DIR}/wasm_glue.cpp")
+add_executable(hamclock
+  ${HC_SRCS}
+  "${CMAKE_CURRENT_SOURCE_DIR}/wasm_glue.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/WiFiClient_wasm.cpp")
 set_source_files_properties(${HC_SRCS} PROPERTIES LANGUAGE CXX)
 
 target_include_directories(hamclock PRIVATE

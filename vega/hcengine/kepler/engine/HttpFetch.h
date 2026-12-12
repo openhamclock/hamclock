@@ -1,7 +1,7 @@
 #pragma once
 /**
  * HTTPS for the engine through the app (Phase 10). Vega apps can't run curl, so HamClock's
- * WiFiClient::connectCommand calls vega_connect_http(cmd, &fd) instead (ESPHamClock/ArduinoLib):
+ * WiFiClient::connectCommand calls platform_connect_http(cmd, &fd) instead (ESPHamClock/ArduinoLib):
  * the curl command is parsed here, the request is queued, and HamClock gets the read end of a
  * pipe. The app takes queued requests (HcEngine.takeFetches), fetches them with RN fetch(), and
  * hands the body back (HcEngine.fetchDone), which is written to the pipe; HamClock reads it like
@@ -50,4 +50,4 @@ void setTimeoutForTest(int ms);
 }  // namespace hcengine
 
 /** HamClock's hook (WiFiClient::connectCommand under _IS_VEGA): parse cmd and open(). */
-extern "C" bool vega_connect_http(const char *cmd, int *read_fd);
+extern "C" bool platform_connect_http(const char *cmd, int *read_fd);

@@ -244,7 +244,7 @@ void setTimeoutForTest(int ms) {
 }  // namespace hcengine
 
 // Called by HamClock's WiFiClient::connectCommand under _IS_VEGA (ESPHamClock/ArduinoLib).
-extern "C" bool vega_connect_http(const char *cmd, int *read_fd) {
+extern "C" bool platform_connect_http(const char *cmd, int *read_fd) {
   if (!cmd || !read_fd) return false;
   hcengine::CurlRequest req;
   if (!hcengine::parseCurlCommand(cmd, req)) {
