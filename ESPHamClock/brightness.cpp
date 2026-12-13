@@ -107,6 +107,81 @@ static void engageDisplayBrightness(bool log);
 
 
 
+#if !defined(_IS_ESP8266)
+/* turn display on or off using OS-specific commands.
+ */
+static void setDisplayOnOff(bool want_on, bool log)
+{
+    #if defined(_IS_APPLE)
+
+        static const char apple_on[] = "caffeinate -u -t 1";
+        static const char apple_off[] = "pmset displaysleepnow";
+        const char *apple_cmd = want_on ? apple_on : apple_off;
+        system (apple_cmd);
+        if (log)
+            Serial.printf ("BR: bpwm %d cmd: %s\n", bpwm, apple_cmd);
+
+    #else
+
+        static bool been_here;
+        if (log)
+            Serial.printf ("BR: bpwm %d turning %s\n", bpwm, want_on ? "on" : "off");
+
+        // try lots of ways to control HDMI on or off
+        // N.B. can't use system() because we need to retain suid root
+        // N.B. only do the first 3 once
+        // N.B. only log the potentially verbose outputs the first time for the record
+
+        typedef const char *argv_t[10];
+        argv_t argvs[] = {
+            { "xset", "dpms", "0", "0", "0", NULL},         // no blanking
+            { "xset", "s", "0", "0", NULL},                 // no screen saver
+            { "xset", "s", "blank", "0", NULL},             // blank with hardware
+            { "vcgencmd", "display_power", want_on ? "1" : "0", NULL},
+            { "xset", "dpms", "force", want_on ? "on" : "off", NULL},
+            { "wlr-randr", "--output", "HDMI-A-1", want_on ? "--on" : "--off", NULL},
+            { NULL }
+        };
+
+        // needed if running automatically
+        setenv ("WAYLAND_DISPLAY", "wayland-1", 0);
+
+        for (int i = been_here ? 3 : 0; i < NARRAY(argvs); i++) {
+            const char **argv = argvs[i];
+            if (!been_here) {
+                char lm[200];
+                int lm_l = snprintf (lm, sizeof(lm), "BR: bpwm %d cmd: ", bpwm);
+                for (const char **ap = argv; *ap != NULL; ap++)
+                    lm_l += snprintf (lm+lm_l, sizeof(lm)-lm_l, " %s", *ap);
+                Serial.println (lm);
+            }
+            int child_pid = fork();
+            if (child_pid < 0)
+                fatalError ("fork() failed: %s", strerror(errno));
+            if (child_pid == 0) {
+                // new child process, quiet except first time
+                if (been_here) {
+                    int fd_null = open ("/dev/null", O_WRONLY);
+                    dup2 (fd_null, 1);
+                    dup2 (fd_null, 2);
+                    close (fd_null);
+                }
+                execvp (argv[0], (char**)argv);
+                Serial.printf ("BR: execvp(%s) failed: %s\n", argv[0], strerror(errno));
+                exit(1);
+            } else {
+                // parent waits for child
+                int ws;
+                (void) wait (&ws);
+            }
+        }
+        been_here = true;
+
+    #endif
+}
+#endif // !_IS_ESP8266
+
+
 /* set display brightness to bpwm.
  * on ESP we control backlight, RPi control displays, others systems ignored.
  */
@@ -148,72 +223,7 @@ static void setDisplayBrightness(bool log)
             bool want_on = bpwm > fast_bpwm_dim;
 
             if (!been_here || want_on != was_on) {
-
-                #if defined(_IS_APPLE)
-
-                    static const char apple_on[] = "caffeinate -u -t 1";
-                    static const char apple_off[] = "pmset displaysleepnow";
-                    const char *apple_cmd = want_on ? apple_on : apple_off;
-                    system (apple_cmd);
-                    if (log)
-                        Serial.printf ("BR: bpwm %d cmd: %s\n", bpwm, apple_cmd);
-
-                #else 
-
-                    if (log)
-                        Serial.printf ("BR: bpwm %d turning %s\n", bpwm, want_on ? "on" : "off");
-
-                    // try lots of ways to control HDMI on or off
-                    // N.B. can't use system() because we need to retain suid root
-                    // N.B. only do the first 3 once
-                    // N.B. only log the potentially verbose outputs the first time for the record
-
-                    typedef const char *argv_t[10];
-                    argv_t argvs[] = {
-                        { "xset", "dpms", "0", "0", "0", NULL},         // no blanking
-                        { "xset", "s", "0", "0", NULL},                 // no screen saver
-                        { "xset", "s", "blank", "0", NULL},             // blank with hardware
-                        { "vcgencmd", "display_power", want_on ? "1" : "0", NULL},
-                        { "xset", "dpms", "force", want_on ? "on" : "off", NULL},
-                        { "wlr-randr", "--output", "HDMI-A-1", want_on ? "--on" : "--off", NULL},
-                        { NULL }
-                    };
-
-                    // needed if running automatically
-                    setenv ("WAYLAND_DISPLAY", "wayland-1", 0);
-
-                    for (int i = been_here ? 3 : 0; i < NARRAY(argvs); i++) {
-                        const char **argv = argvs[i];
-                        if (!been_here) {
-                            char lm[200];
-                            int lm_l = snprintf (lm, sizeof(lm), "BR: bpwm %d cmd: ", bpwm);
-                            for (const char **ap = argv; *ap != NULL; ap++)
-                                lm_l += snprintf (lm+lm_l, sizeof(lm)-lm_l, " %s", *ap);
-                            Serial.println (lm);
-                        }
-                        int child_pid = fork();
-                        if (child_pid < 0)
-                            fatalError ("fork() failed: %s", strerror(errno));
-                        if (child_pid == 0) {
-                            // new child process, quiet except first time
-                            if (been_here) {
-                                int fd_null = open ("/dev/null", O_WRONLY);
-                                dup2 (fd_null, 1);
-                                dup2 (fd_null, 2);
-                                close (fd_null);
-                            }
-                            execvp (argv[0], (char**)argv);
-                            Serial.printf ("BR: execvp(%s) failed: %s\n", argv[0], strerror(errno));
-                            exit(1);
-                        } else {
-                            // parent waits for child
-                            int ws;
-                            (void) wait (&ws);
-                        }
-                    }
-                #endif
-
-                // persist
+                setDisplayOnOff(want_on, log);
                 was_on = want_on;
                 been_here = true;
             }

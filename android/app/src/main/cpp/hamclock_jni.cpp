@@ -702,9 +702,29 @@ extern "C" void android_open_url(const char *url) {
     }
 }
 
-extern "C" bool android_connect_http(const char *cmd, int *read_fd) {
+static void android_restart_hook(char *argv[]) {
+    bool minus_K = false;
+    for (int i = 1; argv && argv[i] != nullptr; i++) {
+        if (strcmp(argv[i], "-K") == 0)
+            minus_K = true;
+    }
+    android_request_restart(minus_K);
+    for (;;)
+        usleep(1000000);
+}
+
+static struct InstallAndroidHooks {
+    InstallAndroidHooks() {
+        hamclock_restart_hook = android_restart_hook;
+        hamclock_exit_hook = android_request_exit;
+        hamclock_open_url_hook = android_open_url;
+        hamclock_get_clipboard_hook = android_get_clipboard;
+    }
+} install_android_hooks;
+
+extern "C" bool platform_connect_http(const char *cmd, int *read_fd) {
     if (!cmd || !read_fd) return false;
-    LOGI("android_connect_http parsing command: %s", cmd);
+    LOGI("platform_connect_http parsing command: %s", cmd);
 
     std::string cmdStr(cmd);
     std::string url;
@@ -726,7 +746,7 @@ extern "C" bool android_connect_http(const char *cmd, int *read_fd) {
     }
 
     if (url.empty()) {
-        LOGE("android_connect_http: No URL found in command: %s", cmd);
+        LOGE("platform_connect_http: No URL found in command: %s", cmd);
         return false;
     }
 
@@ -770,12 +790,12 @@ extern "C" bool android_connect_http(const char *cmd, int *read_fd) {
 
     int pipefds[2];
     if (pipe(pipefds) != 0) {
-        LOGE("android_connect_http: pipe failed: %s", strerror(errno));
+        LOGE("platform_connect_http: pipe failed: %s", strerror(errno));
         return false;
     }
 
     if (!g_jvm || !g_native_class || !g_fetch_url_method) {
-        LOGE("android_connect_http: JNI not initialized");
+        LOGE("platform_connect_http: JNI not initialized");
         close(pipefds[0]);
         close(pipefds[1]);
         return false;
@@ -790,7 +810,7 @@ extern "C" bool android_connect_http(const char *cmd, int *read_fd) {
     }
 
     if (!env) {
-        LOGE("android_connect_http: could not attach to JVM");
+        LOGE("platform_connect_http: could not attach to JVM");
         close(pipefds[0]);
         close(pipefds[1]);
         return false;
@@ -800,7 +820,7 @@ extern "C" bool android_connect_http(const char *cmd, int *read_fd) {
     jstring jUserAgent = userAgent.empty() ? nullptr : env->NewStringUTF(userAgent.c_str());
     jstring jHeader = header.empty() ? nullptr : env->NewStringUTF(header.c_str());
 
-    LOGI("android_connect_http: Dispatching fetch for URL %s (writeFd=%d, readFd=%d)", url.c_str(), pipefds[1], pipefds[0]);
+    LOGI("platform_connect_http: Dispatching fetch for URL %s (writeFd=%d, readFd=%d)", url.c_str(), pipefds[1], pipefds[0]);
     env->CallStaticVoidMethod(g_native_class, g_fetch_url_method, jUrl, jUserAgent, jHeader, (jint)pipefds[1]);
 
     env->DeleteLocalRef(jUrl);

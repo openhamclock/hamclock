@@ -340,6 +340,9 @@ class Adafruit_RA8875 {
 
 	// frame buffer is drawn in separate thread protected by fb_lock
         static void *fbThreadHelper(void *me);
+        void initCanvasAndStage(void);
+        void initInputLocks(void);
+        void initFBLockAndThread(void);
         #define APP_WIDTH  800
         #define APP_HEIGHT 480
 	void fbThread ();

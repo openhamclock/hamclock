@@ -430,7 +430,7 @@ static void testFetchPipe() {
 
   // Body for a taken request.
   int fd = -1;
-  CHECK(vega_connect_http("curl -A \"UA/1\" -H \"Authorization: Bearer q\\\"x\" --silent https://h/p", &fd));
+  CHECK(platform_connect_http("curl -A \"UA/1\" -H \"Authorization: Bearer q\\\"x\" --silent https://h/p", &fd));
   CHECK(fd >= 0);
   CHECK_EQ(pending(), 1);
   std::string j = take();
@@ -444,7 +444,7 @@ static void testFetchPipe() {
   CHECK_EQ(pending(), 0);
 
   // A large body (more than a pipe buffer) arrives whole; the writer waits for the reader.
-  CHECK(vega_connect_http("curl https://h/big", &fd));
+  CHECK(platform_connect_http("curl https://h/big", &fd));
   j = take();
   id = atoi(j.c_str() + j.find("\"id\":") + 5);
   std::string big(300000, 'x');
@@ -453,7 +453,7 @@ static void testFetchPipe() {
   close(fd);
 
   // Failure: closed empty. Unknown ids are ignored.
-  CHECK(vega_connect_http("curl https://h/fail", &fd));
+  CHECK(platform_connect_http("curl https://h/fail", &fd));
   j = take();
   id = atoi(j.c_str() + j.find("\"id\":") + 5);
   done(id, false, "");
@@ -462,7 +462,7 @@ static void testFetchPipe() {
   done(99999, true, "ignored");
 
   // Reader gone before the body: no crash, no SIGPIPE.
-  CHECK(vega_connect_http("curl https://h/gone", &fd));
+  CHECK(platform_connect_http("curl https://h/gone", &fd));
   j = take();
   id = atoi(j.c_str() + j.find("\"id\":") + 5);
   close(fd);
@@ -471,7 +471,7 @@ static void testFetchPipe() {
 
   // No answer: closed empty at the deadline.
   setTimeoutForTest(200);
-  CHECK(vega_connect_http("curl https://h/slow", &fd));
+  CHECK(platform_connect_http("curl https://h/slow", &fd));
   CHECK(!take().empty());
   CHECK_EQ(readAll(fd, 3000), "");  // reaper closes it within ~1.2 s
   close(fd);
@@ -480,8 +480,8 @@ static void testFetchPipe() {
 
   // Engine stop: all pending closed.
   int a = -1, b = -1;
-  CHECK(vega_connect_http("curl https://h/a", &a));
-  CHECK(vega_connect_http("curl https://h/b", &b));
+  CHECK(platform_connect_http("curl https://h/a", &a));
+  CHECK(platform_connect_http("curl https://h/b", &b));
   CHECK_EQ(pending(), 2);
   closeAll();
   CHECK_EQ(pending(), 0);
@@ -490,8 +490,8 @@ static void testFetchPipe() {
   close(a);
   close(b);
 
-  CHECK(!vega_connect_http("curl --silent nothing", &fd));
-  CHECK(!vega_connect_http(nullptr, &fd));
+  CHECK(!platform_connect_http("curl --silent nothing", &fd));
+  CHECK(!platform_connect_http(nullptr, &fd));
 }
 
 // ---- PortPick.cpp ----

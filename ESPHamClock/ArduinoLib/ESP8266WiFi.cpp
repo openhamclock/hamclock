@@ -392,7 +392,7 @@ bool WiFi::RSSI(int &value, bool &is_dbm)
 
 
 
-#ifdef __APPLE__
+#if defined(_IS_APPLE)
 
         static const char cmd[] =
             "/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport -I";
@@ -411,7 +411,7 @@ bool WiFi::RSSI(int &value, bool &is_dbm)
         if (debugLevel(DEBUG_WIFI, 1) && !ok)
             printf ("No RSSI from apple\n");
 
-#endif // __APPLE__
+#endif // _IS_APPLE
 
 
     return (ok);

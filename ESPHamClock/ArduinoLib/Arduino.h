@@ -75,6 +75,13 @@ extern volatile bool hamclock_stop_requested;
 extern void (*hamclock_restart_hook) (char *argv[]);
 extern void (*hamclock_stop_hook) (void);
 
+// Optional platform hooks and run counter; standalone builds leave hooks NULL.
+extern unsigned hamclock_run_count;
+extern void (*hamclock_exit_hook) (void);
+extern void (*hamclock_open_url_hook) (const char *url);
+extern bool (*hamclock_get_clipboard_hook) (char *buf, size_t buf_len);
+extern bool (*hamclock_ip_str_hook) (bool backend, char *buf, size_t buf_len);
+
 #include "ESP.h"
 #include "Serial.h"
 #include "TimeLib.h"
