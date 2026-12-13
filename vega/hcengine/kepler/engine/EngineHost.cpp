@@ -29,11 +29,6 @@
 #include <ctime>
 #include <unistd.h>
 
-// Run number of the current hamclock_main call (1, 2, …). HamClock code under _IS_VEGA reads it
-// to reset state kept in function statics, because a restart re-enters hamclock_main in the same
-// process (e.g. tftMsg's boot-message row/column). Set before the engine thread starts.
-__attribute__((visibility("default"))) unsigned vega_engine_run = 0;
-
 namespace hcengine {
 
 void retireEngineSockets();         // SysWraps.cpp
@@ -568,7 +563,6 @@ void EngineHost::supervisorMain() {
       g_exitCode = INT_MIN;
       g_state = EngineState::Starting;
       ++g_runCount;
-      vega_engine_run = (unsigned)g_runCount;
       g_runBackend.clear();
       for (size_t i = 0; i + 1 < g_argvStore.size(); ++i)
         if (g_argvStore[i] == "-b") g_runBackend = g_argvStore[i + 1];

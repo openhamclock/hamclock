@@ -147,8 +147,6 @@ foreach(HC_RES 1600x960 2400x1440 3200x1920)
       ${CMAKE_CURRENT_SOURCE_DIR}/kepler/engine)
   target_compile_definitions(${HC_RES_TARGET} PRIVATE
       _WEB_ONLY "_CLOCK_${HC_RES}"
-      NO_UPGRADE
-      NO_SYSTEM_CONTROLS
       _IS_VEGA)
   target_compile_options(${HC_RES_TARGET} PRIVATE -w -pthread)
   set_target_properties(${HC_RES_TARGET} PROPERTIES

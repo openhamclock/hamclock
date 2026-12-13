@@ -47,19 +47,11 @@ static uint16_t nv_addrs[NV_N];
  */
 static void initEEPROM()
 {
-    // ignore if called before in the same engine run
-#if defined(_IS_VEGA)
-    extern unsigned vega_engine_run;
-    static unsigned last_run;
-    if (last_run == vega_engine_run)
+    // ignore if called before in the same engine run (~0U so pre-main NvSeed at run 0 still inits)
+    static unsigned last_run = ~0U;
+    if (last_run == hamclock_run_count)
         return;
-    last_run = vega_engine_run;
-#else
-    static bool before;
-    if (before)
-        return;
-    before = true;
-#endif
+    last_run = hamclock_run_count;
 
     // init EEPROM
     uint16_t ee_used, ee_size;
