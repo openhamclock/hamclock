@@ -24,8 +24,7 @@ static const char rbn_page[] PROGMEM = "/fetchRBN.pl";
 
 // private state
 static DXSpot *reports;                         // malloced list of all reports, not just TST_PSKBAND
-static int n_reports;                           // count of reports used in psk_bands, might be < n_malloced
-static int n_malloced;                          // total n malloced in reports[]
+static int n_reports;                           // count of reports used in psk_bands
 static int spot_maxrpt[HAMBAND_N];              // indices into reports[] for the farthest spot per band
 static PSKBandStats bstats[HAMBAND_N];          // band stats
 
@@ -657,7 +656,6 @@ out:
         free (reports);
         reports = new_reports;
         n_reports = n_new;
-        n_malloced = n_new_malloced;
         memcpy (bstats, new_bstats, sizeof(bstats));
         memcpy (spot_maxrpt, new_maxrpt, sizeof(spot_maxrpt));
     } else

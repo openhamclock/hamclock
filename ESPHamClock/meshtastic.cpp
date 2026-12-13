@@ -599,10 +599,10 @@ bool checkMeshtasticTouch (const SCoord &s, const SBox &box)
 
     if (inBox (s, mesh_url_b)) {
 
-        typedef enum {
+        enum {
             UEX_PAGE,
             UEX_N
-        } UrlExInfo;
+        };
 
         MenuItem mitems[UEX_N];
         mitems[UEX_PAGE] = {MENU_TOGGLE, false, 1, 2, "Open webpage?", 0};
@@ -621,12 +621,12 @@ bool checkMeshtasticTouch (const SCoord &s, const SBox &box)
     if (mesh_ss.findDataIndex (row, array_index) && array_index < n_mesh_nodes) {
         const MeshNode &n = mesh_nodes[array_index];
 
-        typedef enum {
+        enum {
             NEX_NAME,
             NEX_BATT,
             NEX_PAGE,
             NEX_N
-        } NodeExInfo;
+        };
 
         char title[20];
         snprintf (title, sizeof(title), "%s, %d links",

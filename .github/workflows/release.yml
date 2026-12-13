@@ -246,14 +246,12 @@ jobs:
 
       - name: Set up Emscripten 6.0.3 for WebAssembly release bundle
         if: ${{ github.event.inputs.build_wasm != 'false' }}
-        continue-on-error: true
         uses: mymindstorm/setup-emsdk@v14
         with:
           version: '6.0.3'
 
       - name: Build WebAssembly bundle (.zip)
         if: ${{ github.event.inputs.build_wasm != 'false' }}
-        continue-on-error: true
         env:
           TAG: ${{ github.event.inputs.tag_name }}
         run: |

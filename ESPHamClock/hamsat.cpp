@@ -30,7 +30,6 @@
 // remote endpoint
 static const char hamsat_host[] = "hams.at";
 static const char hamsat_page[] = "/api/alerts/upcoming";
-static const char hamsat_file[] = "hamsat.json";
 #define HAMSAT_MAXAGE   90                           // refresh cache no older than this, secs
 #define HAMSAT_MINSIZ   10                           // min acceptable file size, bytes
 #define HAMSAT_TO_MS    15000                        // curl timeout, ms
@@ -629,10 +628,10 @@ bool checkHamsatTouch (const SCoord &s, const SBox &box)
     // tap on the "https://hams.at" subtitle: offer to open the web page
     if (inBox (s, hamsat_url_b)) {
 
-        typedef enum {
+        enum {
             UEX_PAGE,
             UEX_N
-        } UrlExInfo;
+        };
 
         MenuItem mitems[UEX_N];
         mitems[UEX_PAGE] = {MENU_TOGGLE, false, 1, 2, "Open webpage?", 0};
@@ -652,12 +651,12 @@ bool checkHamsatTouch (const SCoord &s, const SBox &box)
     if (hamsat_ss.findDataIndex (row, array_index) && array_index < n_hamsat) {
         const HamsatAlert &a = hamsat_alerts[array_index];
 
-        typedef enum {
+        enum {
             HEX_NAME,
             HEX_DX,
             HEX_PAGE,
             HEX_N
-        } HamsatExInfo;
+        };
 
         char title[40];
         snprintf (title, sizeof(title), "%s on %s", a.callsign, a.satname);

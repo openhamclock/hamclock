@@ -689,7 +689,7 @@ void (*cir_func)(time_t t0, const LatLong &ll, AstroCir &cir), time_t *riset, ti
             rise_deg = fmod (local_ha + riseset_ha + 360 + 180, 360) - 180;
             *riset -= deg2hr(rise_deg)*3600;
             // printf ("  RS2: rise %ld\n", *riset);
-        } while (++n_loops < MAX_LOOP && labs (*riset - rt) > MAX_DT);
+        } while (++n_loops < MAX_LOOP && llabs ((long long)(*riset - rt)) > MAX_DT);
         // printf ("  Rise %d loops\n", n_loops);
         if (n_loops == MAX_LOOP) {
             *riset = 0;
@@ -723,7 +723,7 @@ void (*cir_func)(time_t t0, const LatLong &ll, AstroCir &cir), time_t *riset, ti
             set_deg = fmod (riseset_ha - local_ha + 360 + 180, 360) - 180;
             *sett += deg2hr(set_deg)*3600;
             // printf ("  RS2: set  %ld\n", *sett);
-        } while (++n_loops < MAX_LOOP && labs (*sett - st) > MAX_DT);
+        } while (++n_loops < MAX_LOOP && llabs ((long long)(*sett - st)) > MAX_DT);
         // printf ("  Set  %d loops\n", n_loops);
         if (n_loops == MAX_LOOP) {
             *riset = 1;
@@ -853,7 +853,7 @@ void getLunarCir (time_t t0, const LatLong &ll, AstroCir &cir)
         // get geocentric vel by measuring change over brief time; infrequent ok, it changes slowly
         #define UPDATE_DT       3600
         #define VEL_DT           200
-        if (labs (t0 - t0_vel) > UPDATE_DT) {
+        if (llabs ((long long)(t0 - t0_vel)) > UPDATE_DT) {
             AstroCir cir_plus;
             t0 += VEL_DT;
             lunarCir (t0, ll, cir_plus);
@@ -1013,7 +1013,7 @@ static time_t findContact (time_t t_max, const LatLong &ll, int dir, int max_sea
                 t_in = t_mid;
             else
                 t_out = t_mid;
-            if (labs(t_out - t_in) < 5)
+            if (llabs ((long long)(t_out - t_in)) < 5)
                 break;
         }
         return (t_in);
