@@ -84,11 +84,16 @@ std::string normalizeBackend(std::string &backend) {
 
 bool validOverscan(int pct) { return pct == 0 || pct == 3 || pct == 5; }
 
+bool validResolution(const std::string &res) {
+  return res == "1600x960" || res == "2400x1440" || res == "3200x1920";
+}
+
 std::string settingsJson(const VegaSettings &s) {
   return std::string("{\"lanAccess\":") + (s.lanAccess ? "true" : "false") +
          ",\"mdnsName\":" + jsonQuote(s.mdnsName) + ",\"backend\":" + jsonQuote(s.backend) +
          ",\"overscan\":" + std::to_string(s.overscan) +
-         ",\"updateCheck\":" + (s.updateCheck ? "true" : "false") + "}";
+         ",\"updateCheck\":" + (s.updateCheck ? "true" : "false") +
+         ",\"resolution\":" + jsonQuote(s.resolution) + "}";
 }
 
 std::string mergeSettingsJson(const std::string &json, VegaSettings &s, bool strict) {
@@ -111,6 +116,9 @@ std::string mergeSettingsJson(const std::string &json, VegaSettings &s, bool str
       else e = "overscan must be 0, 3 or 5";
     } else if (key == "updateCheck") {
       if (v.type == JsonValue::Bool) n.updateCheck = v.b; else e = "updateCheck must be true or false";
+    } else if (key == "resolution") {
+      if (v.type == JsonValue::String && validResolution(v.str)) n.resolution = v.str;
+      else e = "resolution must be 1600x960, 2400x1440 or 3200x1920";
     }
     if (!e.empty() && fieldErr.empty()) fieldErr = e;
   });

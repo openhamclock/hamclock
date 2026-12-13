@@ -6,7 +6,6 @@ set(HC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../ESPHamClock")
 
 add_compile_definitions(
     _WEB_ONLY
-    _CLOCK_1600x960
 )
 
 include_directories(
@@ -36,34 +35,43 @@ add_compile_options(
     "-include" "${CMAKE_CURRENT_SOURCE_DIR}/ifaddrs_compat.h"
 )
 
-add_library(
-    hamclock
-    SHARED
-    hamclock_jni.cpp
-    ifaddrs_compat.c
-    ${HC_SRCS}
-    ${ARDUINO_SRCS}
-    ${WS_SRCS}
-    ${ZLIB_SRCS}
-)
-
 find_library(
     log-lib
     log
 )
 
-target_link_libraries(
-    hamclock
-    ${log-lib}
-)
+foreach(HC_RES 1600x960 2400x1440 3200x1920)
+    set(HC_TARGET "hamclock_${HC_RES}")
+    add_library(
+        ${HC_TARGET}
+        SHARED
+        hamclock_jni.cpp
+        ifaddrs_compat.c
+        ${HC_SRCS}
+        ${ARDUINO_SRCS}
+        ${WS_SRCS}
+        ${ZLIB_SRCS}
+    )
 
-target_link_options(
-    hamclock
-    PRIVATE
-    "-Wl,-z,max-page-size=16384"
-    "-Wl,--wrap=_ZN4WiFi10macAddressEv"
-    "-Wl,--wrap=accept"
-    "-Wl,--wrap=accept4"
-)
+    target_compile_definitions(
+        ${HC_TARGET}
+        PRIVATE
+        "_CLOCK_${HC_RES}"
+    )
+
+    target_link_libraries(
+        ${HC_TARGET}
+        ${log-lib}
+    )
+
+    target_link_options(
+        ${HC_TARGET}
+        PRIVATE
+        "-Wl,-z,max-page-size=16384"
+        "-Wl,--wrap=_ZN4WiFi10macAddressEv"
+        "-Wl,--wrap=accept"
+        "-Wl,--wrap=accept4"
+    )
+endforeach()
 
 

@@ -19,6 +19,7 @@ class EEPROM
 
         // non-standard
         const char *getFilename(void);
+        void end(void);
 
     private:
 

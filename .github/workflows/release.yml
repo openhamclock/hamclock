@@ -184,7 +184,7 @@ jobs:
             export ANDROID_KEY_ALIAS="$(echo "$ANDROID_KEY_ALIAS" | tr -d '[:space:]')"
           fi
 
-          ./gradlew assembleRelease bundleRelease
+          ./gradlew assembleRelease bundleRelease --no-daemon
 
           # Clean up temporary keystore file immediately after build
           if [ -f "release.keystore" ]; then

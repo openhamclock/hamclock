@@ -100,7 +100,7 @@
         android:inputType="textUri"
         android:singleLine="true"
         android:nextFocusUp="@+id/et_mdns_name"
-        android:nextFocusDown="@+id/btn_overscan_0" />
+        android:nextFocusDown="@+id/btn_res_1600" />
 
     <TextView
         android:id="@+id/tv_backend_help"
@@ -110,6 +110,76 @@
         android:layout_marginTop="6dp"
         android:layout_marginBottom="18dp"
         android:text="@string/backend_server_help" />
+
+    <!-- Setting 2.5: Display Resolution -->
+    <LinearLayout
+        android:id="@+id/ll_resolution_section"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="18dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tv_resolution_label"
+            style="@style/Settings.Text.Section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/resolution_title" />
+
+        <LinearLayout
+            android:id="@+id/ll_resolution_buttons"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_res_1600"
+                style="@style/Settings.Button.Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="8dp"
+                android:text="@string/resolution_1600"
+                android:nextFocusUp="@+id/et_backend_host"
+                android:nextFocusRight="@+id/btn_res_2400"
+                android:nextFocusDown="@+id/btn_overscan_0" />
+
+            <Button
+                android:id="@+id/btn_res_2400"
+                style="@style/Settings.Button.Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:text="@string/resolution_2400"
+                android:nextFocusUp="@+id/et_backend_host"
+                android:nextFocusLeft="@+id/btn_res_1600"
+                android:nextFocusRight="@+id/btn_res_3200"
+                android:nextFocusDown="@+id/btn_overscan_0" />
+
+            <Button
+                android:id="@+id/btn_res_3200"
+                style="@style/Settings.Button.Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/resolution_3200"
+                android:nextFocusUp="@+id/et_backend_host"
+                android:nextFocusLeft="@+id/btn_res_2400"
+                android:nextFocusDown="@+id/btn_overscan_0" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_resolution_subtext"
+            style="@style/Settings.Text.Meta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/resolution_subtext" />
+    </LinearLayout>
 
     <!-- Setting 3: Screen Safe Margin (Overscan) - TV Only -->
     <LinearLayout
