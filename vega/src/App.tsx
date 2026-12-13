@@ -32,6 +32,7 @@ import {
   BackHandler,
   Keyboard,
   Linking,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -441,7 +442,8 @@ function StatusCard({state, metrics: m}: {state: AppState; metrics: TvMetrics}) 
   if (state.lifecycle === 'ERROR' && (s?.lastError || state.webError)) {
     detail = s?.lastError || state.webError || detail;
   } else if (state.lifecycle === 'STOPPED') {
-    detail = 'Press Back for options.';
+    const lastEv = s?.events?.length ? s.events[s.events.length - 1] : '';
+    detail = lastEv ? `Press Back for options. (${lastEv})` : 'Press Back for options.';
   } else if (state.webError) {
     detail = `Retrying: ${state.webError}`;
   }
@@ -833,7 +835,21 @@ function PanelMain(props: {
           <Text style={[styles.lanNoAddr, {fontSize: 22 * m.dp, marginTop: 8 * m.dp}]}>{s.portNotice}</Text>
         )}
         <View style={{height: 20 * m.dp}} />
-        <FocusButton metrics={m} label="Resume HamClock" onPress={() => dispatch({type: 'CLOSE_SETTINGS'})} preferred />
+        <FocusButton
+          metrics={m}
+          label="Resume HamClock"
+          onPress={() => {
+            if (s && (s.state === 'stopped' || s.state === 'exited' || s.state === 'error')) {
+              try {
+                HcEngine.start(DEFAULT_ENGINE_OPTIONS);
+              } catch (err) {
+                dispatch({type: 'ENGINE_ERROR', message: String(err)});
+              }
+            }
+            dispatch({type: 'CLOSE_SETTINGS'});
+          }}
+          preferred
+        />
         <FocusButton
           metrics={m}
           label={lan ? 'LAN access: On' : 'LAN access: Off'}
@@ -1010,6 +1026,12 @@ const OVERSCAN_CHOICES: {pct: VegaSettings['overscan']; label: string}[] = [
   {pct: 5, label: 'Large (5%)'},
 ];
 
+const RESOLUTION_CHOICES: {res: VegaSettings['resolution']; label: string}[] = [
+  {res: '1600x960', label: '1600x960'},
+  {res: '2400x1440', label: '2400x1440 (Default)'},
+  {res: '3200x1920', label: '3200x1920 (4K)'},
+];
+
 function PanelSettings(props: {
   state: AppState;
   settings: VegaSettings | null;
@@ -1024,6 +1046,7 @@ function PanelSettings(props: {
   const backend = settings?.backend ?? DEFAULT_BACKEND;
   const overscan = settings?.overscan ?? 0;
   const updateCheck = settings?.updateCheck ?? true;
+  const resolution = settings?.resolution ?? '2400x1440';
   const announced = s?.mdnsState === 'announced' ? s.mdnsHost : '';
   let nameHelp = `Other devices can open http://${name}.local:${s?.liveRwPort ?? 8081}/live.html.`;
   if (!s?.lanAccess) nameHelp = 'Used while LAN access is on.';
@@ -1031,7 +1054,10 @@ function PanelSettings(props: {
   else if (s?.mdnsState === 'probing') nameHelp = `Checking that ${name}.local is free…`;
 
   return (
-    <View>
+    <ScrollView
+      style={{flex: 1, marginHorizontal: -12 * m.dp}}
+      contentContainerStyle={{paddingHorizontal: 12 * m.dp}}
+      showsVerticalScrollIndicator={false}>
       <Text style={[styles.panelTitle, {fontSize: 44 * m.dp}]}>Settings</Text>
       <Text style={[styles.panelMeta, {fontSize: 24 * m.dp, marginTop: 8 * m.dp}]}>
         Saved on this TV. Press Back to return.
@@ -1054,6 +1080,24 @@ function PanelSettings(props: {
         metrics={m}
         onSave={t => update({backend: t})}
       />
+
+      <View style={{marginTop: 26 * m.dp}}>
+        <Text style={[styles.sectionTitle, {fontSize: 28 * m.dp}]}>Display resolution</Text>
+        <View style={[styles.stepRow, {columnGap: 16 * m.dp}]}>
+          {RESOLUTION_CHOICES.map(c => (
+            <FocusButton
+              key={c.res}
+              metrics={m}
+              label={c.label}
+              selected={resolution === c.res}
+              onPress={() => update({resolution: c.res})}
+            />
+          ))}
+        </View>
+        <Text style={[styles.panelMeta, {fontSize: 22 * m.dp, marginTop: 8 * m.dp}]}>
+          Higher resolutions are sharper on 4K TVs but use more CPU and memory. HamClock restarts when you leave this page.
+        </Text>
+      </View>
 
       <View style={{marginTop: 26 * m.dp}}>
         <Text style={[styles.sectionTitle, {fontSize: 28 * m.dp}]}>Screen safe margin (Overscan)</Text>
@@ -1092,7 +1136,7 @@ function PanelSettings(props: {
           preferred={!fieldCtx?.lastEdited}
         />
       </View>
-    </View>
+    </ScrollView>
   );
 }
 

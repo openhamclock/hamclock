@@ -11,8 +11,21 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 object HamClockNative {
-    init {
-        System.loadLibrary("hamclock")
+    const val DEFAULT_RESOLUTION = "1600x960"
+    val SUPPORTED_RESOLUTIONS = listOf("1600x960", "2400x1440", "3200x1920")
+
+    @Volatile
+    private var loadedResolution: String? = null
+
+    fun normalizeResolution(resolution: String?): String =
+        if (resolution in SUPPORTED_RESOLUTIONS) resolution!! else DEFAULT_RESOLUTION
+
+    @Synchronized
+    fun load(resolution: String?) {
+        if (loadedResolution != null) return
+        val normalized = normalizeResolution(resolution)
+        System.loadLibrary("hamclock_$normalized")
+        loadedResolution = normalized
     }
 
     interface AppControlListener {

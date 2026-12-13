@@ -63,6 +63,7 @@ class SettingsPanelController(private val activity: MainActivity) {
         const val PREF_RUN_IN_BACKGROUND = "run_in_background"
         const val PREF_AUTO_UPDATE = "auto_update_enabled"
         const val PREF_TV_OVERSCAN = "tv_overscan"
+        const val PREF_RESOLUTION = "resolution"
     }
 
     private val prefs: SharedPreferences = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -81,6 +82,8 @@ class SettingsPanelController(private val activity: MainActivity) {
         private set
 
     private var initialBackendHost: String = ""
+    private var initialResolution: String = HamClockNative.DEFAULT_RESOLUTION
+    private var selectedResolution: String = HamClockNative.DEFAULT_RESOLUTION
     private var lanAccessEnabled: Boolean = false
     private var selectedOverscan: Int = 0
     private var autoDismissRunnable: Runnable? = null
@@ -135,6 +138,9 @@ class SettingsPanelController(private val activity: MainActivity) {
         val etMdnsName = dialogView.findViewById<EditText>(R.id.et_mdns_name)
         val tvMdnsNameHelp = dialogView.findViewById<TextView>(R.id.tv_mdns_name_help)
         val etBackendHost = dialogView.findViewById<EditText>(R.id.et_backend_host)
+        val btnRes1600 = dialogView.findViewById<Button>(R.id.btn_res_1600)
+        val btnRes2400 = dialogView.findViewById<Button>(R.id.btn_res_2400)
+        val btnRes3200 = dialogView.findViewById<Button>(R.id.btn_res_3200)
         val llTvOverscan = dialogView.findViewById<LinearLayout>(R.id.ll_tv_overscan)
         val btnOverscan0 = dialogView.findViewById<Button>(R.id.btn_overscan_0)
         val btnOverscan3 = dialogView.findViewById<Button>(R.id.btn_overscan_3)
@@ -160,6 +166,8 @@ class SettingsPanelController(private val activity: MainActivity) {
         // Load preferences
         val defaultBackend = activity.getString(R.string.backend_default)
         initialBackendHost = prefs.getString(PREF_BACKEND_HOST, defaultBackend) ?: defaultBackend
+        initialResolution = HamClockNative.normalizeResolution(prefs.getString(PREF_RESOLUTION, HamClockNative.DEFAULT_RESOLUTION))
+        selectedResolution = initialResolution
         lanAccessEnabled = if (startOnTvSetup) true else prefs.getBoolean(PREF_ALLOW_EXTERNAL, false)
         val currentMdnsName = prefs.getString(PREF_MDNS_NAME, "") ?: ""
         selectedOverscan = prefs.getInt(PREF_TV_OVERSCAN, 0)
@@ -343,6 +351,12 @@ class SettingsPanelController(private val activity: MainActivity) {
             updateMdnsHelpText()
         }
 
+        fun updateResolutionButtons(resolution: String) {
+            btnRes1600.isSelected = (resolution == "1600x960")
+            btnRes2400.isSelected = (resolution == "2400x1440")
+            btnRes3200.isSelected = (resolution == "3200x1920")
+        }
+
         fun updateOverscanButtons(percent: Int) {
             btnOverscan0.isSelected = (percent == 0)
             btnOverscan3.isSelected = (percent == 3)
@@ -358,12 +372,20 @@ class SettingsPanelController(private val activity: MainActivity) {
         fun checkBackendChangeAndRestart(): Boolean {
             val entered = etBackendHost.text.toString().trim()
             val newHost = if (entered.isNotEmpty()) entered else defaultBackend
-            if (newHost != initialBackendHost) {
-                Log.i(TAG, "Backend changed from '$initialBackendHost' to '$newHost'. Clearing cache and restarting.")
-                initialBackendHost = newHost
-                prefs.edit().putString(PREF_BACKEND_HOST, newHost).commit()
-                val dataDir = File(activity.filesDir, "hamclock_data")
-                activity.clearHamClockCache(dataDir)
+            val backendChanged = newHost != initialBackendHost
+            val resolutionChanged = selectedResolution != initialResolution
+            if (backendChanged || resolutionChanged) {
+                if (backendChanged) {
+                    Log.i(TAG, "Backend changed from '$initialBackendHost' to '$newHost'. Clearing cache and restarting.")
+                    initialBackendHost = newHost
+                    prefs.edit().putString(PREF_BACKEND_HOST, newHost).commit()
+                    val dataDir = File(activity.filesDir, "hamclock_data")
+                    activity.clearHamClockCache(dataDir)
+                }
+                if (resolutionChanged) {
+                    Log.i(TAG, "Resolution changed from '$initialResolution' to '$selectedResolution'. Restarting.")
+                    initialResolution = selectedResolution
+                }
                 dialog?.dismiss()
                 activity.restartApp()
                 return true
@@ -380,13 +402,20 @@ class SettingsPanelController(private val activity: MainActivity) {
             etMdnsName.nextFocusUpId = R.id.btn_settings_back
             btnSettingsBack.nextFocusDownId = R.id.et_mdns_name
 
-            var lastBeforeUpdateId = R.id.et_backend_host
+            etBackendHost.nextFocusDownId = R.id.btn_res_1600
+            btnRes1600.nextFocusUpId = R.id.et_backend_host
+            btnRes2400.nextFocusUpId = R.id.et_backend_host
+            btnRes3200.nextFocusUpId = R.id.et_backend_host
+
+            var lastBeforeUpdateId = R.id.btn_res_1600
 
             if (isTv) {
-                etBackendHost.nextFocusDownId = R.id.btn_overscan_0
-                btnOverscan0.nextFocusUpId = R.id.et_backend_host
-                btnOverscan3.nextFocusUpId = R.id.et_backend_host
-                btnOverscan5.nextFocusUpId = R.id.et_backend_host
+                btnRes1600.nextFocusDownId = R.id.btn_overscan_0
+                btnRes2400.nextFocusDownId = R.id.btn_overscan_0
+                btnRes3200.nextFocusDownId = R.id.btn_overscan_0
+                btnOverscan0.nextFocusUpId = R.id.btn_res_1600
+                btnOverscan3.nextFocusUpId = R.id.btn_res_1600
+                btnOverscan5.nextFocusUpId = R.id.btn_res_1600
 
                 if (startOnBootSupported) {
                     btnOverscan0.nextFocusDownId = R.id.cb_start_on_boot
@@ -401,11 +430,14 @@ class SettingsPanelController(private val activity: MainActivity) {
                 }
             } else {
                 if (startOnBootSupported) {
-                    etBackendHost.nextFocusDownId = R.id.cb_start_on_boot
-                    cbStartOnBoot.nextFocusUpId = R.id.et_backend_host
+                    btnRes1600.nextFocusDownId = R.id.cb_start_on_boot
+                    btnRes2400.nextFocusDownId = R.id.cb_start_on_boot
+                    btnRes3200.nextFocusDownId = R.id.cb_start_on_boot
+                    cbStartOnBoot.nextFocusUpId = R.id.btn_res_1600
                 } else {
-                    etBackendHost.nextFocusDownId = afterBootTargetId
-                    lastBeforeUpdateId = R.id.et_backend_host
+                    btnRes1600.nextFocusDownId = afterBootTargetId
+                    btnRes2400.nextFocusDownId = afterBootTargetId
+                    btnRes3200.nextFocusDownId = afterBootTargetId
                 }
             }
 
@@ -546,14 +578,7 @@ class SettingsPanelController(private val activity: MainActivity) {
         }
 
         // Setup Page 2 (SETTINGS) Action Listeners & Focus
-        fun getNextSettingAfterBackend(): View {
-            return when {
-                llTvOverscan.visibility == View.VISIBLE -> btnOverscan0
-                llStartOnBootSection.visibility == View.VISIBLE -> cbStartOnBoot
-                llRunInBackgroundSection.visibility == View.VISIBLE -> cbRunInBackground
-                else -> btnUpdateOn
-            }
-        }
+        fun getNextSettingAfterBackend(): View = btnRes1600
 
         etMdnsName.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -627,6 +652,21 @@ class SettingsPanelController(private val activity: MainActivity) {
                 }
             }
             false
+        }
+
+        // Resolution selector
+        updateResolutionButtons(selectedResolution)
+        listOf(
+            btnRes1600 to "1600x960",
+            btnRes2400 to "2400x1440",
+            btnRes3200 to "3200x1920"
+        ).forEach { (btn, res) ->
+            applyFocusZoom(btn)
+            btn.setOnClickListener {
+                selectedResolution = res
+                updateResolutionButtons(res)
+                prefs.edit().putString(PREF_RESOLUTION, res).commit()
+            }
         }
 
         // Overscan

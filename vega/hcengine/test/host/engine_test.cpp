@@ -380,7 +380,16 @@ static void testSettings() {
   CHECK(!s.updateCheck && s.overscan == 3);
   VegaSettings old;  // a file from before updateCheck existed keeps the default
   CHECK_EQ(mergeSettingsJson("{\"lanAccess\":true,\"overscan\":0}", old, false), "");
-  CHECK(old.updateCheck && old.lanAccess);
+  CHECK(old.updateCheck && old.lanAccess && old.resolution == kDefaultResolution);
+
+  // resolution: valid choices, rejection in strict mode, ignored when non-strict
+  CHECK_EQ(mergeSettingsJson("{\"resolution\":\"3200x1920\"}", s, true), "");
+  CHECK_EQ(s.resolution, "3200x1920");
+  CHECK(settingsJson(s).find("\"resolution\":\"3200x1920\"") != std::string::npos);
+  CHECK(!mergeSettingsJson("{\"resolution\":\"800x480\"}", s, true).empty());
+  CHECK_EQ(s.resolution, "3200x1920");
+  CHECK_EQ(mergeSettingsJson("{\"resolution\":\"800x480\",\"overscan\":5}", s, false), "");
+  CHECK(s.resolution == "3200x1920" && s.overscan == 5);
 }
 
 // ---- HttpFetch.cpp ----

@@ -43,6 +43,7 @@ struct EngineThreadExit {
 
 constexpr const char *kDefaultBackend = "ohb.hamclock.app:80";
 constexpr const char *kDefaultMdnsName = "hamclock";
+constexpr const char *kDefaultResolution = "2400x1440";
 constexpr size_t kMaxMdnsName = 40;
 
 struct EngineOptions {
@@ -107,12 +108,14 @@ struct VegaSettings {
   std::string backend = kDefaultBackend;    // host:port
   int overscan = 0;                         // screen safe margin in percent: 0, 3 or 5 (app only)
   bool updateCheck = true;                  // app checks the backend for a newer release (app only)
+  std::string resolution = kDefaultResolution;  // 1600x960, 2400x1440 or 3200x1920 (applies at restart)
 };
 /** Trim, lower-case, drop ".local"; '' becomes the default. Returns '' or a message for the user. */
 std::string normalizeMdnsName(std::string &name);
 /** Trim; '' becomes the default; ":80" is added if no port. Returns '' or a message for the user. */
 std::string normalizeBackend(std::string &backend);
 bool validOverscan(int pct);
+bool validResolution(const std::string &res);
 std::string settingsJson(const VegaSettings &s);
 /** Merge a flat JSON object into s. strict: any bad field rejects all; else bad fields are skipped. */
 std::string mergeSettingsJson(const std::string &json, VegaSettings &s, bool strict);

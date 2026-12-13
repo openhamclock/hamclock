@@ -49,10 +49,7 @@ void EEPROM::begin (int s)
         filename = getFilename();
 
         // start over if called again or force
-        if (fp) {
-            fclose(fp);
-            fp = NULL;
-        }
+        end();
         if (rm_eeprom) {
             if (unlink (filename) < 0)
                 (void) truncate (filename, 0);
@@ -100,6 +97,10 @@ void EEPROM::begin (int s)
 
 bool EEPROM::commit(void)
 {
+        if (!fp) {
+            printf ("eeprom: not open\n");
+            return (false);
+        }
         // (over)write entire data_array array
         if (ftruncate (fileno(fp), 0) < 0 || fseek (fp, 0L, SEEK_SET) < 0) {
             printf ("eeprom: %s\n", strerror(errno));
@@ -132,4 +133,12 @@ uint8_t EEPROM::read (uint32_t address)
 
         // not found
         return (0);
+}
+
+void EEPROM::end(void)
+{
+        if (fp) {
+            fclose(fp);
+            fp = NULL;
+        }
 }

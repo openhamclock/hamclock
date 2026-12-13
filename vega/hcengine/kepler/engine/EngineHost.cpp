@@ -1,6 +1,7 @@
 /**
  * EngineHost implementation. See EngineHost.h for the model.
  */
+#include "EngineApi.h"
 #include "EngineHost.h"
 #include "HttpFetch.h"
 #include "PortPick.h"
@@ -16,6 +17,7 @@
 #include <cstring>
 #include <deque>
 #include <dirent.h>
+#include <dlfcn.h>
 #include <map>
 #include <exception>
 #include <mutex>
@@ -27,17 +29,10 @@
 #include <ctime>
 #include <unistd.h>
 
-// Engine entry point and embed hooks (ESPHamClock/ArduinoLib/Arduino.h).
-extern int hamclock_main(int ac, char *av[]);
-extern volatile bool hamclock_stop_requested;
-extern void (*hamclock_restart_hook)(char *argv[]);
-extern void (*hamclock_stop_hook)(void);
-extern const char *hc_version;
-
 // Run number of the current hamclock_main call (1, 2, …). HamClock code under _IS_VEGA reads it
 // to reset state kept in function statics, because a restart re-enters hamclock_main in the same
 // process (e.g. tftMsg's boot-message row/column). Set before the engine thread starts.
-unsigned vega_engine_run = 0;
+__attribute__((visibility("default"))) unsigned vega_engine_run = 0;
 
 namespace hcengine {
 
@@ -76,7 +71,56 @@ std::string g_runBackend;                // -b of the current run (HamClock's ow
 // Ports of the current run, after pickPorts (PortPick.h); 0 = no run yet (status shows g_opts).
 int g_rwPort = 0, g_roPort = 0, g_restPort = 0;
 std::string g_portNotice;               // for the user: which preferred ports were taken
+std::map<std::string, const HcEngineApi *> g_loadedApis;
+const HcEngineApi *g_api = nullptr;
+std::string g_loadedResolution;
 thread_local bool t_isEngine = false;
+
+// Opens and resolves libhcengine_<res>.so without touching g_api/g_loadedResolution (caller commits under mu).
+std::string openEngineApi(const std::string &res, const HcEngineApi *&outApi) {
+  std::string soname = "libhcengine_" + res + ".so";
+  void *handle = nullptr;
+  Dl_info info{};
+  if (dladdr((const void *)&openEngineApi, &info) && info.dli_fname) {
+    std::string self(info.dli_fname);
+    size_t slash = self.rfind('/');
+    if (slash != std::string::npos) {
+      std::string path = self.substr(0, slash + 1) + soname;
+      handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+    }
+  }
+  if (!handle) handle = dlopen(soname.c_str(), RTLD_NOW | RTLD_LOCAL);
+  if (!handle) {
+    const char *e = dlerror();
+    return "Failed to load " + soname + ": " + (e ? e : "unknown error");
+  }
+  auto getApi = reinterpret_cast<const HcEngineApi *(*)()>(dlsym(handle, "hcengine_get_api"));
+  if (!getApi) {
+    const char *e = dlerror();
+    dlclose(handle);
+    return "Missing hcengine_get_api in " + soname + ": " + (e ? e : "unknown error");
+  }
+  // Keep loaded .so handles open: dlclose() unmaps static libc++/libunwind/cxa_atexit state.
+  outApi = getApi();
+  return "";
+}
+
+std::string loadEngineApiLocked(const std::string &resolution) {
+  std::string res = validResolution(resolution) ? resolution : kDefaultResolution;
+  if (g_api && g_loadedResolution == res) return "";
+  auto it = g_loadedApis.find(res);
+  const HcEngineApi *api = nullptr;
+  if (it != g_loadedApis.end()) {
+    api = it->second;
+  } else {
+    std::string err = openEngineApi(res, api);
+    if (!err.empty()) return err;
+    g_loadedApis[res] = api;
+  }
+  g_api = api;
+  g_loadedResolution = res;
+  return "";
+}
 
 // argv storage for the current run; hamclock keeps a pointer to it (our_argv).
 std::vector<std::string> g_argvStore;
@@ -398,12 +442,12 @@ void EngineHost::endEngineThread(int exitCode, std::vector<std::string> *restart
       g_pendingArgs = *restartArgs;
       g_restartPending = true;
       event("engine requested restart: " + joinArgs(g_pendingArgs));
-    } else if (!hamclock_stop_requested) {
+    } else if (!*g_api->stop_requested) {
       g_exitCode = exitCode;
       event("engine called exit(" + std::to_string(exitCode) + ")");
     }
   }
-  throw EngineThreadExit{restartArgs ? "restart" : hamclock_stop_requested ? "stop" : "exit"};
+  throw EngineThreadExit{restartArgs ? "restart" : *g_api->stop_requested ? "stop" : "exit"};
 }
 
 void *EngineHost::engineThreadMain(void *) {
@@ -415,11 +459,11 @@ void *EngineHost::engineThreadMain(void *) {
       std::lock_guard<std::mutex> l(mu);
       o = g_opts;
     }
-    std::string seeded = testSeedCallsign(o.dataDir, o.testSeedCallsign);
-    bool stored = hasStoredCallsign(o.dataDir);
+    std::string seeded = g_api->test_seed_callsign(o.dataDir, o.testSeedCallsign);
+    bool stored = g_api->has_stored_callsign(o.dataDir);
     // Before HamClock's first Setup, so Setup shows them (outside mu: may wait on the network).
     std::vector<std::string> presets;
-    if (!stored) presets = firstRunPresets(o.dataDir, o.backend.empty() ? kDefaultBackend : o.backend);
+    if (!stored) presets = g_api->first_run_presets(o.dataDir, o.backend.empty() ? kDefaultBackend : o.backend);
     {
       std::lock_guard<std::mutex> l(mu);
       if (!seeded.empty()) event(seeded);
@@ -436,7 +480,7 @@ void *EngineHost::engineThreadMain(void *) {
       }
       if (o.firstRunLanAccess) g_firstRunLanUsed = true;
     }
-    int rc = hamclock_main((int)g_argv.size() - 1, g_argv.data());
+    int rc = g_api->hamclock_main((int)g_argv.size() - 1, g_argv.data());
     how = "hamclock_main returned " + std::to_string(rc);
   } catch (const EngineThreadExit &x) {
     how = std::string("engine thread ended: ") + x.why;
@@ -458,6 +502,39 @@ void *EngineHost::supervisorThreadMain(void *) {
 
 void EngineHost::supervisorMain() {
   for (;;) {
+    std::string wantedRes;
+    const HcEngineApi *cachedApi = nullptr;
+    bool needLoad = false;
+    {
+      std::lock_guard<std::mutex> l(mu);
+      wantedRes = validResolution(g_settings.resolution) ? g_settings.resolution : kDefaultResolution;
+      if (g_loadedResolution != wantedRes) {
+        needLoad = true;
+        auto it = g_loadedApis.find(wantedRes);
+        if (it != g_loadedApis.end()) cachedApi = it->second;
+      }
+    }
+    if (needLoad) {
+      const HcEngineApi *api = cachedApi;
+      if (!api) {
+        std::string loadErr = openEngineApi(wantedRes, api);
+        if (!loadErr.empty()) {
+          std::lock_guard<std::mutex> l(mu);
+          g_lastError = loadErr;
+          event(loadErr);
+          g_state = EngineState::Error;
+          g_supervisorAlive = false;
+          return;
+        }
+      }
+      std::lock_guard<std::mutex> l(mu);
+      g_loadedApis[wantedRes] = api;
+      g_api = api;
+      g_loadedResolution = wantedRes;
+      *g_api->restart_hook = restartHook;
+      *g_api->stop_hook = stopHook;
+      event("loaded engine resolution " + g_loadedResolution);
+    }
     // Ports for this run, as the Android app does before each start (PortPick.h): the preferred
     // ports each time, so a port another app gave up is used again. Probed outside mu (may wait).
     int prefRw, prefRo, prefRest;
@@ -495,7 +572,7 @@ void EngineHost::supervisorMain() {
       g_runBackend.clear();
       for (size_t i = 0; i + 1 < g_argvStore.size(); ++i)
         if (g_argvStore[i] == "-b") g_runBackend = g_argvStore[i + 1];
-      hamclock_stop_requested = false;
+      *g_api->stop_requested = false;
       event("run " + std::to_string(g_runCount) + ": " + joinArgs(g_argvStore));
     }
 
@@ -514,6 +591,7 @@ void EngineHost::supervisorMain() {
       return;
     }
     pthread_join(tid, nullptr);
+    if (g_api && g_api->cleanup) g_api->cleanup();
 
     // Old server threads may still hold the ports; retire them before the next run binds.
     retireEngineSockets();
@@ -537,12 +615,19 @@ void EngineHost::supervisorMain() {
 std::string EngineHost::start(const EngineOptions &opts) {
   std::lock_guard<std::mutex> l(mu);
   if (g_supervisorAlive) return "already running";
-  hamclock_restart_hook = restartHook;
-  hamclock_stop_hook = stopHook;
   g_opts = opts;
   ensureSettingsLoaded(opts.dataDir);
   std::string err = applyOptionsToSettings(opts);
   if (!err.empty()) return err;
+  err = loadEngineApiLocked(g_settings.resolution);
+  if (!err.empty()) {
+    g_lastError = err;
+    g_state = EngineState::Error;
+    event(err);
+    return err;
+  }
+  *g_api->restart_hook = restartHook;
+  *g_api->stop_hook = stopHook;
   persistSettings();
   syncOptsFromSettings();
   g_runArgs = buildArgs(g_opts);
@@ -582,7 +667,7 @@ void EngineHost::stop() {
   g_stopRequested = true;
   g_restartPending = false;
   g_state = EngineState::Stopping;
-  hamclock_stop_requested = true;
+  if (g_api) *g_api->stop_requested = true;
   event("stop requested");
 }
 
@@ -606,7 +691,7 @@ std::string EngineHost::restart(const EngineOptions *opts) {
       g_restartPending = true;
       g_stopRequested = false;
       g_state = EngineState::Stopping;
-      hamclock_stop_requested = true;
+      if (g_api) *g_api->stop_requested = true;
       event("restart requested");
       return "";
     }
@@ -637,7 +722,8 @@ std::string EngineHost::updateSettings(const std::string &json) {
     bool nameChanged = n.mdnsName != g_settings.mdnsName;
     bool overscanChanged = n.overscan != g_settings.overscan;
     bool updateCheckChanged = n.updateCheck != g_settings.updateCheck;
-    if (!lanChanged && !backendChanged && !nameChanged && !overscanChanged && !updateCheckChanged) return "";
+    bool resolutionChanged = n.resolution != g_settings.resolution;
+    if (!lanChanged && !backendChanged && !nameChanged && !overscanChanged && !updateCheckChanged && !resolutionChanged) return "";
     err = saveSettings(g_settingsDir, n);
     if (!err.empty()) { event(err); return err; }
     g_settings = n;
@@ -646,6 +732,7 @@ std::string EngineHost::updateSettings(const std::string &json) {
     if (nameChanged) event("mDNS name set to " + n.mdnsName);
     if (overscanChanged) event("screen margin set to " + std::to_string(n.overscan) + "%");
     if (updateCheckChanged) event(std::string("update check ") + (n.updateCheck ? "on" : "off"));
+    if (resolutionChanged) event("resolution set to " + n.resolution + (g_supervisorAlive ? " (applies at the next restart)" : ""));
     syncOptsFromSettings();
     // LAN access restarts at once (the bind address changes). A backend change only saves: the
     // user may have more edits; the app restarts once when leaving the Settings page
@@ -687,8 +774,11 @@ std::string EngineHost::statusJson() {
   o << ",\"mdnsName\":"; jsonStr(o, g_settings.mdnsName);
   o << ",\"dataDir\":"; jsonStr(o, g_opts.dataDir);
   o << ",\"backend\":"; jsonStr(o, g_supervisorAlive && !g_runBackend.empty() ? g_runBackend : g_opts.backend);
-  o << ",\"restartNeeded\":" << (g_supervisorAlive && !g_runBackend.empty() && g_runBackend != g_settings.backend ? "true" : "false");
-  o << ",\"version\":"; jsonStr(o, hc_version ? hc_version : "");
+  bool backendRestart = g_supervisorAlive && !g_runBackend.empty() && g_runBackend != g_settings.backend;
+  bool resRestart = g_supervisorAlive && !g_loadedResolution.empty() && g_loadedResolution != g_settings.resolution;
+  o << ",\"restartNeeded\":" << ((backendRestart || resRestart) ? "true" : "false");
+  const char *ver = (g_api && g_api->hc_version && *g_api->hc_version) ? *g_api->hc_version : "";
+  o << ",\"version\":"; jsonStr(o, ver);
   o << ",\"proc\":"; jsonStr(o, procSummary());
   o << ",\"events\":[";
   first = true;

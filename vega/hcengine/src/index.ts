@@ -90,7 +90,7 @@ export interface EngineStatus {
   dataDir: string;
   /** Backend of the current run (-b). May differ from the saved setting until a restart. */
   backend: string;
-  /** The saved backend differs from the running one; restart() applies it. */
+  /** The saved backend or resolution differs from the running one; restart() applies it. */
   restartNeeded: boolean;
   version: string;
   /** Debug builds: app process threads/memory/fds, e.g. 'thr=41 rss=210MB vm=1450MB fds=88' ('' in Release). */
@@ -110,6 +110,8 @@ export interface VegaSettings {
   overscan: 0 | 3 | 5;
   /** Check the backend for a newer HamClock release and suggest the Appstore. Default true. */
   updateCheck: boolean;
+  /** Compiled engine resolution: '1600x960', '2400x1440' (default), or '3200x1920'. */
+  resolution: '1600x960' | '2400x1440' | '3200x1920';
 }
 
 /** A request from the engine (HamClock's curl panes) for the app to fetch. */

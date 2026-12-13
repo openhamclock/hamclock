@@ -57,40 +57,11 @@ set(HC_ENGINE_SRCS ${HC_MAIN_SRCS} ${HC_ARDUINO_SRCS} ${HC_WS_SRCS} ${HC_ZLIB_SR
 list(LENGTH HC_ENGINE_SRCS HC_ENGINE_COUNT)
 message(STATUS "HamClock engine: ${HC_ENGINE_COUNT} sources from ${HC_DIR}")
 
-# Same as `make hamclock-web-1600x960`, plus the switches for an app-store build.
-add_library(hamclock_engine OBJECT ${HC_ENGINE_SRCS}
-    kepler/engine/NvSeed.cpp      # host code that needs HamClock headers, so built with the engine flags
-    kepler/engine/FirstRunPresets.cpp
-    kepler/engine/QrMatrix.cpp
-    kepler/engine/VirtualMac.cpp) # --wrap target for WiFi::macAddress (per-install S/N)
-set_source_files_properties(${HC_ENGINE_SRCS} PROPERTIES LANGUAGE CXX)
-target_include_directories(hamclock_engine PRIVATE
-    ${HC_DIR} ${HC_DIR}/ArduinoLib ${HC_DIR}/wsServer/include ${HC_DIR}/zlib-hc)
-target_compile_definitions(hamclock_engine PRIVATE
-    _WEB_ONLY _CLOCK_1600x960   # web server only, 1600x960 canvas
-    NO_UPGRADE                  # updates come from the Appstore
-    NO_SYSTEM_CONTROLS          # no OS shutdown/reboot from the clock
-    _IS_VEGA)
-target_compile_options(hamclock_engine PRIVATE -w -pthread)  # upstream code; don't drown our warnings
-set_target_properties(hamclock_engine PROPERTIES
-    POSITION_INDEPENDENT_CODE ON
-    CXX_VISIBILITY_PRESET hidden    # keep engine symbols out of the app's global namespace
-    VISIBILITY_INLINES_HIDDEN ON)
-
 # ---------------------------------------------------------------------------
-# Turbo Module
+# Shared host library (no TurboModule autolink.map, so it exports __wrap_*
+# and vega_engine_run to both HcEngine and libhcengine_<res>.so)
 # ---------------------------------------------------------------------------
-set(HEADERS
-  kepler/turbo-modules/generated/HcEngineSpec.h
-  kepler/turbo-modules/HcEngine.h
-  kepler/engine/EngineHost.h
-  kepler/engine/FlatJson.h
-  kepler/engine/HttpFetch.h
-  kepler/engine/PortPick.h
-)
-set(SOURCES
-    kepler/turbo-modules/generated/HcEngineSpec.cpp
-    kepler/turbo-modules/HcEngine.cpp
+set(HOST_SOURCES
     kepler/engine/EngineHost.cpp
     kepler/engine/SysWraps.cpp
     kepler/engine/EngineLog.cpp
@@ -99,17 +70,12 @@ set(SOURCES
     kepler/engine/Settings.cpp
     kepler/engine/HttpFetch.cpp
     kepler/engine/PortPick.cpp
-    kepler/AutoLinkInit.cpp
+    kepler/engine/QrMatrix.cpp
+    ${HC_DIR}/qrcodegen.cpp
 )
+set_source_files_properties(${HC_DIR}/qrcodegen.cpp PROPERTIES LANGUAGE CXX)
 
-find_package(turbomoduleAPI CONFIG REQUIRED)
-
-kepler_add_turbo_module_library(HcEngine SHARED ${HEADERS} ${SOURCES})
-
-target_link_libraries(HcEngine PRIVATE hamclock_engine pthread m)
-
-# Contain HamClock's process-level calls; see kepler/engine/SysWraps.cpp.
-target_link_options(HcEngine PRIVATE
+set(HC_WRAP_LINK_OPTIONS
     "LINKER:--wrap=exit"
     "LINKER:--wrap=fork"
     "LINKER:--wrap=bind"
@@ -117,7 +83,6 @@ target_link_options(HcEngine PRIVATE
     "LINKER:--wrap=close"
     "LINKER:--wrap=getrusage"
     "LINKER:--wrap=pthread_create"
-    "LINKER:--wrap=_ZN4WiFi10macAddressEv"  # WiFi::macAddress -> VirtualMac.cpp
     # Engine output to its own log, not the app's stdout/stderr; see kepler/engine/EngineLog.cpp.
     "LINKER:--wrap=dup2"
     "LINKER:--wrap=printf"
@@ -131,4 +96,68 @@ target_link_options(HcEngine PRIVATE
     "LINKER:--wrap=fflush"
     "LINKER:--wrap=write")
 
+add_library(hcengine_host SHARED ${HOST_SOURCES})
+target_include_directories(hcengine_host PRIVATE ${HC_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/kepler/engine)
+target_link_libraries(hcengine_host PRIVATE pthread m ${CMAKE_DL_LIBS})
+target_link_options(hcengine_host PRIVATE ${HC_WRAP_LINK_OPTIONS})
+install(TARGETS hcengine_host)
+
+# ---------------------------------------------------------------------------
+# Turbo Module (thin wrapper around hcengine_host)
+# ---------------------------------------------------------------------------
+set(HEADERS
+  kepler/turbo-modules/generated/HcEngineSpec.h
+  kepler/turbo-modules/HcEngine.h
+  kepler/engine/EngineApi.h
+  kepler/engine/EngineHost.h
+  kepler/engine/FlatJson.h
+  kepler/engine/HttpFetch.h
+  kepler/engine/PortPick.h
+)
+set(SOURCES
+    kepler/turbo-modules/generated/HcEngineSpec.cpp
+    kepler/turbo-modules/HcEngine.cpp
+    kepler/AutoLinkInit.cpp
+)
+
+find_package(turbomoduleAPI CONFIG REQUIRED)
+
+kepler_add_turbo_module_library(HcEngine SHARED ${HEADERS} ${SOURCES})
+
+target_link_libraries(HcEngine PRIVATE hcengine_host pthread m)
+
 install(TARGETS HcEngine)
+
+# ---------------------------------------------------------------------------
+# HamClock engine shared libraries, one per selectable resolution.
+# ---------------------------------------------------------------------------
+set(HC_PER_RES_SRCS
+    ${HC_ENGINE_SRCS}
+    kepler/engine/EngineEntry.cpp
+    kepler/engine/NvSeed.cpp
+    kepler/engine/FirstRunPresets.cpp
+    kepler/engine/VirtualMac.cpp)
+set_source_files_properties(${HC_ENGINE_SRCS} PROPERTIES LANGUAGE CXX)
+
+foreach(HC_RES 1600x960 2400x1440 3200x1920)
+  set(HC_RES_TARGET "hcengine_${HC_RES}")
+  add_library(${HC_RES_TARGET} SHARED ${HC_PER_RES_SRCS})
+  target_include_directories(${HC_RES_TARGET} PRIVATE
+      ${HC_DIR} ${HC_DIR}/ArduinoLib ${HC_DIR}/wsServer/include ${HC_DIR}/zlib-hc
+      ${CMAKE_CURRENT_SOURCE_DIR}/kepler/engine)
+  target_compile_definitions(${HC_RES_TARGET} PRIVATE
+      _WEB_ONLY "_CLOCK_${HC_RES}"
+      NO_UPGRADE
+      NO_SYSTEM_CONTROLS
+      _IS_VEGA)
+  target_compile_options(${HC_RES_TARGET} PRIVATE -w -pthread)
+  set_target_properties(${HC_RES_TARGET} PROPERTIES
+      POSITION_INDEPENDENT_CODE ON
+      CXX_VISIBILITY_PRESET hidden
+      VISIBILITY_INLINES_HIDDEN ON)
+  target_link_libraries(${HC_RES_TARGET} PRIVATE hcengine_host pthread m)
+  target_link_options(${HC_RES_TARGET} PRIVATE
+      ${HC_WRAP_LINK_OPTIONS}
+      "LINKER:--wrap=_ZN4WiFi10macAddressEv")
+  install(TARGETS ${HC_RES_TARGET})
+endforeach()

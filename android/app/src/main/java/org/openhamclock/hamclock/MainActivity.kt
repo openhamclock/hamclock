@@ -144,6 +144,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val initialResolution = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(SettingsPanelController.PREF_RESOLUTION, HamClockNative.DEFAULT_RESOLUTION)
+        HamClockNative.load(initialResolution)
         setContentView(R.layout.activity_main)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
