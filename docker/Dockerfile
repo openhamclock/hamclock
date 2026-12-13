@@ -10,6 +10,7 @@ USER root
 WORKDIR /opt/hamclock
 # Install prerequisites
 RUN apk update && \
+    apk upgrade --no-cache && \
     apk add curl make g++ libx11-dev openssl unzip perl && \
     rm -rf /var/cache/apk/*
 
