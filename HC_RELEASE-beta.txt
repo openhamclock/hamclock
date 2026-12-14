@@ -12,3 +12,4 @@ Changes with latest release:
 - fix NCDXF/SpcWx menu & clipping
 - remove dashboard.html
 - Android/Vega: selectable resolution
+- Android/Vega: show release notes
