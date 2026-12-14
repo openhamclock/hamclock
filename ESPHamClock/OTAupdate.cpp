@@ -317,7 +317,11 @@ bool askOTAupdate(char *new_ver, bool show_pending, bool def_yes)
     if (show_pending)
         snprintf (line, sizeof(line), "New version %s is available. Update now?  ... ", new_ver);
     else
+#if defined(NO_UPGRADE)
+        snprintf (line, sizeof(line), "Version %s release notes ... ", hc_version);
+#else
         snprintf (line, sizeof(line), "You're up to date with the following changes ... ");
+#endif
     tft.print (line);
 
     // get cursor location for count down
@@ -338,8 +342,9 @@ bool askOTAupdate(char *new_ver, bool show_pending, bool def_yes)
     }
 
     // Check if beta version exists
-    char beta_ver[32];
+#if !defined(NO_UPGRADE)
     bool beta_exists = false;
+    char beta_ver[32];
     SBox beta_b = {650, C_Y, 100, YNBOX_H};
     if (!show_pending && strchr(hc_version, 'b') == NULL) {
         beta_exists = getBetaVersion (beta_ver, sizeof(beta_ver));
@@ -347,6 +352,7 @@ bool askOTAupdate(char *new_ver, bool show_pending, bool def_yes)
             drawStringInBox ("Beta", beta_b, false, RA8875_WHITE);
         }
     }
+#endif // !NO_UPGRADE
 
     // prep for potentially long wait
     closeGimbal();
@@ -420,6 +426,7 @@ bool askOTAupdate(char *new_ver, bool show_pending, bool def_yes)
 
                 case CHAR_NONE:
                     // click?
+#if !defined(NO_UPGRADE)
                     if (!show_pending && beta_exists && inBox (ui.tap, beta_b)) {
                         // Switch to beta upgrade flow!
                         show_pending = true;
@@ -453,6 +460,7 @@ bool askOTAupdate(char *new_ver, bool show_pending, bool def_yes)
                         sb.init (max_lines, n_lines, sb_b);
                         break;
                     }
+#endif // !NO_UPGRADE
                     if (show_pending && inBox (ui.tap, yes_b)) {
                         drawStringInBox ("Yes", yes_b, true, RA8875_WHITE);
                         drawStringInBox ("No", no_b, false, RA8875_WHITE);

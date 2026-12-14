@@ -1138,8 +1138,10 @@ static void checkTouch()
     } else if (!SHOWING_PANE_0() && dx_info_for_sat && inBox (s, dx_info_b)) {
         drawDXSatMenu(s);
 
-#if !defined(NO_UPGRADE)
     } else if (inBox (s, version_b)) {
+#if defined(NO_UPGRADE)
+        askOTAupdate (NULL, false, false);
+#else
         new_avail = newVersionIsAvailable(new_version, sizeof(new_version));
         if (new_avail) {
             if (askOTAupdate (new_version, true, false) && askPasswd ("upgrade", false))
@@ -1148,8 +1150,8 @@ static void checkTouch()
             if (askOTAupdate (new_version, false, false) && askPasswd ("upgrade", false))
                 doOTAupdate(new_version);
         }
-        initScreen();
 #endif // NO_UPGRADE
+        initScreen();
 
     } else if (inBox (s, wifi_b)) {
         // depends on what is currently displayed
