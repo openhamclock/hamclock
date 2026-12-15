@@ -21,8 +21,8 @@
 #if defined(_IS_WASM) || defined(_IS_IOS)
 #include <pthread.h>
 #endif
-#if defined(_IS_IOS)
-#include <sys/random.h>         // getentropy() on Darwin
+#if defined(_IS_IOS) && defined(__APPLE__)
+#define getentropy(b,n) (arc4random_buf (b, n), 0)      // not in the iOS SDK
 #endif
 
 #if defined(_LINUX_WIRELESS_OK)

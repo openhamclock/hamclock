@@ -57,7 +57,7 @@ jobs:
       - name: Build for iPhone (unsigned)
         run: |
           set -o pipefail
-          xcodebuild build \
+          xcodebuild build -IDEBuildingContinueBuildingAfterErrors=YES \
             -project ios/HamClock.xcodeproj -scheme HamClock \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
@@ -65,7 +65,7 @@ jobs:
 
       - name: Run it in the simulator (its page must answer)
         run: |
-          xcodebuild build \
+          xcodebuild build -IDEBuildingContinueBuildingAfterErrors=YES \
             -project ios/HamClock.xcodeproj -scheme HamClock \
             -configuration Release -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath sim ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO \
