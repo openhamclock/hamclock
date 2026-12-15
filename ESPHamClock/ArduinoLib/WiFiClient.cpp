@@ -198,7 +198,7 @@ int WiFiClient::tout (int to_ms, int fd)
 
 /* Add this new method to WiFiClient (e.g. in the .cpp file) */
 /* Call it instead of connect() when you want to run curl via a pipe */
-#if defined(_IS_ANDROID) || defined(_IS_VEGA)
+#if defined(_IS_ANDROID) || defined(_IS_VEGA) || defined(_IS_IOS)
 extern "C" bool platform_connect_http(const char *cmd, int *read_fd);
 #endif
 
@@ -212,7 +212,7 @@ bool WiFiClient::connectCommand(const char* command)
         pclose(m_pipe);
         m_pipe = nullptr;
     }
-#if defined(_IS_ANDROID) || defined(_IS_VEGA)
+#if defined(_IS_ANDROID) || defined(_IS_VEGA) || defined(_IS_IOS)
     if (m_isPipe && socket >= 0) {
         close(socket);
         socket = -1;
@@ -220,7 +220,7 @@ bool WiFiClient::connectCommand(const char* command)
 #endif
     m_isPipe = false;
 
-#if defined(_IS_ANDROID) || defined(_IS_VEGA)
+#if defined(_IS_ANDROID) || defined(_IS_VEGA) || defined(_IS_IOS)
     int rfd = -1;
     if (platform_connect_http(command, &rfd)) {
         socket = rfd;
@@ -345,7 +345,7 @@ void WiFiClient::stop()
             pclose(m_pipe);
             m_pipe = nullptr;
         }
-#if defined(_IS_ANDROID) || defined(_IS_VEGA)
+#if defined(_IS_ANDROID) || defined(_IS_VEGA) || defined(_IS_IOS)
         if (socket >= 0) {
             close(socket);
             socket = -1;

@@ -18,11 +18,20 @@
   #define _IS_UNIX
 #endif
 
+// iOS and iPadOS (iPhone, iPad): HamClock runs on a thread inside the app, see ../ios/.
+// _IS_APPLE stays defined too, since iOS shares Darwin's system headers with macOS.
+#if defined(__APPLE__)
+  #include <TargetConditionals.h>
+  #if TARGET_OS_IPHONE && !defined(_IS_IOS)
+    #define _IS_IOS
+  #endif
+#endif
+
 #if defined(__ANDROID__)
   #define _IS_ANDROID
 #elif defined(__EMSCRIPTEN__)
   #define _IS_WASM
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(_IS_IOS)
   #define _IS_LINUX
 #endif
 
@@ -107,6 +116,8 @@
   #define HC_PLATFORM_NAME "HamClock-android"
 #elif defined(_IS_WASM)
   #define HC_PLATFORM_NAME "HamClock-wasm"
+#elif defined(_IS_IOS)
+  #define HC_PLATFORM_NAME "HamClock-ios"
 #elif defined(_IS_LINUX_ARMBIAN)
   #define HC_PLATFORM_NAME "HamClock-armbian"
 #elif defined(_IS_LINUX_RPI)
@@ -141,6 +152,15 @@
     #define OPEN_URL_VIA_LIVEWEB
   #endif
 #elif defined(_IS_ANDROID) || defined(_IS_VEGA)
+  #ifndef NO_UPGRADE
+    #define NO_UPGRADE
+  #endif
+  #ifndef NO_SYSTEM_CONTROLS
+    #define NO_SYSTEM_CONTROLS
+  #endif
+#elif defined(_IS_IOS)
+  // apps may not replace their own code or control the device; HamClock's Restart and Exit
+  // stay, and the app handles them (ios/HamClock/Engine/HamClockEngine.cpp)
   #ifndef NO_UPGRADE
     #define NO_UPGRADE
   #endif

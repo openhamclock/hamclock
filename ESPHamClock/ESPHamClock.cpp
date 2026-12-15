@@ -208,6 +208,10 @@ static void showDefines(void)
         _PR_MAC(_IS_WASM);
     #endif
 
+    #if defined(_IS_IOS)
+        _PR_MAC(_IS_IOS);
+    #endif
+
     #if defined(_IS_LINUX)
         _PR_MAC(_IS_LINUX);
     #endif
