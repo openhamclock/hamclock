@@ -2,14 +2,20 @@
 
 The same HamClock engine as every other version (`../ESPHamClock`, built as its web-only variant),
 running on a thread inside the app, shown full screen in a `WKWebView`. It is the design of the
-[Android app](../android/README.md). It runs on iPhone and iPad (iOS 16 or later), in every
-orientation: when the screen turns, the view resizes and HamClock's page re-fits itself.
+[Android app](../android/README.md). It runs on iPhone and iPad (iOS 15 or later), in every
+orientation: when the screen turns, the view resizes and HamClock's page re-fits itself. Pinch to zoom.
+
+The gear button (drag it out of the way), or a double tap with two fingers, opens the settings panel:
+LAN access with QR codes, network name, backend server, station location, and HamClock's Setup.
 
 ```
 ios/
   project.yml                 XcodeGen spec: builds the Xcode project (nothing generated is committed)
-  HamClock/                   Swift app: SwiftUI shell, WKWebView, engine controller, icon, privacy manifest
-  HamClock/Engine/            C++ host: runs hamclock_main() in-process, restarts, HTTPS hand-off
+  HamClock/                   Swift app: engine controller and its settings, icon, privacy manifest
+  HamClock/UI/                main screen (WKWebView) and the settings panel, after Android's and Vega's
+  HamClock/Services/          location, Bonjour
+  HamClock/Engine/            C++ host: runs hamclock_main() in-process, restarts, servers, HTTPS hand-off
+../vega/hcengine/kepler/engine  a few files shared with the Vega app, see project.yml
 ../.github/workflows/ios.yml  builds on a Mac in the cloud and uploads to TestFlight
 ```
 
@@ -18,8 +24,11 @@ What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
 - iOS forbids `system()`, `popen()`, `fork()` and `exec*()`; they fail cleanly (`Engine/hc_ios_prefix.h`).
 - HTTPS goes through `URLSession` instead of `curl` (`platform_connect_http`).
 - Links open in Safari; paste reads the iOS clipboard.
-- HamClock's servers listen on `127.0.0.1` only; each run uses a fresh port. When the app returns
-  from the background and the server is gone, it restarts HamClock on a new port.
+- HamClock's servers (ports 8081, 8082 and 8080, or others if those are taken) can be reached from this
+  device only, until you turn LAN access on; then from private addresses on your own network too
+  (`Engine/hc_ios_sockets.cpp`). They stop while the app is in the background. When the app returns and
+  the server is gone, it restarts HamClock.
+- The device's location becomes HamClock's DE each time the app opens, if you allow it.
 - No self-upgrade and no reboot or shutdown menu items (App Store rules). HamClock's Restart and Exit work.
 - The screen stays on while the app is open. iOS pauses the app in the background.
 
@@ -88,7 +97,7 @@ Fork <https://github.com/openhamclock/hamclock> and put this branch in your fork
 1. Push a tag whose name starts with `ios-v`: `git tag ios-v1.0.0 && git push origin ios-v1.0.0`
    (or on GitHub: **Releases** > **Draft a new release** > type the tag, target this branch, publish).
    A push to a branch whose name starts with `ios` only compiles and runs the app in a simulator (no
-   secrets needed); its `compile-log` artifact has a screenshot. Once `ios.yml` is on your fork's default
+   secrets needed); its `compile-log` artifact has screenshots. Once `ios.yml` is on your fork's default
    branch you can also use **Actions** > **iOS** > **Run workflow** and tick **Upload to TestFlight**.
 2. The `compile` job takes roughly 10 to 25 minutes (the engine is about 130 C++ files), then `testflight`
    archives, signs and uploads. If something fails, open the run and download the log artifact.
@@ -109,8 +118,8 @@ to other hams by link (external testing) needs a one-time beta review by Apple.
 
 ### First launch
 
-HamClock starts on its own Setup pages: enter your call sign, location and options. After that it starts
-straight into the clock. Data comes from `ohb.hamclock.app`, as in the Android app.
+The app asks for your location, then HamClock starts on its own Setup pages: enter your call sign and
+options. After that it starts straight into the clock. Data comes from `ohb.hamclock.app`, as in the Android app.
 
 ## Building locally (if you have a Mac with Xcode 26+)
 
@@ -123,7 +132,7 @@ xcodegen generate && open HamClock.xcodeproj
 
 ## Not done yet
 
-- Location is not read from the phone; enter it in Setup (the Android app presets it).
-- No Settings screen of its own; use HamClock's menus.
-- One engine size (1600x960), scaled to the screen.
+- One engine size (1600x960), scaled to the screen; the Android and Vega apps offer two larger ones.
 - Not yet run on a real device: expect a round or two of fixes after the first TestFlight build.
+- Before an App Store release: the privacy details there must say that location is sent to the backend
+  server for weather (`wx.cpp`).

@@ -6,7 +6,7 @@ name: HamClock
 options:
   bundleIdPrefix: org.openhamclock
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "15.0"
   createIntermediateGroups: true
   developmentLanguage: en
 
@@ -40,6 +40,13 @@ targets:
           - "wsServer/include/*.h"
           - "zlib-hc/*.cpp"
           - "zlib-hc/*.h"
+      # shared with the Vega app, see HamClock/Engine/HamClockEngine.cpp
+      - path: ../vega/hcengine/kepler/engine
+        includes:
+          - FirstRunPresets.cpp
+          - LanFilter.cpp
+          - PortPick.cpp
+          - Settings.cpp
     info:
       path: HamClock/Info.plist
       properties:
@@ -50,6 +57,12 @@ targets:
         UILaunchScreen:
           UIColorName: LaunchBlack
         UIStatusBarHidden: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default Configuration
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
         UIRequiresFullScreen: false
         UIApplicationSupportsIndirectInputEvents: true
         # all orientations: the page re-fits itself whenever the screen turns
@@ -68,8 +81,15 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: >-
-          HamClock connects to radio equipment and services on your home network, such as
-          rigctld, flrig and DX cluster servers, when you set them up in HamClock's Setup.
+          HamClock connects to radio equipment and services on your home network when you set them up,
+          and other devices can open HamClock when you turn LAN access on.
+        NSBonjourServices:
+          - _hamclock._tcp
+          - _http._tcp
+        # wx.cpp sends it to the backend, so don't say that it stays on the device
+        NSLocationWhenInUseUsageDescription: >-
+          HamClock uses your location to set your grid square, local times and satellite passes, and
+          sends it to its data server to get your weather.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ${HC_BUNDLE_ID}
@@ -78,6 +98,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SWIFT_OBJC_BRIDGING_HEADER: HamClock/HamClock-Bridging-Header.h
         GENERATE_INFOPLIST_FILE: NO
         # the engine: HamClock's own source, built as its web-only (Live Web) variant
@@ -89,6 +110,7 @@ targets:
           - _CLOCK_1600x960=1
         HEADER_SEARCH_PATHS:
           - $(SRCROOT)/HamClock/Engine
+          - $(SRCROOT)/../vega/hcengine/kepler/engine
           - $(SRCROOT)/../ESPHamClock
           - $(SRCROOT)/../ESPHamClock/ArduinoLib
           - $(SRCROOT)/../ESPHamClock/wsServer/include

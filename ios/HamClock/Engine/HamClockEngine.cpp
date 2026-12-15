@@ -16,19 +16,25 @@
  *             with URLSession, writing the body into a pipe that HamClock reads like curl's
  *             output (same design as Android's).
  *
- * Every run gets fresh, free ports. A run's listening sockets can't be closed from outside
- * (their threads sit in accept()), and iOS may take listening sockets away from an app while it
- * is suspended, so a restart on new ports is also how the app recovers after coming back to the
- * foreground (EngineController.swift). The servers listen on 127.0.0.1 only (WiFiServer.cpp,
- * ws.cpp under _IS_IOS); only the R/W Live Web server is started.
+ * Ports are HamClock's usual 8081 (live), 8082 (live, read-only) and 8080 (REST), or a fallback if
+ * another app has one. The servers are reachable from this device only, unless LAN access is on
+ * (hc_ios_sockets.cpp). iOS may take them away while the app is suspended; the app then restarts
+ * HamClock when it comes back to the foreground (EngineController.swift).
+ *
+ * Shared with the Vega app (../../../vega/hcengine/kepler/engine): port choice, LAN filter, the
+ * location lookup before the first Setup, and the checks on what the user types in Settings.
  */
 
 #include "HamClockEngine.h"
 
-#include "HamClock.h"
+#include "EngineHost.h"         // vega
+#include "PortPick.h"           // vega
+#include "hc_ios_sockets.h"
 
+#include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <filesystem>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -47,6 +53,8 @@
 #include <pthread/qos.h>
 #endif
 
+#include "HamClock.h"           // last: its byte macro breaks standard headers
+
 namespace {
 
 // thrown to unwind the engine thread out of hamclock_main()
@@ -62,9 +70,13 @@ std::vector<std::string> hc_restart_args;   // set by HamClock's restart, else e
 bool hc_restart = false;
 bool app_restart = false;               // set by hc_engine_restart()
 bool app_open_setup = false;
+bool clear_cache = false;               // the backend changed
+bool have_location = false;             // set by hc_engine_set_location(), used once
+double location_lat, location_lng;
 
 std::atomic<int> state {HC_STATE_IDLE};
 std::atomic<int> live_port {0};
+std::atomic<int> rest_port {0};
 std::atomic<unsigned> generation {0};
 std::atomic<bool> started {false};
 pthread_t engine_thread;
@@ -73,60 +85,59 @@ std::atomic<hc_open_url_fn> open_url_fn {nullptr};
 std::atomic<hc_clipboard_fn> clipboard_fn {nullptr};
 std::atomic<hc_fetch_fn> fetch_fn {nullptr};
 
-bool onEngineThread()
+void setArg (std::vector<std::string> &a, const char *flag, int value)
 {
-    return (started && pthread_equal (pthread_self(), engine_thread));
+    for (size_t i = 0; i + 1 < a.size(); i++) {
+        if (a[i] == flag) {
+            a[i+1] = std::to_string (value);
+            return;
+        }
+    }
+    a.push_back (flag);
+    a.push_back (std::to_string (value));
 }
 
-/* a TCP port that is free on 127.0.0.1 right now, or 0 */
-int freePort()
+/* choose this run's ports and put them in its arguments */
+void setPorts (std::vector<std::string> &a)
 {
-    int fd = socket (AF_INET, SOCK_STREAM, 0);
-    if (fd < 0)
-        return (0);
-    struct sockaddr_in sa {};
-    sa.sin_family = AF_INET;
-    sa.sin_addr.s_addr = htonl (INADDR_LOOPBACK);
-    sa.sin_port = 0;
-    socklen_t len = sizeof(sa);
-    int port = 0;
-    if (bind (fd, (struct sockaddr *)&sa, sizeof(sa)) == 0
-                    && getsockname (fd, (struct sockaddr *)&sa, &len) == 0)
-        port = ntohs (sa.sin_port);
-    close (fd);
-    return (port);
+    hcengine::PortPlan p = hcengine::pickPorts (8081, 8082, 8080, hc_ios_port_free,
+                                [] { usleep (250000); }, 8);
+    if (!hc_ios_port_free (p.rw))
+        p.rw = hc_ios_any_port();                   // the app can't do without this one
+    setArg (a, "-w", p.rw);
+    setArg (a, "-r", p.ro);
+    setArg (a, "-e", p.rest);
+    live_port = p.rw;
+    rest_port = p.rest;
 }
 
 /* arguments for a run started by the app. caller holds mu.
  *   -k: no "tap for Setup" countdown; HamClock still runs Setup by itself until a call sign is set.
  *   -u: straight into Setup.
- *   -r -1, -e -1: no read-only Live Web and no RESTful server; only the app's page is needed.
  */
-std::vector<std::string> appArgs (int port, bool open_setup)
+std::vector<std::string> appArgs (bool open_setup)
 {
-    std::vector<std::string> a = {"hamclock-ios", "-d", data_dir, "-w", std::to_string(port),
-                                  "-r", "-1", "-e", "-1", "-k"};
+    std::vector<std::string> a = {"hamclock-ios", "-d", data_dir, "-b", backend, "-k"};
     if (open_setup)
         a.push_back ("-u");
-    if (!backend.empty()) {
-        a.push_back ("-b");
-        a.push_back (backend);
-    }
     return (a);
 }
 
-/* HamClock's own restart arguments, moved to a fresh Live Web port */
-std::vector<std::string> withPort (std::vector<std::string> a, int port)
+/* forget what the previous backend sent. keep the setup, saved configurations, and what the user
+ * uploaded (ADIF_UPLOAD_FILE, HP_FILE).
+ */
+void clearCache()
 {
-    for (size_t i = 0; i + 1 < a.size(); i++) {
-        if (a[i] == "-w") {
-            a[i+1] = std::to_string (port);
-            return (a);
-        }
-    }
-    a.push_back ("-w");
-    a.push_back (std::to_string (port));
-    return (a);
+    static const std::vector<std::string> keep = {
+        "eeprom", ".mac_address", "configurations", "adif-upload.adi", "hunted-parks.csv"
+    };
+    std::error_code ec;
+    std::vector<std::filesystem::path> old;
+    for (const auto &e : std::filesystem::directory_iterator (data_dir, ec))
+        if (std::find (keep.begin(), keep.end(), e.path().filename().string()) == keep.end())
+            old.push_back (e.path());
+    for (const auto &p : old)
+        std::filesystem::remove_all (p, ec);
 }
 
 /* use the device's clock unless the user chose NTP, GPSD or NMEA time; as the Android app does */
@@ -137,6 +148,20 @@ void presetTimeSource()
                  || (NVReadUInt8 (NV_USENMEA, &nmea) && (nmea & 0x1));
     if (!NVReadUInt8 (NV_NTPSET, &ntp) || (ntp == 0 && !gps_time))
         NVWriteUInt8 (NV_NTPSET, 2);        // NTPSC_OS, "Computer"
+}
+
+/* make the device's location HamClock's DE, as the Android app does */
+void presetLocation (double lat, double lng)
+{
+    LatLong ll;
+    ll.lat_d = lat;
+    ll.lng_d = lng;
+    ll.normalize();
+    NVWriteFloat (NV_DE_LAT, ll.lat_d);
+    NVWriteFloat (NV_DE_LNG, ll.lng_d);
+    setNVMaidenhead (NV_DE_GRID, ll);
+    setTZAuto (de_tz);
+    NVWriteTZ (NV_DE_TZ, de_tz);
 }
 
 void runOnce (const std::vector<std::string> &args)
@@ -167,31 +192,47 @@ void *engineMain (void *)
     std::vector<std::string> args;
     {
         std::lock_guard<std::mutex> lk (mu);
-        args = appArgs (freePort(), false);
+        args = appArgs (false);
         our_dir = data_dir + "/";
     }
 
     for (;;) {
 
+        bool clear, located;
+        double lat, lng;
+        std::string be;
+        {
+            std::lock_guard<std::mutex> lk (mu);
+            clear = clear_cache;
+            located = have_location;
+            lat = location_lat;
+            lng = location_lng;
+            be = backend;
+            clear_cache = have_location = false;
+        }
+        if (clear)
+            clearCache();
         presetTimeSource();
+        if (located)
+            presetLocation (lat, lng);
+        else
+            for (const std::string &note : hcengine::firstRunPresets (data_dir, be))   // if none yet
+                printf ("iOS: %s\n", note.c_str());
 
-        int port = 0;
-        for (size_t i = 0; i + 1 < args.size(); i++)
-            if (args[i] == "-w")
-                port = atoi (args[i+1].c_str());
-        live_port = port;
+        setPorts (args);
         ++generation;
         state = HC_STATE_RUNNING;
 
         runOnce (args);
 
-        live_port = 0;
+        live_port = rest_port = 0;
         state = HC_STATE_RESTARTING;
+        hc_ios_retire_listeners();
 
         std::unique_lock<std::mutex> lk (mu);
         if (hc_restart) {
             // HamClock restarted itself, e.g. after restoring a saved configuration
-            args = withPort (hc_restart_args, freePort());
+            args = hc_restart_args;
             hc_restart = false;
             app_restart = false;
             continue;
@@ -202,7 +243,7 @@ void *engineMain (void *)
             ++generation;
             cv.wait (lk, [] { return app_restart; });
         }
-        args = appArgs (freePort(), app_open_setup);
+        args = appArgs (app_open_setup);
         app_restart = false;
         app_open_setup = false;
         state = HC_STATE_RESTARTING;
@@ -218,12 +259,14 @@ void restartHook (char *argv[])
     {
         std::lock_guard<std::mutex> lk (mu);
         hc_restart_args.clear();
+        // without -k, so that HamClock offers its Setup for 10 seconds, as in the other apps
         for (int i = 0; argv && argv[i]; i++)
-            hc_restart_args.push_back (argv[i]);
+            if (strcmp (argv[i], "-k") != 0)
+                hc_restart_args.push_back (argv[i]);
         hc_restart = true;
     }
     hamclock_stop_requested = true;
-    if (onEngineThread())
+    if (hc_on_engine_thread())
         throw EngineStop();
     // another HamClock thread: the engine thread ends the run at its next delay() or loop()
     // pass. this hook must not return.
@@ -233,7 +276,7 @@ void restartHook (char *argv[])
 
 void stopHook()
 {
-    if (onEngineThread())
+    if (hc_on_engine_thread())
         throw EngineStop();
 }
 
@@ -244,7 +287,7 @@ void exitHook()
         hc_restart = false;
     }
     hamclock_stop_requested = true;
-    if (onEngineThread())
+    if (hc_on_engine_thread())
         throw EngineStop();
     // another thread: doExit() goes on to wait in wdDelay(), and the engine thread ends the run
 }
@@ -297,6 +340,11 @@ std::string curlOption (const std::string &cmd, const char *flag)
 }
 
 } // namespace
+
+bool hc_on_engine_thread (void)
+{
+    return (started && pthread_equal (pthread_self(), engine_thread));
+}
 
 
 /* HamClock's HTTPS (WiFiClient::connectCommand under _IS_IOS): parse the curl command, have the
@@ -357,7 +405,7 @@ extern "C" bool hc_engine_start (const char *dir, const char *backend_hostport)
     data_dir = dir;
     while (data_dir.size() > 1 && data_dir.back() == '/')
         data_dir.pop_back();
-    backend = backend_hostport ? backend_hostport : "";
+    backend = backend_hostport && backend_hostport[0] ? backend_hostport : hcengine::kDefaultBackend;
 
     // writes to a closed socket or pipe must return EPIPE, not kill the app
     signal (SIGPIPE, SIG_IGN);
@@ -391,14 +439,38 @@ extern "C" void hc_engine_restart (bool open_setup, const char *backend_hostport
         std::lock_guard<std::mutex> lk (mu);
         if (!started)
             return;
-        if (backend_hostport)
+        if (backend_hostport && backend != backend_hostport) {
             backend = backend_hostport;
+            clear_cache = true;
+        }
         app_restart = true;
         app_open_setup = open_setup;
         hc_restart = false;
     }
     hamclock_stop_requested = true;
     cv.notify_all();
+}
+
+extern "C" void hc_engine_set_location (double lat, double lng)
+{
+    std::lock_guard<std::mutex> lk (mu);
+    location_lat = lat;
+    location_lng = lng;
+    have_location = true;
+}
+
+extern "C" void hc_engine_set_lan (bool on)
+{
+    hc_ios_lan = on;
+}
+
+extern "C" bool hc_check_setting (int which, const char *typed, char *out, size_t out_len)
+{
+    std::string s = typed ? typed : "";
+    std::string err = which == HC_SETTING_BACKEND ? hcengine::normalizeBackend (s)
+                                                  : hcengine::normalizeMdnsName (s);
+    snprintf (out, out_len, "%s", err.empty() ? s.c_str() : err.c_str());
+    return (err.empty());
 }
 
 extern "C" int hc_engine_state (void)
@@ -409,6 +481,11 @@ extern "C" int hc_engine_state (void)
 extern "C" int hc_engine_live_port (void)
 {
     return (state == HC_STATE_RUNNING ? live_port.load() : 0);
+}
+
+extern "C" int hc_engine_rest_port (void)
+{
+    return (state == HC_STATE_RUNNING ? rest_port.load() : 0);
 }
 
 extern "C" unsigned hc_engine_generation (void)

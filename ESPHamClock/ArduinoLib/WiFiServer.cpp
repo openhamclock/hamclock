@@ -53,16 +53,10 @@ bool WiFiServer::begin(char ynot[])
 	    return (false);
 	}
 
-        /* bind to given port for any IP address, or only this device on iOS where the app's
-         * own web view is the only client and the r/w servers must not be open to the LAN
-         */
+        /* bind to given port for any IP address */
         memset (&serv_socket, 0, sizeof(serv_socket));
         serv_socket.sin_family = AF_INET;
-#if defined(_IS_IOS)
-        serv_socket.sin_addr.s_addr = htonl (INADDR_LOOPBACK);
-#else
         serv_socket.sin_addr.s_addr = htonl (INADDR_ANY);
-#endif
         serv_socket.sin_port = htons ((unsigned short)port);
         if (::setsockopt(sfd,SOL_SOCKET,SO_REUSEADDR,&reuse,sizeof(reuse)) < 0) {
             snprintf (ynot, 50, "setsockopt(SO_REUSEADDR): %s", strerror(errno));

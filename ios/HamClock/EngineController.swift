@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import UIKit
 
@@ -5,36 +6,47 @@ enum EngineStatus {
     case starting, running, stopped
 }
 
-/// Owns the HamClock engine (C++ thread, see Engine/HamClockEngine.cpp) and tells the web view
-/// which page to show. Use from the main thread.
+/// Owns the HamClock engine (C++ thread, see Engine/HamClockEngine.cpp) and the app's settings, and
+/// tells the main screen which page to show. Use from the main thread.
 final class EngineController: ObservableObject {
-    @Published private(set) var url: URL?
+    static let shared = EngineController()
+
     @Published private(set) var status: EngineStatus = .starting
-    /// bumped to make the web view reload the page it already shows
-    @Published private(set) var reloadToken = 0
+    /// port of the live page
+    @Published private(set) var livePort = 0
+    /// port of the antennas, ADIF and parks pages; -1 if none was free
+    @Published private(set) var restPort = 0
+    @Published private(set) var lanAccess = UserDefaults.standard.bool(forKey: "allow_external_access")
+    /// the live page, each time it must be loaded (again)
+    let page = PassthroughSubject<URL, Never>()
 
-    /// same default as the Android app; HamClock's built-in default server is gone
-    private static let backend = "ohb.hamclock.app:80"
+    var networkName: String { UserDefaults.standard.string(forKey: "mdns_name") ?? "hamclock" }
+    var backend: String { UserDefaults.standard.string(forKey: "backend_host") ?? Self.defaultBackend }
+    /// same default as the Android and Vega apps; HamClock's built-in default server is gone
+    static let defaultBackend = "ohb.hamclock.app:80"
 
-    private var started = false
+    var version: String {
+        let v = String(cString: hc_engine_version())
+        return v.hasPrefix("v") ? String(v.dropFirst()) : v
+    }
+
     private var timer: Timer?
     private var shownGeneration: UInt32 = 0
     private var checking = false
 
-    func start() {
-        guard !started else { return }
-        started = true
-
-        // a clock on a shelf or a stand: never let the screen sleep
-        UIApplication.shared.isIdleTimerDisabled = true
-
+    /// call once. location: the device's, if known
+    func start(latitude: Double?, longitude: Double?) {
         hc_set_platform_handlers(hcOpenURL, hcClipboard, hcFetch)
+        hc_engine_set_lan(lanAccess)
+        if let latitude = latitude, let longitude = longitude {
+            hc_engine_set_location(latitude, longitude)
+        }
 
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let dir = support.appendingPathComponent("HamClock", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
-        if !hc_engine_start(dir.path, Self.backend) {
+        if !hc_engine_start(dir.path, backend) {
             status = .stopped
             return
         }
@@ -44,15 +56,98 @@ final class EngineController: ObservableObject {
         }
     }
 
-    /// after HamClock's own Exit, or if the engine thread could not start
-    func startAgain() {
+    /// also starts HamClock again after its own Exit
+    func restart(openSetup: Bool = false) {
         status = .starting
-        hc_engine_restart(false, nil)
+        hc_engine_restart(openSetup, backend)
     }
 
+    // MARK: Settings
+
+    func setLanAccess(_ on: Bool) {
+        lanAccess = on
+        UserDefaults.standard.set(on, forKey: "allow_external_access")
+        hc_engine_set_lan(on)
+        restart()
+        announce()
+    }
+
+    /// nil if saved, else what is wrong with it
+    func setNetworkName(_ typed: String) -> String? {
+        let (ok, value) = Self.check(HC_SETTING_NAME, typed)
+        guard ok else { return value }
+        if value != networkName {
+            UserDefaults.standard.set(value, forKey: "mdns_name")
+            announce()
+        }
+        return nil
+    }
+
+    /// nil if saved, else what is wrong with it. HamClock restarts if it changed
+    func setBackend(_ typed: String) -> String? {
+        let (ok, value) = Self.check(HC_SETTING_BACKEND, typed)
+        guard ok else { return value }
+        if value != backend {
+            UserDefaults.standard.set(value, forKey: "backend_host")
+            restart()
+        }
+        return nil
+    }
+
+    private static func check(_ which: Int32, _ typed: String) -> (Bool, String) {
+        var out = [CChar](repeating: 0, count: 300)
+        let ok = hc_check_setting(which, typed, &out, out.count)
+        return (ok, String(cString: out))
+    }
+
+    /// Move HamClock's DE to this place while it runs. done(false) if HamClock didn't take it
+    func setLocation(latitude: Double, longitude: Double, done: @escaping (Bool) -> Void) {
+        guard restPort > 0, let url = URL(string: String(
+            format: "http://127.0.0.1:%d/set_newde?lat=%.6f&lng=%.6f",
+            locale: Locale(identifier: "en_US_POSIX"), restPort, latitude, longitude)) else {
+            done(false)
+            return
+        }
+        URLSession.shared.dataTask(with: URLRequest(url: url, timeoutInterval: 5)) { _, response, _ in
+            let ok = (response as? HTTPURLResponse)?.statusCode == 200
+            DispatchQueue.main.async { done(ok) }
+        }.resume()
+    }
+
+    /// tell the local network where HamClock is, while LAN access is on
+    private func announce() {
+        if lanAccess, status == .running, let ip = Self.lanAddress() {
+            BonjourService.shared.registerServices(name: networkName, ip: ip,
+                                                   restPort: Int32(restPort), webPort: Int32(livePort))
+        } else {
+            BonjourService.shared.stopServices()
+        }
+    }
+
+    /// This device's IPv4 address on Wi-Fi, a wired network or its own hotspot; not the mobile network's
+    static func lanAddress() -> String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        defer { freeifaddrs(list) }
+        for i in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let name = String(cString: i.pointee.ifa_name)
+            guard let addr = i.pointee.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET),
+                  Int32(i.pointee.ifa_flags) & IFF_UP != 0,
+                  name.hasPrefix("en") || name.hasPrefix("bridge") else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            if getnameinfo(addr, socklen_t(MemoryLayout<sockaddr_in>.size), &host, socklen_t(host.count),
+                           nil, 0, NI_NUMERICHOST) == 0 {
+                return String(cString: host)
+            }
+        }
+        return nil
+    }
+
+    // MARK: Engine state
+
     /// The app was in the background. iOS may have taken the engine's server sockets away, and
-    /// the page's connection is gone either way: if the server doesn't answer, start HamClock on
-    /// a new port, else just reload the page.
+    /// the page's connection is gone either way: if the server doesn't answer, restart HamClock,
+    /// else just reload the page.
     func didBecomeActive() {
         // at launch this fires before the server is up; only check a run whose page has been shown
         guard hc_engine_state() == HC_STATE_RUNNING,
@@ -63,11 +158,18 @@ final class EngineController: ObservableObject {
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 if ok {
-                    self.reloadToken += 1
+                    self.showPage()
+                    self.announce()             // the network may have changed meanwhile
                 } else {
-                    hc_engine_restart(false, nil)
+                    self.restart()
                 }
             }
+        }
+    }
+
+    func showPage() {
+        if livePort > 0, let url = URL(string: "http://127.0.0.1:\(livePort)/live.html") {
+            page.send(url)
         }
     }
 
@@ -79,7 +181,7 @@ final class EngineController: ObservableObject {
             return
         }
         guard state == HC_STATE_RUNNING else {
-            if status == .stopped { status = .starting }
+            if status != .starting { status = .starting }
             return
         }
 
@@ -96,8 +198,11 @@ final class EngineController: ObservableObject {
                 self.checking = false
                 if ok && hc_engine_generation() == generation {
                     self.shownGeneration = generation
-                    self.url = URL(string: "http://127.0.0.1:\(port)/live.html")
+                    self.livePort = Int(port)
+                    self.restPort = Int(hc_engine_rest_port())
                     self.status = .running
+                    self.showPage()
+                    self.announce()
                 }
             }
         }

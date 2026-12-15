@@ -15,7 +15,7 @@ on:
   push:
     branches: ["ios*"]
     tags: ["ios-v*"]
-    paths: ["ios/**", "ESPHamClock/**", ".github/workflows/ios.yml"]
+    paths: ["ios/**", "ESPHamClock/**", "vega/hcengine/kepler/engine/**", ".github/workflows/ios.yml"]
 
 permissions:
   contents: read
@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   compile:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       HC_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'org.example.hamclock' }}
@@ -70,16 +70,24 @@ jobs:
             -configuration Release -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath sim ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO \
             > sim.log 2>&1 || { grep "error:" sim.log; exit 1; }
-          udid=$(xcrun simctl list devices available | grep -m1 iPhone | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl bootstatus "$udid" -b
-          xcrun simctl install "$udid" sim/Build/Products/Release-iphonesimulator/HamClock.app
-          xcrun simctl launch "$udid" "$HC_BUNDLE_ID"
-          sleep 45
-          xcrun simctl io "$udid" screenshot simulator.png
-          # the simulator shares this Mac's network, so the engine's port is visible here
-          port=$(lsof -nP -a -c HamClock -iTCP@127.0.0.1 -sTCP:LISTEN -Fn | sed -n 's/^n.*://p' | head -n 1)
-          [ -n "$port" ] || { echo "::error::HamClock is not running or not listening"; exit 1; }
-          curl -fsS -o /dev/null "http://127.0.0.1:$port/live.html"
+          app=sim/Build/Products/Release-iphonesimulator/HamClock.app
+          # iPhone: first start, HamClock's Setup. iPad: the Settings panel with LAN access on.
+          for device in iPhone iPad; do
+            udid=$(xcrun simctl list devices available | grep -m1 "$device" | grep -oE '[0-9A-F-]{36}')
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl install "$udid" "$app"
+            xcrun simctl privacy "$udid" grant location "$HC_BUNDLE_ID"
+            xcrun simctl location "$udid" set 40.7608,-111.8910
+            args=""
+            [ "$device" = iPad ] && args="-allow_external_access YES -open_settings YES"
+            xcrun simctl launch "$udid" "$HC_BUNDLE_ID" $args
+            # the simulator shares this Mac's network, so the engine's port is visible here
+            curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null http://127.0.0.1:8081/live.html
+            sleep 15
+            xcrun simctl io "$udid" screenshot "$device.png"
+            xcrun simctl terminate "$udid" "$HC_BUNDLE_ID"
+            xcrun simctl shutdown "$udid"
+          done
 
       - name: Keep the build logs and the screenshot
         if: always()
@@ -89,12 +97,13 @@ jobs:
           path: |
             build.log
             sim.log
-            simulator.png
+            iPhone.png
+            iPad.png
 
   testflight:
     needs: compile
     if: ${{ startsWith(github.ref, 'refs/tags/ios-v') || (github.event_name == 'workflow_dispatch' && inputs.upload) }}
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 90
     env:
       HC_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}

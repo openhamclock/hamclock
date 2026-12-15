@@ -15,9 +15,6 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>
  */
 #include <errno.h>
-#if defined(__APPLE__)
-#include <TargetConditionals.h>
-#endif
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdbool.h>
@@ -1658,12 +1655,7 @@ int ws_socket(struct ws_events *evs, uint16_t port, int thread_loop,
 
 	/* Prepare the sockaddr_in structure. */
 	server.sin_family = AF_INET;
-#if defined(_IS_IOS) || (defined(__APPLE__) && TARGET_OS_IPHONE)
-	/* iOS: only the app's own web view connects, keep the r/w server off the LAN */
-	server.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-#else
 	server.sin_addr.s_addr = INADDR_ANY;
-#endif
 	server.sin_port = htons(port);
 
 	/* Bind. */

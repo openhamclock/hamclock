@@ -19,7 +19,7 @@
 #endif
 
 // iOS and iPadOS (iPhone, iPad): HamClock runs on a thread inside the app, see ../ios/.
-// _IS_APPLE stays defined too, since iOS shares Darwin's system headers with macOS.
+// _IS_APPLE means macOS only: its IOKit, airport and SMC code is not available on iOS.
 #if defined(__APPLE__)
   #include <TargetConditionals.h>
   #if TARGET_OS_IPHONE && !defined(_IS_IOS)
@@ -44,7 +44,7 @@
 #endif
 
 
-#if defined (__APPLE__)
+#if defined (__APPLE__) && !defined(_IS_IOS)
     #define _IS_APPLE
     #if defined(__aarch64__) || defined(__arm64__)
         #define _IS_APPLE_M
