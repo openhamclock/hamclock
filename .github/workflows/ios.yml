@@ -71,25 +71,48 @@ jobs:
             -derivedDataPath sim ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO \
             > sim.log 2>&1 || { grep "error:" sim.log; exit 1; }
           app=sim/Build/Products/Release-iphonesimulator/HamClock.app
-          # iPhone: first start, HamClock's Setup. iPad: the Settings panel with LAN access on.
+          # the same app, landscape only: simctl can't turn a device
+          cp -R "$app" landscape.app
+          plist=landscape.app/Info.plist
+          for key in UISupportedInterfaceOrientations UISupportedInterfaceOrientations~ipad; do
+            plutil -replace "$key" -json '["UIInterfaceOrientationLandscapeRight"]' "$plist"
+          done
+          plutil -replace UIRequiresFullScreen -bool YES "$plist"
+
+          # the simulator shares this Mac's network, so the engine's ports are visible here
+          answers() { curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null "http://127.0.0.1:$1"; }
           for device in iPhone iPad; do
             udid=$(xcrun simctl list devices available | grep -m1 "$device" | grep -oE '[0-9A-F-]{36}')
             xcrun simctl bootstatus "$udid" -b
             xcrun simctl install "$udid" "$app"
             xcrun simctl privacy "$udid" grant location "$HC_BUNDLE_ID"
             xcrun simctl location "$udid" set 40.7608,-111.8910
+
+            # first start. iPhone: HamClock's Setup. iPad: the Settings panel with LAN access on
             args=""
             [ "$device" = iPad ] && args="-allow_external_access YES -open_settings YES"
             xcrun simctl launch "$udid" "$HC_BUNDLE_ID" $args
-            # the simulator shares this Mac's network, so the engine's port is visible here
-            curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null http://127.0.0.1:8081/live.html
+            answers 8081/live.html
             sleep 15
-            xcrun simctl io "$udid" screenshot "$device.png"
+            xcrun simctl io "$udid" screenshot "$device-first.png"
+            node ios/test/finish-setup.mjs
+            answers 8080/get_de.txt         # only once Setup is done
             xcrun simctl terminate "$udid" "$HC_BUNDLE_ID"
+
+            # the clock, with time for its data to arrive
+            for way in portrait landscape; do
+              [ $way = landscape ] && xcrun simctl install "$udid" landscape.app
+              xcrun simctl launch "$udid" "$HC_BUNDLE_ID"
+              answers 8080/get_de.txt
+              sleep 90
+              curl -fsS http://127.0.0.1:8080/get_de.txt
+              xcrun simctl io "$udid" screenshot "$device-$way.png"
+              xcrun simctl terminate "$udid" "$HC_BUNDLE_ID"
+            done
             xcrun simctl shutdown "$udid"
           done
 
-      - name: Keep the build logs and the screenshot
+      - name: Keep the build logs and the screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -97,8 +120,7 @@ jobs:
           path: |
             build.log
             sim.log
-            iPhone.png
-            iPad.png
+            *.png
 
   testflight:
     needs: compile

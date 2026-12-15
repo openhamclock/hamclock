@@ -144,7 +144,8 @@ class HamClockViewController: UIViewController, WKNavigationDelegate, WKUIDelega
             statusLabel.topAnchor.constraint(equalTo: activityIndicator.bottomAnchor, constant: 16),
             statusLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 
-            settingsButton.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            // the corner is the one place beside the clock's 5:3 picture on iPhone and iPad, upright or not
+            settingsButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -4),
             settingsButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
             settingsButton.widthAnchor.constraint(equalToConstant: 40),
             settingsButton.heightAnchor.constraint(equalToConstant: 40)
