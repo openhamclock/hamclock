@@ -26,7 +26,7 @@ concurrency:
 
 jobs:
   compile:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       HC_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'org.example.hamclock' }}
@@ -68,7 +68,7 @@ jobs:
           xcodebuild build \
             -project ios/HamClock.xcodeproj -scheme HamClock \
             -configuration Release -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath sim ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath sim ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO \
             > sim.log 2>&1 || { grep "error:" sim.log; exit 1; }
           udid=$(xcrun simctl list devices available | grep -m1 iPhone | grep -oE '[0-9A-F-]{36}')
           xcrun simctl bootstatus "$udid" -b
@@ -94,7 +94,7 @@ jobs:
   testflight:
     needs: compile
     if: ${{ startsWith(github.ref, 'refs/tags/ios-v') || (github.event_name == 'workflow_dispatch' && inputs.upload) }}
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 90
     env:
       HC_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
