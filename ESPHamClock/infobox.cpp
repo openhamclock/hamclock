@@ -686,6 +686,16 @@ static void drawIB_Loc (const SBox &minfo_b, const LatLong &ll, const SCoord &ms
     drawSBox (minfo_b, RA8875_WHITE);
 }
 
+/* erase the parts of box a map sweep does not repaint, ie, outside the globe when not mercator
+ */
+static void eraseOffGlobe (const SBox &box)
+{
+    for (uint16_t y = box.y; y < box.y + box.h; y++)
+        for (uint16_t x = box.x; x < box.x + box.w; x++)
+            if (!overGlobe (SCoord{x, y}))
+                tft.drawPixel (x, y, RA8875_BLACK);
+}
+
 /* draw local information about the current cursor position over the world map or pane spot.
  * called after every map draw so we only have to erase parts of azm outside the hemispheres.
  */
@@ -778,7 +788,7 @@ void drawInfoBox()
 
     // erase any previous city then reset was_city as flag for next time
     if (was_city) {
-        tft.fillRect (names_x, names_y, names_w, names_h, RA8875_BLACK);
+        eraseOffGlobe ({names_x, names_y, names_w, names_h});
         was_city = false;
     }
 
@@ -796,8 +806,10 @@ void drawInfoBox()
 
     // erase menu area if going to show new data or clean up edges when not mercator
     static bool drew_menu;
-    if (draw_info || (map_proj != MAPP_MERCATOR && drew_menu))
+    if (draw_info)
         fillSBox (minfo_b, RA8875_BLACK);
+    else if (drew_menu)
+        eraseOffGlobe (minfo_b);
     drew_menu = draw_info;
 
     // mark map spot if any

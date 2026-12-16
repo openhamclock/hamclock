@@ -927,6 +927,7 @@ extern void getWorstMem (int *heap, int *stack);
 extern void wdDelay(int ms);
 extern bool timesUp (uint32_t *prev, uint32_t dt);
 extern const SCoord raw2appSCoord (const SCoord &s_raw);
+extern bool overGlobe (const SCoord &s);
 extern bool overMap (const SCoord &s);
 extern bool overMap (const SBox &b);
 extern bool overRSS (const SCoord &s);
