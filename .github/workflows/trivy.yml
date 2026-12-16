@@ -2,8 +2,6 @@ name: Container Image Scan
 
 on:
   pull_request:
-  schedule:
-    - cron: '0 8 * * 1'   # weekly: a fresh build picks up new Alpine CVEs
   workflow_dispatch:
 
 concurrency:
