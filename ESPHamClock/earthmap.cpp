@@ -1359,6 +1359,10 @@ void drawMoreEarth()
         }
     }
 
+    // install a newly chosen map before drawing any more of the old one
+    checkNewCoreMap();
+    checkBordersJobs();
+
     if (!moremap_active) {
         uint32_t now_ms = millis();
         bool mm_due = mm_p && now_ms - mm_ms >= 33U;

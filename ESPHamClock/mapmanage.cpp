@@ -49,6 +49,9 @@ CoreMapInfo cm_info[CM_N] = {
 #undef X
 
 
+// downloads missing map files while the previous map stays up
+static BGJob map_job;
+
 // prop and muf style names
 static const char prop_style[] = "PropMap";
 static const char muf_v_style[] = "MUFMap";
@@ -278,17 +281,55 @@ const float MHz, char query[], char dfn[], char nfn[], size_t qdn_len)
         return (ok);
 }
 
+/* download both maps. args are query url, day and night file names.
+ * N.B. runs on the map_job thread so it must not draw.
+ */
+static bool downloadQueryMaps (const BGJobArgs &args)
+{
+        const std::string &url = args[0], &dfn = args[1], &nfn = args[2];
+
+        // use temp names until both are complete
+        const std::string d_tmp = dfn + ".job", n_tmp = nfn + ".job";
+        bool ok = false;
+
+        WiFiClient client;
+        client.setTimeout(VOACAP_TIMEOUT_MS);
+        if (client.connect(backend_host, backend_port)) {
+            Serial.printf ("running %s\n", url.c_str());
+            httpHCGET (client, backend_host, url.c_str());
+            char x_len[100];
+            if (httpSkipHeader (client, "X-2Z-lengths: ", x_len, sizeof(x_len))) {
+                long l1, l2;
+                if (sscanf (x_len, "%ld %ld", &l1, &l2) == 2) {
+                    ok = downloadZFile (client, d_tmp.c_str(), l1);
+                    if (ok && !downloadZFile (client, n_tmp.c_str(), l2)) {
+                        unlinkOurs (d_tmp.c_str());
+                        ok = false;
+                    }
+                } else {
+                    Serial.printf ("%s: bogus multipart: '%s'\n", url.c_str(), x_len);
+                }
+            } else {
+                Serial.printf ("%s: header failed\n", url.c_str());
+            }
+            client.stop();
+        } else {
+            Serial.printf ("%s: connection failed\n", url.c_str());
+        }
+
+        return (ok && rename ((our_dir+d_tmp).c_str(), (our_dir+dfn).c_str()) == 0
+                   && rename ((our_dir+n_tmp).c_str(), (our_dir+nfn).c_str()) == 0);
+}
+
 /* install maps that require a query, spreading load across current hour if possible.
  * page is the fetch*.pl CGI handler, we add the query here based on current circumstances.
  * clean style cache of any older than max_age.
- * return whether ok
+ * return BGJ_OK if installed, BGJ_BUSY if still downloading else BGJ_FAILED.
  */
-static bool installQueryMaps (const char *page, const char *msg, const char *style, const float MHz,
-long max_age)
+static BGJobState installQueryMaps (const char *page, const char *style, const float MHz, long max_age)
 {
-        // fresh start
-        invalidatePixels();
-        (void) cleanCache (style, 2*max_age);           // don't hammer immediately
+        if (!map_job.waiting)
+            (void) cleanCache (style, 2*max_age);           // don't hammer immediately
 
         // get user clock time
         time_t t = nowWO();
@@ -329,51 +370,33 @@ long max_age)
              }
         }
 
-        if (ok) {
-            Serial.printf ("%s: using local D and N files\n", style);
-        } else {
-            // download new twin voacap maps
-            Serial.printf ("%s: downloading fresh D and N files\n", style);
-            updateClocks(false);
+        if (!ok) {
 
             // belt-and-braces: honor VOACAP rate limit before any network I/O
-            time_t now = myNow();
-            if (voacapThrottled(now)) {
-                long since = (long)(now - lastVOACAPAttempt());
-                Serial.printf ("VOACAP: %s throttled in installQueryMaps (%ld s since last)\n",
-                               style, since);
-                mapMsg (3000, "Server Busy Please Wait");
-                return false;          // caller will schedule via nextVOACAPRetry()
-            }
-            noteVOACAPAttempt(now);
-
-            WiFiClient client;
-            client.setTimeout(VOACAP_TIMEOUT_MS);
-            if (client.connect(backend_host, backend_port)) {
-                mapMsg (0, "%s", msg);
-                char url[2*QBUFLEN];
-                snprintf (url, sizeof(url), "/%s?%s", page, query);
-                Serial.printf ("running %s\n", url);
-                httpHCGET (client, backend_host, url);
-                char x_len[100];
-                if (httpSkipHeader (client, "X-2Z-lengths: ", x_len, sizeof(x_len))) {
-                    long l1, l2;
-                    if (sscanf (x_len, "%ld %ld", &l1, &l2) == 2) {
-                        ok = downloadZFile (client, q_dfn, l1) && downloadZFile (client, q_nfn, l2);
-                    } else {
-                        Serial.printf ("%s: bogus multipart: '%s'\n", page, x_len);
-                    }
-                } else {
-                    Serial.printf ("%s: header failed\n", page);
+            if (!map_job.waiting) {
+                time_t now = myNow();
+                if (voacapThrottled(now)) {
+                    long since = (long)(now - lastVOACAPAttempt());
+                    Serial.printf ("VOACAP: %s throttled in installQueryMaps (%ld s since last)\n",
+                                   style, since);
+                    invalidatePixels();
+                    mapMsg (0, "Server Busy Please Wait");
+                    return (BGJ_FAILED);    // caller will schedule via nextVOACAPRetry()
                 }
-                client.stop();
-            } else {
-                Serial.printf ("%s: connection failed\n", page);
+                noteVOACAPAttempt(now);
+                Serial.printf ("%s: downloading fresh D and N files\n", style);
             }
+
+            // download new twin voacap maps
+            std::string url = std::string("/") + page + "?" + query;
+            if (bgJobRun (map_job, q_dfn, downloadQueryMaps, {url, q_dfn, q_nfn}) == BGJ_BUSY)
+                return (BGJ_BUSY);
         }
 
         // install if ok
+        invalidatePixels();
         if (ok) {
+            Serial.printf ("%s: using local D and N files\n", style);
             day_fp = fopenOurs (q_dfn, "r");
             night_fp = fopenOurs (q_nfn, "r");
             ok = installFilePixels (q_dfn, q_nfn);
@@ -381,9 +404,9 @@ long max_age)
 
         // check again
         if (!ok)
-            mapMsg (3000, "%s: fail", style);
+            mapMsg (0, "%s: fail", style);
 
-        return (ok);
+        return (ok ? BGJ_OK : BGJ_FAILED);
 }
 
 
@@ -404,15 +427,12 @@ bool staleMapRefreshed (void)
 
 /* download a map file in the background: inflate into a temp file then rename it into place,
  * so a map already in use stays intact.
- * N.B. runs on the background thread so it must not draw.
+ * N.B. runs on the background and map_job threads so it must not draw; each needs its own tmp_suffix.
  */
-static bool bgDownloadMap (const char *fn_path, const char *url, int min_size, int to_ms)
+static bool downloadMap (const char *fn_path, const char *url, const char *tmp_suffix)
 {
-        (void) min_size;
-        (void) to_ms;
-
         bool ok = false;
-        std::string tmp = std::string(fn_path) + ".bg";
+        std::string tmp = std::string(fn_path) + tmp_suffix;
         WiFiClient client;
         if (client.connect(backend_host, backend_port)) {
             httpHCGET (client, backend_host, url);
@@ -437,11 +457,29 @@ static bool bgDownloadMap (const char *fn_path, const char *url, int min_size, i
         return (ok);
 }
 
-/* open the given CoreMaps RGB565 BMP file, downloading fresh if absent or too old.
- * once the background thread is keeping it fresh, one at most 2*max_age old is used while it catches up.
- * if ok, return open FILE* positioned at first pixel, else return NULL.
+static bool bgDownloadMap (const char *fn_path, const char *url, int min_size, int to_ms)
+{
+        (void) min_size;
+        (void) to_ms;
+        return (downloadMap (fn_path, url, ".bg"));
+}
+
+/* download each map file named in args.
+ * N.B. runs on the map_job thread so it must not draw.
  */
-static FILE *openMapFile (CoreMaps cm, const char *filename, const char *title)
+bool downloadFileMaps (const BGJobArgs &args)
+{
+        for (const std::string &fn : args)
+            if (!downloadMap ((our_dir + fn).c_str(), ("/maps/" + fn + ".z").c_str(), ".job"))
+                return (false);
+        return (true);
+}
+
+/* open the given CoreMaps RGB565 BMP file if present and not too old.
+ * once the background thread is keeping it fresh, one at most 2*max_age old is used while it catches up.
+ * if ok, return open FILE* positioned at first pixel, else return NULL if it must be downloaded.
+ */
+static FILE *openMapFile (CoreMaps cm, const char *filename)
 {
         // trust but verify
         bool ok = true;
@@ -510,38 +548,11 @@ static FILE *openMapFile (CoreMaps cm, const char *filename, const char *title)
             }
         }
 
-        // if no good, try downloading unless CM_USER
-        if (!ok) {
-
-            // start over
-            if (fp) {
-                fclose(fp);
-                fp = NULL;
-                unlinkOurs(filename);
-            }
-
-            if (cm != CM_USER) {
-
-                // download and open again if success
-                WiFiClient client;
-                if (client.connect(backend_host, backend_port)) {
-                    // show message for larger images
-                    if (BUILD_W * pan_zoom.zoom > 4800)
-                        mapMsg (0, "%s", title);
-                    Serial.printf ("downloading %s\n", url);
-                    httpHCGET (client, backend_host, url);
-                    char c_l[100];
-                    if (httpSkipHeader (client, "Content-Length: ", c_l, sizeof(c_l)) &&
-                                                    downloadZFile (client, filename, atol(c_l)))
-                        fp = fopenOurs (filename, "r");
-                    client.stop();
-                    if (fp)
-                        (void) bgWant (fn_path.c_str(), url, bgDownloadMap, max_age, 0, 0, false);
-                }
-
-                if (!fp)
-                    mapMsg (1000, "%s: download failed", title);
-            }
+        // start over if no good
+        if (!ok && fp) {
+            fclose(fp);
+            fp = NULL;
+            unlinkOurs(filename);
         }
 
         // return result, open if good or closed if not
@@ -640,66 +651,71 @@ bool allWebMapImagesOk (void)
 
 /* install maps for the given CoreMap that are just files maintained on the server, no update query required.
  * Download only if absent or stale.
- * return whether ok
+ * return BGJ_OK if installed, BGJ_BUSY if still downloading else BGJ_FAILED.
  */
-static bool installFileMaps (CoreMaps cm)
+static BGJobState installFileMaps (CoreMaps cm)
 {
         // confirm core_map is one of the file styles
         if (!CM_ISFILE(cm))
             fatalError ("installFileMaps(%d) invalid", cm);        // does not return
 
-        // create names and titles
+        // create names
         const char *style = cm_info[cm].name;
         char dfile[100];
         char nfile[100];
-        char dtitle[NV_COREMAPSTYLE_LEN+10];
-        char ntitle[NV_COREMAPSTYLE_LEN+10];
-
         mkMapFilenames (cm, dfile, nfile, pan_zoom.zoom, sizeof(dfile));
-        snprintf (dtitle, NV_COREMAPSTYLE_LEN+10, "%s D map", style);
-        snprintf (ntitle, NV_COREMAPSTYLE_LEN+10, "%s N map", style);
 
         // fresh start
-        invalidatePixels();
         installed_stale = false;
-        if (!hostUnreachable (backend_host))                    // keep old maps to fall back on while down
+        if (!map_job.waiting && !hostUnreachable (backend_host))   // keep old maps to fall back on while down
             (void) cleanCache (style, 2*cm_info[cm].max_age);     // don't hammer immediately
-        if (day_fp)
-            fclose(day_fp);
-        if (night_fp)
-            fclose(night_fp);
 
-        // open each file, downloading if newer or not found locally
-        day_fp = openMapFile (cm, dfile, dtitle);
-        night_fp = openMapFile (cm, nfile, ntitle);
+        // open each file, downloading if not found locally or too old
+        FILE *dfp = openMapFile (cm, dfile);
+        FILE *nfp = openMapFile (cm, nfile);
+        if ((!dfp || !nfp) && cm != CM_USER) {
+            BGJobArgs need;
+            if (dfp)
+                fclose (dfp);
+            else
+                need.push_back (dfile);
+            if (nfp)
+                fclose (nfp);
+            else
+                need.push_back (nfile);
+            if (bgJobRun (map_job, dfile, downloadFileMaps, need) == BGJ_BUSY)
+                return (BGJ_BUSY);
+            invalidatePixels();
+            mapMsg (0, "%s: download failed", style);
+            return (BGJ_FAILED);
+        }
 
         // install pixels
-        return (installFilePixels (dfile, nfile));
+        invalidatePixels();
+        day_fp = dfp;
+        night_fp = nfp;
+        return (installFilePixels (dfile, nfile) ? BGJ_OK : BGJ_FAILED);
 }
 
 /* install fresh core_map.
- * return whether ok
- * N.B. drain pending clicks that may have accumulated during slow downloads.
+ * return BGJ_OK if installed, BGJ_BUSY if its files are still downloading else BGJ_FAILED.
+ * while busy the previous map stays up, scaled to fit if zoom changed; call again when mapJobDone().
  */
-bool installFreshMaps()
+BGJobState installFreshMaps()
 {
-        char s[NV_COREMAPSTYLE_LEN];
-        char msg[100];
-        snprintf (msg, sizeof(msg), "Calculating %s...", getCoreMapStyle(core_map, s));
-
-        bool ok = false;
+        BGJobState st = BGJ_FAILED;
 
         switch (core_map) {
         case CM_PMTOA:
-            ok = installQueryMaps ("fetchVOACAP-TOA.pl", msg, prop_style,
+            st = installQueryMaps ("fetchVOACAP-TOA.pl", prop_style,
                                 propBand2MHz(cm_info[CM_PMTOA].band), cm_info[CM_PMTOA].max_age);
             break;
         case CM_PMREL:
-            ok = installQueryMaps ("fetchVOACAPArea.pl", msg, prop_style,
+            st = installQueryMaps ("fetchVOACAPArea.pl", prop_style,
                                 propBand2MHz(cm_info[CM_PMREL].band), cm_info[CM_PMREL].max_age);
             break;
         case CM_MUF_V:
-            ok = installQueryMaps ("fetchVOACAP-MUF.pl", msg, muf_v_style, 0, cm_info[CM_MUF_V].max_age);
+            st = installQueryMaps ("fetchVOACAP-MUF.pl", muf_v_style, 0, cm_info[CM_MUF_V].max_age);
             break;
         case CM_COUNTRIES:
         case CM_TERRAIN:
@@ -711,15 +727,34 @@ bool installFreshMaps()
         case CM_WX:
 	case CM_TROPO:
         case CM_USER:
-            ok = installFileMaps (core_map);
+            st = installFileMaps (core_map);
             break;
         case CM_N:              // lint
             break;
         }
 
-        drainTouch();
+        map_job.waiting = st == BGJ_BUSY;
+        if (map_job.waiting) {
+            char s[NV_COREMAPSTYLE_LEN];
+            mapMsg (0, "%s %s...", CM_ISFILE(core_map) ? "Downloading" : "Calculating",
+                                getCoreMapStyle(core_map, s));
+        }
 
-        return (ok);
+        return (st);
+}
+
+/* return whether installFreshMaps() is waiting for a download
+ */
+bool mapPending (void)
+{
+        return (map_job.waiting);
+}
+
+/* return whether the download installFreshMaps() was waiting for has finished, so it's worth calling again
+ */
+bool mapJobDone (void)
+{
+        return (map_job.waiting && map_job.state != BGJ_BUSY);
 }
 
 /* init core_map from NV, or set a default

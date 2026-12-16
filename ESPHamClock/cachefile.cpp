@@ -1,6 +1,7 @@
 #include <utime.h>
 #include <pthread.h>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "HamClock.h"
@@ -148,7 +149,7 @@ int to_ms)
     return (ok);
 }
 
-static bool bgDownloadCacheFile (const char *fn_path, const char *url, int min_size, int to_ms)
+bool bgDownloadCacheFile (const char *fn_path, const char *url, int min_size, int to_ms)
 {
     return (downloadCacheFile (fn_path, "bg.", url, min_size, to_ms));
 }
@@ -328,6 +329,32 @@ bool force)
 void bgFetchNow (const char *fn_path, const char *url, BGDownload dl, int max_age)
 {
     (void) bgNote (fn_path, url, dl, max_age, 0, 0, 2);
+}
+
+/* run fn(args) now on its own thread to make what key names, for results the user is waiting to see: the
+ * background thread above may be busy with other files, and downloading here would freeze the display.
+ * call again with the same key if its files are still missing when job is no longer BGJ_BUSY.
+ * return BGJ_BUSY if fn or an earlier request is running, else BGJ_FAILED if fn just ran for key in vain.
+ * N.B. fn must not draw nor use anything the main thread might change.
+ */
+BGJobState bgJobRun (BGJob &job, const std::string &key, BGJobFn fn, const BGJobArgs &args)
+{
+    if (job.state != BGJ_BUSY) {
+        bool tried = job.waiting && job.state != BGJ_IDLE && job.key == key;
+        job.state = BGJ_IDLE;
+        if (tried) {
+            job.waiting = false;
+            return (BGJ_FAILED);
+        }
+        job.key = key;
+        job.state = BGJ_BUSY;
+        std::thread ([&job, fn, args] {
+            on_bg_thread = true;
+            job.state = fn (args) ? BGJ_OK : BGJ_FAILED;
+        }).detach();
+    }
+    job.waiting = true;
+    return (BGJ_BUSY);
 }
 
 /* if fn_path was written at or after since and has changed since *mtime, return its contents in a
