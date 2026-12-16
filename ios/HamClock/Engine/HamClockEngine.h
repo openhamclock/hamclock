@@ -50,6 +50,11 @@ bool hc_engine_start (const char *data_dir, const char *backend);
  */
 void hc_engine_set_location (double lat, double lng);
 
+/* Draw at this size from the next run on: 1600 (x960), 2400 (x1440) or 3200 (x1920) pixels wide. Without
+ * it, 1600.
+ */
+void hc_engine_set_size (int width);
+
 /* Let devices on the local network connect. Servers already running keep the address they listen on:
  * follow it with hc_engine_restart().
  */

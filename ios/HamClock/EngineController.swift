@@ -22,6 +22,13 @@ final class EngineController: ObservableObject {
 
     var networkName: String { UserDefaults.standard.string(forKey: "mdns_name") ?? "hamclock" }
     var backend: String { UserDefaults.standard.string(forKey: "backend_host") ?? Self.defaultBackend }
+    /// the width HamClock draws at: 1600 (x960), 2400 (x1440) or 3200 (x1920) pixels
+    var displayWidth: Int {
+        let saved = UserDefaults.standard.integer(forKey: "display_width")
+        return saved > 0 ? saved : Self.defaultDisplayWidth
+    }
+    /// closest to the screens' own pixels
+    static let defaultDisplayWidth = UIDevice.current.userInterfaceIdiom == .pad ? 2400 : 1600
     /// same default as the Android and Vega apps; HamClock's built-in default server is gone
     static let defaultBackend = "ohb.hamclock.app:80"
 
@@ -38,6 +45,7 @@ final class EngineController: ObservableObject {
     func start(latitude: Double?, longitude: Double?) {
         hc_set_platform_handlers(hcOpenURL, hcClipboard, hcFetch)
         hc_engine_set_lan(lanAccess)
+        hc_engine_set_size(Int32(displayWidth))
         if let latitude = latitude, let longitude = longitude {
             hc_engine_set_location(latitude, longitude)
         }
@@ -92,6 +100,14 @@ final class EngineController: ObservableObject {
             restart()
         }
         return nil
+    }
+
+    /// HamClock restarts if it changed
+    func setDisplayWidth(_ width: Int) {
+        guard width != displayWidth else { return }
+        UserDefaults.standard.set(width, forKey: "display_width")
+        hc_engine_set_size(Int32(width))
+        restart()
     }
 
     private static func check(_ which: Int32, _ typed: String) -> (Bool, String) {

@@ -6,7 +6,8 @@ running on a thread inside the app, shown full screen in a `WKWebView`. It is th
 orientation: when the screen turns, the view resizes and HamClock's page re-fits itself. Pinch to zoom.
 
 The gear button (drag it out of the way), or a double tap with two fingers, opens the settings panel:
-LAN access with QR codes, network name, backend server, station location, and HamClock's Setup.
+LAN access with QR codes, network name, backend server, display resolution, station location, and
+HamClock's Setup.
 
 ```
 ios/
@@ -14,7 +15,9 @@ ios/
   HamClock/                   Swift app: engine controller and its settings, icon, privacy manifest
   HamClock/UI/                main screen (WKWebView) and the settings panel, after Android's and Vega's
   HamClock/Services/          location, Bonjour
-  HamClock/Engine/            C++ host: runs hamclock_main() in-process, restarts, servers, HTTPS hand-off
+  HamClock/Engine/            C++ host: runs hamclock_main() in-process, restarts, servers, HTTPS hand-off.
+                              HamClock itself is built once per display size, into the frameworks
+                              HCEngine1600, HCEngine2400 and HCEngine3200 (hc_ios_engine.h)
 ../vega/hcengine/kepler/engine  a few files shared with the Vega app, see project.yml
 ../.github/workflows/ios.yml  builds on a Mac in the cloud and uploads to TestFlight
 ```
@@ -56,13 +59,13 @@ In Safari open <https://developer.apple.com/account>, tap **Membership details**
 
 ### 3. Choose a bundle ID and register the app
 
-Pick a unique name in reverse-domain style, such as `com.yourcall.hamclock`
-(it can't be `org.openhamclock.hamclock`, which belongs to the Android listing).
+The OpenHamClock app is `org.openhamclock.hamclock`, the same ID as on Android. For your own build pick
+another unique name in reverse-domain style, such as `com.yourcall.hamclock`: an ID belongs to one Apple account.
 
 1. <https://developer.apple.com/account> > **Certificates, Identifiers & Profiles** > **Identifiers** > **+** >
    **App IDs** > **App** > Continue. Description `HamClock`, Bundle ID **Explicit** with your name. Register.
 2. <https://appstoreconnect.apple.com> > **Apps** > **+** > **New App**. Platform **iOS**, name (must be
-   unique on the App Store; `HamClock` is probably taken, use something like `HamClock by YourCall`; for
+   unique on the App Store; the OpenHamClock app is `HamClock by OHB Team`, so use something like `HamClock by YourCall`; for
    TestFlight the name is only shown to your testers), language, the bundle ID from step 1, and any SKU
    (e.g. `hamclock-ios`). Create.
 
@@ -99,7 +102,7 @@ Fork <https://github.com/openhamclock/hamclock> and put this branch in your fork
    A push to a branch whose name starts with `ios` only compiles and runs the app in a simulator (no
    secrets needed); its `compile-log` artifact has screenshots. Once `ios.yml` is on your fork's default
    branch you can also use **Actions** > **iOS** > **Run workflow** and tick **Upload to TestFlight**.
-2. The `compile` job takes roughly 10 to 25 minutes (the engine is about 130 C++ files), then `testflight`
+2. The `compile` job takes roughly 25 to 60 minutes (the engine is about 130 C++ files, built three times), then `testflight`
    archives, signs and uploads. If something fails, open the run and download the log artifact.
 3. In App Store Connect > your app > **TestFlight**, the build shows "Processing" for a few minutes, then
    you may be asked the export-compliance question (the app declares that it uses no non-exempt
@@ -132,7 +135,6 @@ xcodegen generate && open HamClock.xcodeproj
 
 ## Not done yet
 
-- One engine size (1600x960), scaled to the screen; the Android and Vega apps offer two larger ones.
 - Not yet run on a real device: expect a round or two of fixes after the first TestFlight build.
 - Before an App Store release: the privacy details there must say that location is sent to the backend
   server for weather (`wx.cpp`).

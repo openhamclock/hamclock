@@ -267,6 +267,7 @@ private struct SettingsPage: View {
     @ObservedObject private var location = LocationService.shared
     @State private var name = EngineController.shared.networkName
     @State private var backend = EngineController.shared.backend
+    @State private var width = EngineController.shared.displayWidth
     @State private var nameError: String?
     @State private var backendError: String?
     @State private var locationNote = ""
@@ -293,6 +294,19 @@ private struct SettingsPage: View {
                     isError: backendError != nil) {
                 field(EngineController.defaultBackend, $backend, label: "Backend Server")
                     .keyboardType(.URL)
+            }
+
+            section("Display Resolution",
+                    help: "Higher resolutions are sharper but use more battery and memory. "
+                        + "HamClock restarts if you change it.",
+                    isError: false) {
+                HStack(spacing: 8) {
+                    ForEach([1600, 2400, 3200], id: \.self) { w in
+                        Button("\(String(w))x\(String(w * 3 / 5))") { width = w }
+                            .buttonStyle(PanelButton(selected: w == width, compact: true))
+                            .accessibilityAddTraits(w == width ? .isSelected : [])
+                    }
+                }
             }
 
             section("Station Location", help: locationHelp, isError: false) {
@@ -373,6 +387,8 @@ private struct SettingsPage: View {
         nameError = engine.setNetworkName(name)
         guard nameError == nil else { return }
         backendError = engine.setBackend(backend)
-        if backendError == nil { back() }
+        guard backendError == nil else { return }
+        engine.setDisplayWidth(width)
+        back()
     }
 }

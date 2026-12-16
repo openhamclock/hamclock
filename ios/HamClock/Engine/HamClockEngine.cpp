@@ -12,7 +12,7 @@
  *             HamClock's own wait loops (delay()).
  *   links     hamclock_open_url_hook -> the app opens Safari.
  *   paste     hamclock_get_clipboard_hook -> the app reads the clipboard.
- *   HTTPS     platform_connect_http(): the curl command is parsed here and the app fetches it
+ *   HTTPS     connectHttp(): the curl command is parsed here and the app fetches it
  *             with URLSession, writing the body into a pipe that HamClock reads like curl's
  *             output (same design as Android's).
  *
@@ -20,6 +20,10 @@
  * another app has one. The servers are reachable from this device only, unless LAN access is on
  * (hc_ios_sockets.cpp). iOS may take them away while the app is suspended; the app then restarts
  * HamClock when it comes back to the foreground (EngineController.swift).
+ *
+ * HamClock's drawing size is fixed when it is compiled, so there is one framework per size
+ * (hc_ios_engine.h). A new size is loaded between two runs, as in the Vega app; the old one stays in
+ * memory, because some of its threads may still be ending.
  *
  * Shared with the Vega app (../../../vega/hcengine/kepler/engine): port choice, LAN filter, the
  * location lookup before the first Setup, and the checks on what the user types in Settings.
@@ -29,17 +33,20 @@
 
 #include "EngineHost.h"         // vega
 #include "PortPick.h"           // vega
+#include "hc_ios_engine.h"
 #include "hc_ios_sockets.h"
 
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <filesystem>
+#include <map>
 #include <mutex>
 #include <string>
 #include <vector>
 
 #include <arpa/inet.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -53,7 +60,16 @@
 #include <pthread/qos.h>
 #endif
 
-#include "HamClock.h"           // last: its byte macro breaks standard headers
+extern const char *hc_version;          // ESPHamClock/version.cpp
+
+// hc_ios_sockets.cpp
+extern "C" int hc_ios_bind (int fd, const struct sockaddr *addr, socklen_t len);
+extern "C" int hc_ios_accept (int fd, struct sockaddr *addr, socklen_t *len);
+
+// %d: the display size's width
+#if !defined(HC_ENGINE_LIB)
+#define HC_ENGINE_LIB   "@executable_path/Frameworks/HCEngine%d.framework/HCEngine%d"
+#endif
 
 namespace {
 
@@ -74,6 +90,8 @@ bool clear_cache = false;               // the backend changed
 bool have_location = false;             // set by hc_engine_set_location(), used once
 double location_lat, location_lng;
 
+std::atomic<int> display_width {1600};                  // for the next run
+std::atomic<const HcIosEngine *> hamclock {nullptr};    // HamClock at the current run's size
 std::atomic<int> state {HC_STATE_IDLE};
 std::atomic<int> live_port {0};
 std::atomic<int> rest_port {0};
@@ -140,30 +158,6 @@ void clearCache()
         std::filesystem::remove_all (p, ec);
 }
 
-/* use the device's clock unless the user chose NTP, GPSD or NMEA time; as the Android app does */
-void presetTimeSource()
-{
-    uint8_t ntp = 0, gpsd = 0, nmea = 0;
-    bool gps_time = (NVReadUInt8 (NV_USEGPSD, &gpsd) && (gpsd & 0x1))
-                 || (NVReadUInt8 (NV_USENMEA, &nmea) && (nmea & 0x1));
-    if (!NVReadUInt8 (NV_NTPSET, &ntp) || (ntp == 0 && !gps_time))
-        NVWriteUInt8 (NV_NTPSET, 2);        // NTPSC_OS, "Computer"
-}
-
-/* make the device's location HamClock's DE, as the Android app does */
-void presetLocation (double lat, double lng)
-{
-    LatLong ll;
-    ll.lat_d = lat;
-    ll.lng_d = lng;
-    ll.normalize();
-    NVWriteFloat (NV_DE_LAT, ll.lat_d);
-    NVWriteFloat (NV_DE_LNG, ll.lng_d);
-    setNVMaidenhead (NV_DE_GRID, ll);
-    setTZAuto (de_tz);
-    NVWriteTZ (NV_DE_TZ, de_tz);
-}
-
 void runOnce (const std::vector<std::string> &args)
 {
     // HamClock keeps our_argv and edits its strings in place on restart, so give it its own
@@ -173,18 +167,47 @@ void runOnce (const std::vector<std::string> &args)
         av[i] = strdup (args[i].c_str());
     av[args.size()] = nullptr;
 
-    hamclock_stop_requested = false;
+    const HcIosEngine *hc = hamclock;
+    *hc->stop_requested = false;
     {
         // a restart asked for while the arguments were being made up
         std::lock_guard<std::mutex> lk (mu);
         if (app_restart)
-            hamclock_stop_requested = true;
+            *hc->stop_requested = true;
     }
     try {
-        (void) hamclock_main ((int) args.size(), av);
+        (void) hc->run ((int) args.size(), av);
     } catch (const EngineStop &) {
         // restart, exit or stop: the hooks below have said which
     }
+}
+
+extern const HcIosHost host;
+
+/* use HamClock at this display size from now on. on failure the one loaded before, if any, stays */
+void loadSize (int width)
+{
+    static std::map<int, const HcIosEngine *> loaded;
+    const HcIosEngine *&hc = loaded[width];
+    if (!hc) {
+        char path[200];
+        snprintf (path, sizeof(path), HC_ENGINE_LIB, width, width);
+        void *lib = dlopen (path, RTLD_NOW | RTLD_LOCAL);
+        auto entry = lib ? (decltype (&hc_ios_engine)) dlsym (lib, "hc_ios_engine") : nullptr;
+        if (!entry) {
+            printf ("iOS: display size %d: %s\n", width, dlerror());
+            return;
+        }
+        hc = entry (&host);
+    }
+    hamclock = hc;
+}
+
+/* end the current run from inside HamClock, see ArduinoLib/Arduino.h */
+void requestStop()
+{
+    if (const HcIosEngine *hc = hamclock)
+        *hc->stop_requested = true;
 }
 
 void *engineMain (void *)
@@ -193,41 +216,40 @@ void *engineMain (void *)
     {
         std::lock_guard<std::mutex> lk (mu);
         args = appArgs (false);
-        our_dir = data_dir + "/";
     }
 
     for (;;) {
 
+        loadSize (display_width);
+
         bool clear, located;
-        double lat, lng;
+        double lat_lng[2];
         std::string be;
         {
             std::lock_guard<std::mutex> lk (mu);
             clear = clear_cache;
             located = have_location;
-            lat = location_lat;
-            lng = location_lng;
+            lat_lng[0] = location_lat;
+            lat_lng[1] = location_lng;
             be = backend;
             clear_cache = have_location = false;
         }
         if (clear)
             clearCache();
-        presetTimeSource();
-        if (located)
-            presetLocation (lat, lng);
-        else
-            for (const std::string &note : hcengine::firstRunPresets (data_dir, be))   // if none yet
-                printf ("iOS: %s\n", note.c_str());
 
-        setPorts (args);
-        ++generation;
-        state = HC_STATE_RUNNING;
+        if (const HcIosEngine *hc = hamclock) {
+            hc->prepare (data_dir, be, located ? lat_lng : nullptr);
+            setPorts (args);
+            ++generation;
+            state = HC_STATE_RUNNING;
 
-        runOnce (args);
+            runOnce (args);
 
-        live_port = rest_port = 0;
-        state = HC_STATE_RESTARTING;
-        hc_ios_retire_listeners();
+            live_port = rest_port = 0;
+            state = HC_STATE_RESTARTING;
+            hc->finish();
+            hc_ios_retire_listeners();
+        }
 
         std::unique_lock<std::mutex> lk (mu);
         if (hc_restart) {
@@ -238,7 +260,7 @@ void *engineMain (void *)
             continue;
         }
         if (!app_restart) {
-            // HamClock exited; wait for the app to start it again
+            // HamClock exited, or could not be loaded; wait for the app to start it again
             state = HC_STATE_STOPPED;
             ++generation;
             cv.wait (lk, [] { return app_restart; });
@@ -252,7 +274,7 @@ void *engineMain (void *)
 }
 
 
-/* hooks HamClock calls, see ArduinoLib/Arduino.h */
+/* what HamClock calls, see hc_ios_engine.h */
 
 void restartHook (char *argv[])
 {
@@ -265,7 +287,7 @@ void restartHook (char *argv[])
                 hc_restart_args.push_back (argv[i]);
         hc_restart = true;
     }
-    hamclock_stop_requested = true;
+    requestStop();
     if (hc_on_engine_thread())
         throw EngineStop();
     // another HamClock thread: the engine thread ends the run at its next delay() or loop()
@@ -286,7 +308,7 @@ void exitHook()
         std::lock_guard<std::mutex> lk (mu);
         hc_restart = false;
     }
-    hamclock_stop_requested = true;
+    requestStop();
     if (hc_on_engine_thread())
         throw EngineStop();
     // another thread: doExit() goes on to wait in wdDelay(), and the engine thread ends the run
@@ -339,19 +361,11 @@ std::string curlOption (const std::string &cmd, const char *flag)
     return (cmd.substr (start, end == std::string::npos ? std::string::npos : end - start));
 }
 
-} // namespace
-
-bool hc_on_engine_thread (void)
-{
-    return (started && pthread_equal (pthread_self(), engine_thread));
-}
-
-
 /* HamClock's HTTPS (WiFiClient::connectCommand under _IS_IOS): parse the curl command, have the
  * app fetch it, and hand HamClock the read end of a pipe that gets the body.
  * HamClock's commands carry the URL, -A user agent and at most one -H header.
  */
-extern "C" bool platform_connect_http (const char *cmd, int *read_fd)
+bool connectHttp (const char *cmd, int *read_fd)
 {
     if (!cmd || !read_fd)
         return (false);
@@ -388,6 +402,17 @@ extern "C" bool platform_connect_http (const char *cmd, int *read_fd)
     return (true);
 }
 
+const HcIosHost host = {
+    restartHook, stopHook, exitHook, openURLHook, clipboardHook, connectHttp, hc_ios_bind, hc_ios_accept
+};
+
+} // namespace
+
+bool hc_on_engine_thread (void)
+{
+    return (started && pthread_equal (pthread_self(), engine_thread));
+}
+
 
 extern "C" void hc_set_platform_handlers (hc_open_url_fn open_url, hc_clipboard_fn clipboard,
                                           hc_fetch_fn fetch)
@@ -409,12 +434,6 @@ extern "C" bool hc_engine_start (const char *dir, const char *backend_hostport)
 
     // writes to a closed socket or pipe must return EPIPE, not kill the app
     signal (SIGPIPE, SIG_IGN);
-
-    hamclock_restart_hook = restartHook;
-    hamclock_stop_hook = stopHook;
-    hamclock_exit_hook = exitHook;
-    hamclock_open_url_hook = openURLHook;
-    hamclock_get_clipboard_hook = clipboardHook;
 
     pthread_attr_t attr;
     pthread_attr_init (&attr);
@@ -447,7 +466,7 @@ extern "C" void hc_engine_restart (bool open_setup, const char *backend_hostport
         app_open_setup = open_setup;
         hc_restart = false;
     }
-    hamclock_stop_requested = true;
+    requestStop();
     cv.notify_all();
 }
 
@@ -457,6 +476,11 @@ extern "C" void hc_engine_set_location (double lat, double lng)
     location_lat = lat;
     location_lng = lng;
     have_location = true;
+}
+
+extern "C" void hc_engine_set_size (int width)
+{
+    display_width = width == 2400 || width == 3200 ? width : 1600;
 }
 
 extern "C" void hc_engine_set_lan (bool on)

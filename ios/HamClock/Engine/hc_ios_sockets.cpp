@@ -1,5 +1,5 @@
-/* HamClock's TCP servers inside the iOS app. hc_ios_prefix.h routes HamClock's bind() and accept()
- * here. Same job as the Vega app's SysWraps.cpp, which needs a linker option Apple's ld lacks:
+/* HamClock's TCP servers inside the iOS app. hc_ios_prefix.h and hc_ios_engine.h route HamClock's
+ * bind() and accept() here. Same job as the Vega app's SysWraps.cpp, which needs a linker option Apple's ld lacks:
  *
  *   bind    servers listen on 127.0.0.1 only, unless LAN access is on.
  *   accept  peers outside the allowed ranges are dropped (vega LanFilter.cpp: this device, plus
@@ -11,9 +11,6 @@
 
 #include "hc_ios_sockets.h"
 #include "EngineHost.h"         // vega: peerAllowed()
-
-#undef bind
-#undef accept
 
 #include <errno.h>
 #include <fcntl.h>

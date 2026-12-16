@@ -27,7 +27,7 @@ concurrency:
 jobs:
   compile:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       HC_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'org.example.hamclock' }}
       HC_TEAM_ID: ${{ vars.APPLE_TEAM_ID || 'ABCDE12345' }}
@@ -99,13 +99,23 @@ jobs:
             answers 8080/get_de.txt         # only once Setup is done
             xcrun simctl terminate "$udid" "$HC_BUNDLE_ID"
 
-            # the clock, with time for its data to arrive
+            # the clock, with time for its data to arrive. upright: at the largest display size
             for way in portrait landscape; do
-              [ $way = landscape ] && xcrun simctl install "$udid" landscape.app
-              xcrun simctl launch "$udid" "$HC_BUNDLE_ID"
+              args="-display_width 3200"
+              if [ $way = landscape ]; then
+                args=""
+                xcrun simctl install "$udid" landscape.app
+              fi
+              xcrun simctl launch "$udid" "$HC_BUNDLE_ID" $args
               answers 8080/get_de.txt
               sleep 90
               curl -fsS http://127.0.0.1:8080/get_de.txt
+              # the width HamClock drew at, from its own screenshot's header
+              case $device-$way in *-portrait) want=3200;; iPad-*) want=2400;; *) want=1600;; esac
+              curl -fsS -o drawn.bmp http://127.0.0.1:8080/get_capture.bmp
+              got=$(od -An -tu4 -j18 -N4 drawn.bmp | tr -d ' ')
+              echo "$device $way: drawn $got wide"
+              [ "$got" = $want ] || { echo "::error::expected $want"; exit 1; }
               xcrun simctl io "$udid" screenshot "$device-$way.png"
               xcrun simctl terminate "$udid" "$HC_BUNDLE_ID"
             done
@@ -126,7 +136,7 @@ jobs:
     needs: compile
     if: ${{ startsWith(github.ref, 'refs/tags/ios-v') || (github.event_name == 'workflow_dispatch' && inputs.upload) }}
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 100
     env:
       HC_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
       HC_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}

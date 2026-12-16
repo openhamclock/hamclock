@@ -16,11 +16,84 @@ settings:
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CLANG_CXX_LANGUAGE_STANDARD: c++17
+    CLANG_CXX_LIBRARY: libc++
+    GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+    CLANG_WARN_DOCUMENTATION_COMMENTS: NO
+    ENABLE_TESTABILITY: NO
+  configs:
+    Debug:
+      GCC_OPTIMIZATION_LEVEL: "1"
+    Release:
+      GCC_OPTIMIZATION_LEVEL: "2"
+      SWIFT_COMPILATION_MODE: wholemodule
+
+# HamClock's own source, built as its web-only (Live Web) variant, once per display size. The app loads
+# the one it needs: HamClock/Engine/hc_ios_engine.h
+targetTemplates:
+  HamClockEngine:
+    type: framework
+    platform: iOS
+    sources:
+      - path: ../ESPHamClock
+        includes:
+          - "*.cpp"
+          - "ArduinoLib/*.cpp"
+          - "wsServer/src/*.cpp"
+          - "zlib-hc/*.cpp"
+      - path: HamClock/Engine
+        includes:
+          - hc_ios_entry.cpp
+          - hc_ios_stubs.cpp
+      - path: ../vega/hcengine/kepler/engine
+        includes:
+          - FirstRunPresets.cpp
+    settings:
+      base:
+        PRODUCT_NAME: HCEngine${width}
+        PRODUCT_BUNDLE_IDENTIFIER: ${HC_BUNDLE_ID}.engine${width}
+        DEVELOPMENT_TEAM: ${HC_TEAM_ID}
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GCC_PREPROCESSOR_DEFINITIONS:
+          - $(inherited)
+          - _WEB_ONLY=1
+          - _CLOCK_${width}x${height}=1
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/HamClock/Engine
+          - $(SRCROOT)/../vega/hcengine/kepler/engine
+          - $(SRCROOT)/../ESPHamClock
+          - $(SRCROOT)/../ESPHamClock/ArduinoLib
+          - $(SRCROOT)/../ESPHamClock/wsServer/include
+          - $(SRCROOT)/../ESPHamClock/zlib-hc
+        # iOS forbids system(), fork(), popen(), exec*(): see hc_ios_prefix.h
+        OTHER_CPLUSPLUSFLAGS:
+          - $(inherited)
+          - -include
+          - $(SRCROOT)/HamClock/Engine/hc_ios_prefix.h
+        # nothing else, or the sizes could end up sharing C++ functions that differ between them
+        GCC_SYMBOLS_PRIVATE_EXTERN: YES
+        OTHER_LDFLAGS: -Wl,-exported_symbol,_hc_ios_engine
 
 targets:
+  HCEngine1600:
+    templates: [HamClockEngine]
+    templateAttributes: {width: "1600", height: "960"}
+  HCEngine2400:
+    templates: [HamClockEngine]
+    templateAttributes: {width: "2400", height: "1440"}
+  HCEngine3200:
+    templates: [HamClockEngine]
+    templateAttributes: {width: "3200", height: "1920"}
+
   HamClock:
     type: application
     platform: iOS
+    dependencies:
+      # in the app, but loaded only when needed
+      - {target: HCEngine1600, embed: true, link: false}
+      - {target: HCEngine2400, embed: true, link: false}
+      - {target: HCEngine3200, embed: true, link: false}
     sources:
       - path: HamClock
         excludes:
@@ -28,22 +101,14 @@ targets:
           - "Info.plist"
       - path: HamClock/Engine
         includes:
-          - "*.cpp"
+          - HamClockEngine.cpp
+          - hc_ios_mdns.cpp
+          - hc_ios_sockets.cpp
           - "*.h"
-      - path: ../ESPHamClock
-        includes:
-          - "*.cpp"
-          - "*.h"
-          - "ArduinoLib/*.cpp"
-          - "ArduinoLib/*.h"
-          - "wsServer/src/*.cpp"
-          - "wsServer/include/*.h"
-          - "zlib-hc/*.cpp"
-          - "zlib-hc/*.h"
+      - path: ../ESPHamClock/version.cpp
       # shared with the Vega app, see HamClock/Engine/HamClockEngine.cpp
       - path: ../vega/hcengine/kepler/engine
         includes:
-          - FirstRunPresets.cpp
           - LanFilter.cpp
           - PortPick.cpp
           - Settings.cpp
@@ -101,34 +166,9 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SWIFT_OBJC_BRIDGING_HEADER: HamClock/HamClock-Bridging-Header.h
         GENERATE_INFOPLIST_FILE: NO
-        # the engine: HamClock's own source, built as its web-only (Live Web) variant
-        CLANG_CXX_LANGUAGE_STANDARD: c++17
-        CLANG_CXX_LIBRARY: libc++
-        GCC_PREPROCESSOR_DEFINITIONS:
-          - $(inherited)
-          - _WEB_ONLY=1
-          - _CLOCK_1600x960=1
         HEADER_SEARCH_PATHS:
           - $(SRCROOT)/HamClock/Engine
           - $(SRCROOT)/../vega/hcengine/kepler/engine
-          - $(SRCROOT)/../ESPHamClock
-          - $(SRCROOT)/../ESPHamClock/ArduinoLib
-          - $(SRCROOT)/../ESPHamClock/wsServer/include
-          - $(SRCROOT)/../ESPHamClock/zlib-hc
-        # iOS forbids system(), fork(), popen(), exec*(): see hc_ios_prefix.h
-        OTHER_CPLUSPLUSFLAGS:
-          - $(inherited)
-          - -include
-          - $(SRCROOT)/HamClock/Engine/hc_ios_prefix.h
-        GCC_WARN_INHIBIT_ALL_WARNINGS: YES
-        CLANG_WARN_DOCUMENTATION_COMMENTS: NO
-        ENABLE_TESTABILITY: NO
-      configs:
-        Debug:
-          GCC_OPTIMIZATION_LEVEL: "1"
-        Release:
-          GCC_OPTIMIZATION_LEVEL: "2"
-          SWIFT_COMPILATION_MODE: wholemodule
 
 schemes:
   HamClock:
