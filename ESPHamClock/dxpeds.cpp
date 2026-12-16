@@ -533,7 +533,7 @@ static int qsDXPedStart (const void *v1, const void *v2)
  */
 static void freeDXPeds (void)
 {
-    if (dxp_ss.n_data > 0) {
+    if (dxpeds) {
         for (int i = 0; i < dxp_ss.n_data; i++) {
             DXPedEntry &de = dxpeds[i];
             free (de.date_str);
@@ -541,22 +541,21 @@ static void freeDXPeds (void)
             free (de.url);
             free (de.call);
             free (de.loc);
-            dxp_ss.n_data = 0;
         }
         free (dxpeds);
         dxpeds = NULL;
-        dxp_ss.n_data = 0;
     }
+    dxp_ss.n_data = 0;
 
-    if (n_credits > 0) {
+    if (credits) {
         for (int i = 0; i < n_credits; i++) {
             free (credits[i].name);
             free (credits[i].url);
         }
         free (credits);
         credits = NULL;
-        n_credits = 0;
     }
+    n_credits = 0;
 }
 
 /* first line is number of credits, followed by one line for name and for url.
@@ -574,12 +573,14 @@ static bool retrieveDXPCredits (FILE *fp)
     }
     n_credits = atoi (line);
     if (n_credits > 0) {
-        // malloc credits array
-        credits = (DXPCredit *) malloc (n_credits * sizeof(DXPCredit));
+        // calloc so partial reads leave remaining pointers NULL for freeDXPeds()
+        credits = (DXPCredit *) calloc (n_credits, sizeof(DXPCredit));
         if (!credits)
             fatalError ("No memory for %d DXPeds credits", n_credits);
-    } else
+    } else {
+        n_credits = 0;
         Serial.printf ("DXP: no credits??\n");
+    }
 
     // read each pair
     for (int i = 0; i < n_credits; i++) {
@@ -780,6 +781,11 @@ static bool checkActiveDXPeds (void)
     for (int i = 0; i < dxp_ss.n_data; i++) {
         DXPedEntry *cp = &dxpeds[i];
         if (cp->end_t <= now) {
+            free (cp->date_str);
+            free (cp->title);
+            free (cp->url);
+            free (cp->call);
+            free (cp->loc);
             memmove (cp, cp+1, (--dxp_ss.n_data - i) * sizeof(DXPedEntry));
             i -= 1;                             // examine new [i] again next loop
             any_past = true;
