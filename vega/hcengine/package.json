@@ -8,7 +8,7 @@
     "react-native.config.js"
   ],
   "scripts": {
-    "clean": "rm -rf node_modules buildinfo.json dist build",
+    "clean": "rm -rf node_modules buildinfo.json dist build generated CMakeUserPresets.json",
     "kepler-codegen": "keplerscript-turbomodule-api codegen src/turbo-modules/HcEngine.ts -o kepler/turbo-modules/ --new -s HcEngineTurboModule && npm-run-all clean-codegen-backups",
 	  "clean-codegen-backups": "rm -rf kepler/turbo-modules/HcEngine.cpp.bak kepler/turbo-modules/HcEngine.h.bak",
     "test": "jest --colors --passWithNoTests",
