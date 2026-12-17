@@ -83,8 +83,11 @@ jobs:
 
           # the simulator shares this Mac's network, so the engine's ports are visible here
           answers() { curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null "http://127.0.0.1:$1"; }
+          # The App Store's required screenshot sizes: 6.3" iPhone (1206x2622) and 13" iPad (2064x2752)
           for device in iPhone iPad; do
-            udid=$(xcrun simctl list devices available | grep -m1 "$device" | grep -oE '[0-9A-F-]{36}')
+            case $device in iPhone) model="iPhone 17 Pro (";; iPad) model="iPad Pro 13-inch (M";; esac
+            udid=$(xcrun simctl list devices available | grep -m1 -F "$model" | grep -oE '[0-9A-F-]{36}')
+            [ -n "$udid" ] || { echo "::error::no $model simulator"; xcrun simctl list devices available; exit 1; }
             xcrun simctl bootstatus "$udid" -b
             xcrun simctl install "$udid" "$app"
             xcrun simctl privacy "$udid" grant location "$HC_BUNDLE_ID"
