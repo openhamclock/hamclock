@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ github.event_name }}  # a manual upload must not cancel the push build
   cancel-in-progress: true
 
 jobs:
