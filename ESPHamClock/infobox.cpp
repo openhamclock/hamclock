@@ -181,8 +181,7 @@ static bool drawIB_City (LatLong &ll, SCoord &ms, const SBox &info_b, uint16_t &
     // get city info if one is near
     LatLong city_ll;
     SCoord city_ms;
-    int max_cl;
-    const char *city = getNearestCity (ll, city_ll, &max_cl);
+    const char *city = getNearestCity (ll, city_ll, NULL);
     if (city) {
         // update caller unless not over map
         ll2s (city_ll, city_ms, CDOT_R);
@@ -191,17 +190,17 @@ static bool drawIB_City (LatLong &ll, SCoord &ms, const SBox &info_b, uint16_t &
             uint16_t min_x = info_b.x + info_b.w + CDOT_R;
             uint16_t min_y = info_b.y + info_b.h + CDOT_R;
             if (city_ms.x > min_x || city_ms.y > min_y) {
-                // ok! pass back new location and max name width
+                // ok! pass back new location and name bar width
                 ll = city_ll;
                 ms = city_ms;
-                names_w = max_cl * 6;           // * font width
+                uint16_t c_w = getTextWidth (city);
+                names_w = c_w + 8;              // just wide enough for this name
                 uint16_t names_x = map_b.x + (map_b.w-names_w)/2;
                 // dot
                 tft.fillCircle (city_ms.x, city_ms.y, CDOT_R, RA8875_RED);
                 // name background
                 tft.fillRect (names_x, names_y, names_w, 14, RA8875_BLACK);
                 // name
-                uint16_t c_w = getTextWidth (city);
                 tft.setCursor (map_b.x + (map_b.w-c_w)/2, names_y + 3);
                 tft.print(city);
             } else {
