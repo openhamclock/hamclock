@@ -1869,7 +1869,7 @@ static bool overMaidKey (const SCoord &s)
 
 /* return whether s is over the map globe, depending on the current projection.
  */
-static bool overGlobe (const SCoord &s)
+bool overGlobe (const SCoord &s)
 {
     switch ((MapProjection)map_proj) {
 

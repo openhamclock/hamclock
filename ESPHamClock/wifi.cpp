@@ -36,6 +36,7 @@ const int n_bc_powers = NARRAY(bc_powers);
 static const char bc_page[] = "/fetchBandConditions.pl";
 static time_t bc_time;                          // nowWO() when bc_matrix was loaded
 BandCdtnMatrix bc_matrix;                       // percentage reliability for each band
+static BGJob bc_job;                            // downloads bc_matrix
 uint16_t bc_power;                              // VOACAP power setting
 float bc_toa;                                   // VOACAP take off angle
 uint8_t bc_utc_tl;                              // label band conditions timeline in utc else DE local
@@ -103,6 +104,7 @@ static PlotPane revert_pane;                    // which pane is being temporari
 static time_t next_rotation[PANE_N];            // next pane rotation
 time_t next_update[PANE_N];                     // next function call
 static time_t next_map;                         // next map check
+static bool new_core_map;                       // scheduleNewCoreMap() wants checkBGMap() right away
 static time_t map_time;                         // nowWO() when map was loaded
 static bool fresh_redraw[PLOT_CH_N];            // whether full pane redraw is required
 
@@ -767,6 +769,7 @@ void checkBGMap(void)
 {
     // check for any auto maps
     checkAutoMap();
+    new_core_map = false;
 
     // for sure update if later than next_map; there are other reasons too
     bool time_to_refresh = myNow() > next_map;
@@ -782,21 +785,26 @@ void checkBGMap(void)
 
     // note whether BC is up
     PlotPane bc_pp = findPaneChoiceNow (PLOT_CH_BC);
-    bool bc_up = bc_pp != PANE_NONE && bc_matrix.ok && myNow() > revert_time;
+    bool bc_up = bc_pp != PANE_NONE && bc_matrix.ok && (bc_pp != revert_pane || myNow() > revert_time);
 
     // note whether core_map is one of the BC maps and whether it's time for it to update
     bool bc_map = CM_PMACTIVE();
     bool bc_now = bc_up && bc_map && tdiff(map_time,bc_time) >= 3600;
 
-    // update if time or to stay in sync with BC or it's been over an hour
-    if (time_to_refresh || bc_now || tdiff(nowWO(),map_time)>=3600 || staleMapRefreshed()) {
+    // update if time or to stay in sync with BC or it's been over an hour or still waiting for a download
+    if (time_to_refresh || mapPending() || bc_now || tdiff(nowWO(),map_time)>=3600 || staleMapRefreshed()) {
 
         // show busy if BC up and we are updating its map
         if (bc_up && bc_map)
             plotBandConditions (plot_b[bc_pp], 1, NULL, NULL);
 
         // update map, schedule next
-        bool ok = installFreshMaps();
+        BGJobState st = installFreshMaps();
+        if (st == BGJ_BUSY) {
+            next_map = 0;               // and don't rotate away; checkNewCoreMap() gets back here when done
+            return;
+        }
+        bool ok = st == BGJ_OK;
         if (ok) {
             if (core_map == CM_DRAP)
                 next_map = nextMapUpdate(DRAPMAP_INTERVAL);
@@ -836,6 +844,15 @@ void checkBGMap(void)
     }
 }
 
+/* install a map chosen by scheduleNewCoreMap() or that just finished downloading now, without waiting
+ * for the next full sweep to finish.
+ */
+void checkNewCoreMap(void)
+{
+    if (new_core_map || mapJobDone())
+        checkBGMap();
+}
+
 /* given a GOES XRAY Flux value, return its event level designation in buf.
  */
 char *xrayLevel (char *buf, const SpaceWeather_t &xray)
@@ -858,15 +875,12 @@ char *xrayLevel (char *buf, const SpaceWeather_t &xray)
 
 
 /* retrieve bc_matrix and optional config line underneath PLOT_CH_BC.
- * return whether at least config line was received (even if data was not)
+ * return BGJ_OK if at least config line was received (even if data was not), BGJ_BUSY if still downloading
+ * with bc_matrix unchanged, else BGJ_FAILED.
  */
-static bool retrieveBandConditions (char *config)
+static BGJobState retrieveBandConditions (char *config)
 {
-    WiFiClient bc_client;
-    bool ok = false;
-
-    // init data unknown
-    bc_matrix.ok = false;
+    BGJobState st = BGJ_FAILED;
 
     // start by cleaning cache.
     // N.B. make sure search string match name we use below
@@ -885,7 +899,23 @@ static bool retrieveBandConditions (char *config)
     char cache_fn[100];
     snprintf (cache_fn, sizeof(cache_fn), "bc-%010u.txt", stringHash(query)); // N.B. see cleanCache() above
 
-    // open cache or get fresh
+    // get fresh if not in cache
+    const std::string fn_path = our_dir + cache_fn;
+    if (access (fn_path.c_str(), R_OK) < 0) {
+        st = bgJobRun (bc_job, fn_path, [] (const BGJobArgs &args) {
+            return (bgDownloadCacheFile (args[0].c_str(), args[1].c_str(), 100, VOACAP_TIMEOUT_MS));
+        }, {fn_path, query});
+        if (st == BGJ_FAILED) {
+            bc_matrix.ok = false;
+            Serial.println ("VOACAP connection failed");
+        }
+        return (st);
+    }
+
+    // init data unknown
+    bc_job.waiting = false;
+    bc_matrix.ok = false;
+
     FILE *fp = openCachedFile (cache_fn, query, 12*3600L, 100, VOACAP_TIMEOUT_MS);
     if (fp) {
 
@@ -908,7 +938,7 @@ static bool retrieveBandConditions (char *config)
         }
 
         // transaction for at least config is ok
-        ok = true;
+        st = BGJ_OK;
 
         // next 24 lines are reliability matrix.
         // N.B. col 1 is UTC but runs from 1 .. 24, 24 is really 0
@@ -959,7 +989,7 @@ static bool retrieveBandConditions (char *config)
 out:
 
     // out
-    return (ok);
+    return (st);
 }
 
 /* convert an array of 4 big-endian network-order bytes into a uint32_t
@@ -1597,7 +1627,8 @@ bool httpSkipHeader (WiFiClient &client, int *http_status, const char *header, c
             }
         }
 
-        if (header && value && (hdr = strstr (line, header)) != NULL)
+        // N.B. names are case-insensitive, and browsers give them in lower case
+        if (header && value && (hdr = strcasestr (line, header)) != NULL)
             snprintf (value, value_len, "%s", hdr + hdr_len);
 
     } while (line[0] != '\0');  // getTCPLine absorbs \r\n so this tests for a blank line
@@ -1930,12 +1961,12 @@ static bool updateBzBt (const SBox &box)
 }
 
 /* retrieve and draw latest band conditions in box b if needed or requested.
- * return whether io ok.
+ * return whether io ok and finished.
  */
 static bool updateBandConditions(const SBox &box, bool force)
 {
     // update if asked to or out of sync with prop map or it's just been a while
-    bool update_bc = force || (CM_PMACTIVE() && tdiff(bc_time,map_time) >= 3600)
+    bool update_bc = force || bc_job.waiting || (CM_PMACTIVE() && tdiff(bc_time,map_time) >= 3600)
                            || (tdiff (nowWO(), bc_time) >= 3600)
                            || myNow() >= bc_matrix.next_update;
 
@@ -1945,19 +1976,40 @@ static bool updateBandConditions(const SBox &box, bool force)
     bool io_ok = true;
     if (update_bc) {
 
+        PlotPane bc_pp = findPaneChoiceNow (PLOT_CH_BC);
+
         // honor VOACAP rate limit (silent for auto-retry path)
         time_t now = myNow();
-        if (voacapThrottled(now)) {
+        if (!bc_job.waiting && voacapThrottled(now)) {
             Serial.printf ("VOACAP: BC throttled, %ld s since last attempt (min %d s)\n",
                            (long)(now - lastVOACAPAttempt()), VOACAP_MIN_INTERVAL);
             bc_matrix.next_update = now + VOACAP_MIN_INTERVAL;
+            if (bc_pp != PANE_NONE)
+                next_update[bc_pp] = bc_matrix.next_update;
             bc_time = nowWO();          // count as an attempt for map-coordination tdiffs
             io_ok = false;
         } else {
-            noteVOACAPAttempt(now);
+            if (!bc_job.waiting)
+                noteVOACAPAttempt(now);
 
             // fresh download
-            if (retrieveBandConditions (config)) {
+            BGJobState st = retrieveBandConditions (config);
+            if (st == BGJ_BUSY) {
+                // come back when bc_job is done
+                bc_matrix.next_update = 0;
+                if (bc_pp != PANE_NONE)
+                    next_update[bc_pp] = 0;
+
+                // show busy if user is waiting, else leave previous plot up meanwhile
+                if (force)
+                    bc_matrix.ok = false;
+                if (bc_matrix.ok)
+                    plotBandConditions (box, mapPending(), &bc_matrix, config);
+                else
+                    plotMessage (box, RA8875_YELLOW, "Calculating VOACAP...");
+                return (false);
+            }
+            if (st == BGJ_OK) {
                 bc_matrix.next_update = nextRetrieval (PLOT_CH_BC, BC_INTERVAL);
                 resetVOACAPRetry();
             } else {
@@ -1973,7 +2025,7 @@ static bool updateBandConditions(const SBox &box, bool force)
     // plot
     if (bc_matrix.ok) {
 
-        plotBandConditions (box, 0, &bc_matrix, config);
+        plotBandConditions (box, mapPending(), &bc_matrix, config);
 
     } else {
 
@@ -2041,8 +2093,10 @@ static bool updateAurora (const SBox &box)
 bool checkBCTouch (const SCoord &s, const SBox &b)
 {
     // not ours if not in our box or tapped titled or data not valid
-    if (!inBox (s, b) || s.y < b.y+PANETITLE_H || !bc_matrix.ok)
+    if (!inBox (s, b) || s.y < b.y+PANETITLE_H)
         return (false);
+    if (!bc_matrix.ok)
+        return (bc_job.waiting);        // ignore taps on the busy message
 
     // tap area for power cycle
     SBox power_b;
@@ -2215,7 +2269,7 @@ bool checkBCTouch (const SCoord &s, const SBox &b)
         // toggle bc_utc_tl and redraw
         bc_utc_tl = !bc_utc_tl;
         NVWriteUInt8 (NV_BC_UTCTIMELINE, bc_utc_tl);
-        plotBandConditions (b, 0, NULL, NULL);
+        plotBandConditions (b, mapPending(), NULL, NULL);
 
     } else {
 
@@ -2256,10 +2310,10 @@ bool checkBCTouch (const SCoord &s, const SBox &b)
                 }
             }
 
-            // update
+            // update, showing busy until checkBGMap() finishes
             if (refresh_map)
                 scheduleNewCoreMap (core_map);
-            plotBandConditions (b, 0, NULL, NULL);
+            plotBandConditions (b, refresh_map || mapPending(), NULL, NULL);
 
             // save
             saveCoreMaps();
@@ -2327,7 +2381,7 @@ void updateWiFi(PlotPane skip_pp)
         switch (pc) {
 
         case PLOT_CH_BC:
-            if (t0 >= next_update[pp]) {
+            if (t0 >= next_update[pp] && bc_job.state != BGJ_BUSY) {
                 if (updateBandConditions (box, fresh_redraw[pc])) {
                     next_update[pp] = nextPaneUpdate (pc, BC_INTERVAL);
                     fresh_redraw[pc] = false;
@@ -2739,7 +2793,7 @@ void updateWiFi(PlotPane skip_pp)
     checkFireWxData();
     checkQuakesData();
 
-    // maps are checked after each full earth draw -- see drawMoreEarth()
+    // maps are checked after each full earth draw or when newly chosen -- see drawMoreEarth()
 
     // check for server commands
     checkWebServer(false);
@@ -2880,12 +2934,13 @@ void scheduleNewCoreMap (CoreMaps cm)
         long wait  = (long)VOACAP_MIN_INTERVAL - since;
         Serial.printf ("VOACAP: click for %s throttled (%ld s since last, wait %ld s)\n",
                        cm_info[cm].name, since, wait);
-        mapMsg (3000, "Server Busy Please Wait");
+        mapMsg (0, "Server Busy Please Wait");
         // schedule first fetch attempt for end of throttle window so the new
         // map will retrieve as soon as the rate limit allows
         next_map = lastVOACAPAttempt() + VOACAP_MIN_INTERVAL;
     } else {
         next_map = 0;
+        new_core_map = true;
     }
 
     // persist
@@ -2902,7 +2957,7 @@ void scheduleFreshMap (void)
         long wait  = (long)VOACAP_MIN_INTERVAL - since;
         Serial.printf ("VOACAP: refresh of %s throttled (%ld s since last, wait %ld s)\n",
                        cm_info[core_map].name, since, wait);
-        mapMsg (3000, "Server Busy Please Wait");
+        mapMsg (0, "Server Busy Please Wait");
         // schedule first fetch attempt for end of throttle window
         next_map = lastVOACAPAttempt() + VOACAP_MIN_INTERVAL;
         return;

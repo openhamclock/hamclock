@@ -23,6 +23,9 @@
 #include <dirent.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <atomic>
+#include <string>
+#include <vector>
 
 
 #include "ArduinoLib.h"
@@ -688,6 +691,7 @@ extern void drawWefaxButton(void);      // draw (or blank) the badge
 extern void initWefax(void);            // restore NV state at startup
 extern void runWefaxViewer(void);       // take over map_b showing the chart, until the user leaves
 extern void initCountryBorders(void);   // one-time fetch/load, call once at startup
+extern void checkBordersJobs(void);     // show borders that just finished downloading
 extern void updateCountryBorders(void); // reproject cached data to current pan/zoom/projection
 extern void drawCountryBorders(void);   // draw from the cached, already-projected data
 extern uint8_t lightning_on;            // show lightning strikes overlay
@@ -927,6 +931,7 @@ extern void getWorstMem (int *heap, int *stack);
 extern void wdDelay(int ms);
 extern bool timesUp (uint32_t *prev, uint32_t dt);
 extern const SCoord raw2appSCoord (const SCoord &s_raw);
+extern bool overGlobe (const SCoord &s);
 extern bool overMap (const SCoord &s);
 extern bool overMap (const SBox &b);
 extern bool overRSS (const SCoord &s);
@@ -1343,6 +1348,23 @@ typedef bool (*BGDownload) (const char *fn_path, const char *url, int min_size, 
 extern bool bgWant (const char *fn_path, const char *url, BGDownload dl, int max_age, int min_size, int to_ms,
     bool force);
 extern bool onBGThread (void);
+extern bool bgDownloadCacheFile (const char *fn_path, const char *url, int min_size, int to_ms);
+
+// one download at a time on its own thread, see bgJobRun()
+typedef enum {
+    BGJ_IDLE,                                   // never run, or result already reported
+    BGJ_BUSY,                                   // running
+    BGJ_OK,                                     // worked
+    BGJ_FAILED,                                 // didn't
+} BGJobState;
+typedef struct {
+    std::atomic<BGJobState> state;              // set by job thread when finished
+    std::string key;                            // what it is making
+    bool waiting;                               // whether the main thread still wants the result
+} BGJob;
+typedef std::vector<std::string> BGJobArgs;
+typedef bool (*BGJobFn) (const BGJobArgs &args);
+extern BGJobState bgJobRun (BGJob &job, const std::string &key, BGJobFn fn, const BGJobArgs &args);
 extern void bgFetchNow (const char *fn_path, const char *url, BGDownload dl, int max_age);
 extern char *bgReadChanged (const char *fn_path, time_t since, time_t *mtime, size_t max_len);
 extern bool bgWriteFile (const char *fn_path, const char *text);
@@ -1809,6 +1831,7 @@ extern bool segmentSpanOk (const SCoord &s0, const SCoord &s1, uint16_t border);
 extern bool segmentSpanOkRaw (const SCoord &s0, const SCoord &s1, uint16_t border);
 extern bool desiredBearing (const LatLong &ll, float &bear);
 extern void checkBGMap(void);
+extern void checkNewCoreMap(void);
 extern void normalizePanZoom (PanZoom &pz);
 extern bool panZoomToLocation (const LatLong &ll, uint8_t zoom);
 extern void restorePanZoom (const PanZoom &pz);
@@ -2172,7 +2195,10 @@ extern CoreMapInfo cm_info[CM_N];               // info about each core map
 extern SBox mapscale_b;                         // map scale box
 
 extern void initCoreMaps(void);
-extern bool installFreshMaps(void);
+extern BGJobState installFreshMaps(void);
+extern bool mapPending(void);
+extern bool mapJobDone(void);
+extern bool downloadFileMaps (const BGJobArgs &args);
 extern float propBand2MHz (PropMapBand band);
 extern int propBand2Band (PropMapBand band);
 extern bool getMapDayPixel (uint16_t row, uint16_t col, uint16_t *dayp);

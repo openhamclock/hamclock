@@ -43,7 +43,6 @@ static int borderBaseThick (ColorSelection id)
 
 typedef struct {
     const char *filename;              // local cache filename
-    const char *url_path;              // backend path, e.g. "/maps/borders.bin.z"
     const char *log_tag;                // e.g. "borders" or "states", for Serial logging only
 
     float *lat;                         // radians, flat across all rings
@@ -60,18 +59,20 @@ typedef struct {
     uint8_t last_zoom;
     uint8_t last_proj;
     SBox last_map_b;
+
+    BGJob job;                          // downloads filename
 } BorderSet;
 
 static BorderSet bset_borders = {
-    "borders.bin", "/maps/borders.bin.z", "borders",
+    "borders.bin", "borders",
     NULL, NULL, NULL, 0, 0, NULL, false, 0,
-    INT16_MIN, INT16_MIN, 0, 0xFF, {0,0,0,0}
+    INT16_MIN, INT16_MIN, 0, 0xFF, {0,0,0,0}, {}
 };
 
 static BorderSet bset_states = {
-    "states.bin", "/maps/states.bin.z", "states",
+    "states.bin", "states",
     NULL, NULL, NULL, 0, 0, NULL, false, 0,
-    INT16_MIN, INT16_MIN, 0, 0xFF, {0,0,0,0}
+    INT16_MIN, INT16_MIN, 0, 0xFF, {0,0,0,0}, {}
 };
 
 /* parse an already-downloaded/cached HCBD file from disk into bs's flat arrays.
@@ -183,30 +184,11 @@ static void initBorderSet (BorderSet *bs)
         return;
     }
 
-    // not cached (or corrupt) -- download from backend, same idea as openMapFile()
+    // not cached (or corrupt) -- download from backend, checkBordersJobs() gets back here when done
     if (!backend_host[0])
         return;
-
-    WiFiClient client;
-    if (!client.connect (backend_host, backend_port))
-        return;
-
-    Serial.printf ("%s: downloading %s\n", bs->log_tag, bs->url_path);
-    httpHCGET (client, backend_host, bs->url_path);
-    char c_l[100];
-    bool dl_ok = false;
-    if (httpSkipHeader (client, "Content-Length: ", c_l, sizeof(c_l)))
-        dl_ok = downloadZFile (client, bs->filename, atol(c_l));
-    client.stop();
-
-    if (dl_ok && parseBorderSetFile (bs)) {
-        bs->loaded = true;
-        Serial.printf ("%s: loaded %u rings, %u pts after download\n",
-                                                        bs->log_tag, bs->n_rings, bs->n_pts);
-    } else {
-        Serial.printf ("%s: download/parse failed, overlay unavailable this session\n", bs->log_tag);
-        unlinkOurs (bs->filename);
-    }
+    if (bgJobRun (bs->job, bs->filename, downloadFileMaps, {bs->filename}) == BGJ_FAILED)
+        Serial.printf ("%s: download/parse failed\n", bs->log_tag);
 }
 
 /* reproject bs's cached lat/lng into current screen coords, but only if
@@ -220,7 +202,7 @@ static void updateBorderSet (BorderSet *bs)
 {
     if (!bs->loaded) {
         time_t now = myNow();
-        if (now - bs->last_try < 60)
+        if (bs->job.state == BGJ_BUSY || (!bs->job.waiting && now - bs->last_try < 60))
             return;
         bs->last_try = now;
         initBorderSet (bs);
@@ -340,6 +322,20 @@ void updateCountryBorders(void)
 
     if (bset_states.loaded || pan_zoom.zoom == MAX_ZOOM)
         updateBorderSet (&bset_states);
+}
+
+/* load and show any set that just finished downloading.
+ */
+void checkBordersJobs(void)
+{
+    for (BorderSet *bs : {&bset_borders, &bset_states}) {
+        if (bs->job.waiting && bs->job.state != BGJ_BUSY) {
+            updateBorderSet (bs);
+            bs->job.waiting = false;
+            if (bs->loaded)
+                scheduleMapRedraw();
+        }
+    }
 }
 
 /* draw whichever overlays are enabled and applicable at the current zoom.
