@@ -1667,7 +1667,13 @@ int ws_socket(struct ws_events *evs, uint16_t port, int thread_loop,
 
 	/* Wait for incoming connections. */
 	// printf("Waiting for incoming connections...\n");
-	memset(client_socks, -1, sizeof(client_socks));
+	/* Only once: this runs per port and again on each in-process restart (iOS, Android), while
+	 * connections of the other port or of the previous run still own their slots. */
+	static bool socks_ready;
+	if (!socks_ready) {
+		memset(client_socks, -1, sizeof(client_socks));
+		socks_ready = true;
+	}
 
         /* malloc arg for ws_accept() who can then free */
         struct ws_accept_info *info_p = (struct ws_accept_info *) malloc (sizeof(struct ws_accept_info));
