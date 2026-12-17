@@ -1627,7 +1627,8 @@ bool httpSkipHeader (WiFiClient &client, int *http_status, const char *header, c
             }
         }
 
-        if (header && value && (hdr = strstr (line, header)) != NULL)
+        // N.B. names are case-insensitive, and browsers give them in lower case
+        if (header && value && (hdr = strcasestr (line, header)) != NULL)
             snprintf (value, value_len, "%s", hdr + hdr_len);
 
     } while (line[0] != '\0');  // getTCPLine absorbs \r\n so this tests for a blank line

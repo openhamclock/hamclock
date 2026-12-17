@@ -249,7 +249,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def reply(self, status, hdrs, data):
         self.send_response(status)
-        for k in ('Content-Type', 'Last-Modified'):
+        # X-2Z-lengths splits the day and night images in each VOACAP map reply
+        for k in ('Content-Type', 'Last-Modified', 'X-2Z-lengths'):
             if hdrs is not None and hdrs.get(k):
                 self.send_header(k, hdrs[k])
         self.send_header('Content-Length', str(len(data)))
