@@ -8,6 +8,7 @@
 #   wasm/build_all.sh                    # all four sizes
 #   wasm/build_all.sh 800x480 1600x960   # just these (other sizes already in wasm/dist/ stay)
 #   wasm/build_all.sh --no-strip         # keep debug info in wasm/dist/
+#   wasm/build_all.sh --clean            # remove wasm/build/, wasm/dist/, wasm/__pycache__/
 #
 # Needs Emscripten in this shell (source <emsdk>/emsdk_env.sh), and cmake. CMake builds each size
 # in its own folder, wasm/build/<size>/, so building again only recompiles what changed; those
@@ -26,7 +27,8 @@ sizes=""
 for arg in "$@"; do
     case "$arg" in
         --no-strip) strip=0 ;;
-        -h|--help)  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --clean)    rm -rf "$BUILD" "$DIST" "$HERE/__pycache__"; exit 0 ;;
+        -h|--help)  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         800x480|1600x960|2400x1440|3200x1920) sizes="$sizes $arg" ;;
         *) echo "unknown size or option: $arg (sizes: $ALL_SIZES; --no-strip)" >&2; exit 2 ;;
     esac

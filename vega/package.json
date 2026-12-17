@@ -6,7 +6,7 @@
     "dist"
   ],
   "scripts": {
-    "clean": "rm -rf node_modules buildinfo.json dist build",
+    "clean": "rm -rf node_modules buildinfo.json dist build generated && make -C hcengine/test/host clean && npm --prefix hcengine run clean",
     "start": "react-native start",
     "test": "jest --colors ",
     "test:engine": "make -C hcengine/test/host",
