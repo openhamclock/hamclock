@@ -196,12 +196,6 @@ int WiFiClient::tout (int to_ms, int fd)
     return (-1);
 }
 
-/* Add this new method to WiFiClient (e.g. in the .cpp file) */
-/* Call it instead of connect() when you want to run curl via a pipe */
-#if defined(_IS_ANDROID) || defined(_IS_VEGA) || defined(_IS_IOS)
-extern "C" bool platform_connect_http(const char *cmd, int *read_fd);
-#endif
-
 bool WiFiClient::connectCommand(const char* command)
 {
 #if defined(_IS_WASM)
@@ -211,26 +205,25 @@ bool WiFiClient::connectCommand(const char* command)
     if (m_pipe) {
         pclose(m_pipe);
         m_pipe = nullptr;
-    }
-#if defined(_IS_ANDROID) || defined(_IS_VEGA) || defined(_IS_IOS)
-    if (m_isPipe && socket >= 0) {
+        socket = -1;
+    } else if (m_isPipe && socket >= 0) {
         close(socket);
         socket = -1;
     }
-#endif
     m_isPipe = false;
 
-#if defined(_IS_ANDROID) || defined(_IS_VEGA) || defined(_IS_IOS)
-    int rfd = -1;
-    if (platform_connect_http(command, &rfd)) {
-        socket = rfd;
-        m_isPipe = true;
-        n_peek = 0;
-        next_peek = 0;
-        return true;
+    if (hamclock_connect_http_hook) {
+        int rfd = -1;
+        if (hamclock_connect_http_hook(command, &rfd)) {
+            socket = rfd;
+            m_isPipe = true;
+            n_peek = 0;
+            next_peek = 0;
+            return true;
+        }
+        return false;
     }
-    return false;
-#else
+
     m_pipe = popen(command, "r");
     if (!m_pipe) {
         return false;
@@ -248,7 +241,6 @@ bool WiFiClient::connectCommand(const char* command)
     next_peek = 0;
 
     return true;
-#endif
 }
 /* return whether the most recent connect() to host, from any thread, failed.
  */
@@ -344,13 +336,11 @@ void WiFiClient::stop()
         if (m_pipe != nullptr) {
             pclose(m_pipe);
             m_pipe = nullptr;
-        }
-#if defined(_IS_ANDROID) || defined(_IS_VEGA) || defined(_IS_IOS)
-        if (socket >= 0) {
+            socket = -1;
+        } else if (socket >= 0) {
             close(socket);
             socket = -1;
         }
-#endif
         m_isPipe = false;
     } else if (socket >= 0) {
               if (debugLevel (DEBUG_NET, 1))

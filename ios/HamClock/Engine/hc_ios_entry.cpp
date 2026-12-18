@@ -73,6 +73,7 @@ extern "C" __attribute__((visibility("default"))) const HcIosEngine *hc_ios_engi
     hamclock_exit_hook = h->exit;
     hamclock_open_url_hook = h->open_url;
     hamclock_get_clipboard_hook = h->get_clipboard;
+    hamclock_connect_http_hook = platform_connect_http;
 
     static const HcIosEngine engine = { hamclock_main, &hamclock_stop_requested, prepare, finish };
     return (&engine);
