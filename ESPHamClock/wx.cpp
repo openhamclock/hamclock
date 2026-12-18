@@ -15,12 +15,14 @@ static const char ww_page[] = "/worldwx/wx.txt";        // URL for the gridded w
 // config
 #define WWXTBL_INTERVAL (45*60)                         // "fast" world wx table update interval, secs
 #define MAX_WXTZ_AGE    (55*60)                         // max age of info for same location, secs
+#define NO_WX_RETRY     (10*60)                         // retry if backend has no weather, secs. N.B. go easy
+#define NO_WX_TEMP      (-999)                          // backend temperature_c when it has no weather
 
 // WXInfo and exactly where it applies and when it should be updated
 typedef struct {
     WXInfo info;                                        // timezone and wx for ...
     float lat_d, lng_d;                                 // this location
-    bool ok;                                            // whether info is valid
+    bool ok;                                            // whether weather in info is valid, timezone always is
     char ynot[100];                                     // or why not
     time_t next_update;                                 // next routine update of same lat/lng
 } WXCache;
@@ -233,12 +235,10 @@ static bool retrieveWorldWx(void)
 }
 
 /* download current weather and time info for the given exact location.
- * if wxc.info is filled ok return true, else return false with short reason in wxc.ynot
+ * if wxi is filled ok return true, else return false with short reason in ynot
  */
-static bool retrieveCurrentWX (const LatLong &ll, bool is_de, WXCache &wxc)
+static bool retrieveCurrentWX (const LatLong &ll, WXInfo &wxi, bool is_de, char ynot[], size_t ynot_len)
 {
-    WXInfo &wxi = wxc.info;
-
     WiFiClient wx_client;
     char line[100];
 
@@ -255,7 +255,7 @@ static bool retrieveCurrentWX (const LatLong &ll, bool is_de, WXCache &wxc)
 
         // skip response header
         if (!httpSkipHeader (wx_client)) {
-            quietStrncpy (wxc.ynot, "WX timeout", sizeof(wxc.ynot));
+            quietStrncpy (ynot, "WX timeout", ynot_len);
             goto out;
         }
 
@@ -273,7 +273,7 @@ static bool retrieveCurrentWX (const LatLong &ll, bool is_de, WXCache &wxc)
 
             // check for error message in which case abandon further search
             if (strncmp (line, "error=", 6) == 0) {
-                quietStrncpy (wxc.ynot, line+6, sizeof(wxc.ynot));
+                quietStrncpy (ynot, line+6, ynot_len);
                 goto out;
             }
 
@@ -323,7 +323,7 @@ static bool retrieveCurrentWX (const LatLong &ll, bool is_de, WXCache &wxc)
         }
 
         if (n_found < N_WXINFO_FIELDS) {
-            quietStrncpy (wxc.ynot, "Missing WX data", sizeof(wxc.ynot));
+            quietStrncpy (ynot, "Missing WX data", ynot_len);
             goto out;
         }
 
@@ -332,7 +332,7 @@ static bool retrieveCurrentWX (const LatLong &ll, bool is_de, WXCache &wxc)
 
     } else {
 
-        quietStrncpy (wxc.ynot, "WX connection failed", sizeof(wxc.ynot));
+        quietStrncpy (ynot, "WX connection failed", ynot_len);
 
     }
 
@@ -604,7 +604,9 @@ bool drawNCDXFWx (BRB_MODE m)
 
 
 
-/* return current WXInfo for the given de or dx, else NULL
+/* return current WXInfo for the given de or dx, else NULL with short reason in ynot.
+ * a failed update keeps the previous info if it is for the same location.
+ * N.B. timezone is always good but caller must check WXCache.ok before using the weather.
  */
 static const WXInfo *findWXTXCache (const LatLong &ll, bool is_de, Message &ynot)
 {
@@ -615,41 +617,68 @@ static const WXInfo *findWXTXCache (const LatLong &ll, bool is_de, Message &ynot
     char retry_msg[50];
     snprintf (retry_msg, sizeof(retry_msg), "%s WX/TZ", is_de ? "DE" : "DX");
 
-    // new location?
-    bool new_loc = ll.lat_d != wxc.lat_d || ll.lng_d != wxc.lng_d;
+    // new location, or nothing yet?
+    bool new_loc = wxc.next_update == 0 || ll.lat_d != wxc.lat_d || ll.lng_d != wxc.lng_d;
 
     // update depending same location and how well things are working
     if (myNow() > next_err_update && (new_loc || myNow() > wxc.next_update)) {
 
-        // get fresh, schedule retry if fail
-        if (!retrieveCurrentWX (ll, is_de, wxc)) {
+        WXInfo wxi;
+        if (retrieveCurrentWX (ll, wxi, is_de, wxc.ynot, sizeof(wxc.ynot))) {
+
+            // backend still replies ok when its own source fails, eg, Too Many Requests, but without real wx
+            bool wx_ok = wxi.temperature_c > NO_WX_TEMP;
+            if (!wx_ok) {
+                quietStrncpy (wxc.ynot, wxi.conditions[0] ? wxi.conditions : "No WX data", sizeof(wxc.ynot));
+                Serial.printf ("WXTZ: %s no weather: %s\n", is_de ? "DE" : "DX", wxc.ynot);
+            }
+
+            // update unless it would replace good weather with none
+            if (wx_ok || new_loc || !wxc.ok) {
+                wxc.info = wxi;
+                wxc.ok = wx_ok;
+                wxc.lat_d = ll.lat_d;
+                wxc.lng_d = ll.lng_d;
+                new_loc = false;
+            }
+
+            // schedule next routine expiration
+            int age = wx_ok ? MAX_WXTZ_AGE : NO_WX_RETRY;
+            wxc.next_update = myNow() + age;
+
+            // log
+            int at = millis()/1000 + age;
+            Serial.printf ("WXTZ: expires in %d sec at %d\n", age, at);
+
+        } else {
+
+            // schedule retry
+            Serial.printf ("WXTZ: %s err: %s\n", is_de ? "DE" : "DX", wxc.ynot);
             next_err_update = nextWiFiRetry (retry_msg);
-            wxc.ok = false;
-            ynot.set(wxc.ynot);
-            return (NULL);
         }
+    }
 
-        // ok! update location and next routine expiration
-
-        wxc.ok = true;
-        wxc.lat_d = ll.lat_d;
-        wxc.lng_d = ll.lng_d;
-        wxc.next_update = myNow() + MAX_WXTZ_AGE;
-
-        // log
-        int at = millis()/1000 + MAX_WXTZ_AGE;
-        Serial.printf ("WXTZ: expires in %d sec at %d\n", MAX_WXTZ_AGE, at);
+    // never return info for some other location
+    if (new_loc) {
+        ynot.set (wxc.ynot[0] ? wxc.ynot : "WX retry pending");
+        return (NULL);
     }
 
     // return current info
     return (&wxc.info);
 }
 
-/* return current WXInfo with weather at de or dx.
+/* return current WXInfo with weather at de or dx, else NULL with short reason in ynot.
  */
 static const WXInfo *findWXCache (const LatLong &ll, bool is_de, Message &ynot)
 {
-    return (findWXTXCache (ll, is_de, ynot));
+    const WXInfo *wip = findWXTXCache (ll, is_de, ynot);
+    const WXCache &wxc = is_de ? de_cache : dx_cache;
+    if (wip && !wxc.ok) {
+        ynot.set (wxc.ynot);
+        return (NULL);
+    }
+    return (wip);
 }
 
 /* return current WXInfo with timezone at de or dx.
