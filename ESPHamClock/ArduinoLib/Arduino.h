@@ -81,6 +81,7 @@ extern void (*hamclock_exit_hook) (void);
 extern void (*hamclock_open_url_hook) (const char *url);
 extern bool (*hamclock_get_clipboard_hook) (char *buf, size_t buf_len);
 extern bool (*hamclock_ip_str_hook) (bool backend, char *buf, size_t buf_len);
+extern bool (*hamclock_connect_http_hook) (const char *cmd, int *read_fd);
 
 #include "ESP.h"
 #include "Serial.h"

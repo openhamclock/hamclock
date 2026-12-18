@@ -713,12 +713,15 @@ static void android_restart_hook(char *argv[]) {
         usleep(1000000);
 }
 
+extern "C" bool platform_connect_http(const char *cmd, int *read_fd);
+
 static struct InstallAndroidHooks {
     InstallAndroidHooks() {
         hamclock_restart_hook = android_restart_hook;
         hamclock_exit_hook = android_request_exit;
         hamclock_open_url_hook = android_open_url;
         hamclock_get_clipboard_hook = android_get_clipboard;
+        hamclock_connect_http_hook = platform_connect_http;
     }
 } install_android_hooks;
 
