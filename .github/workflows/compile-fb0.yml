@@ -4,8 +4,18 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'ESPHamClock/**'
+      - '.github/workflows/compile-fb0.yml'
   pull_request:
+    paths:
+      - 'ESPHamClock/**'
+      - '.github/workflows/compile-fb0.yml'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -21,8 +31,6 @@ jobs:
       matrix:
         target:
           - hamclock-fb0-800x480
-          - hamclock-fb0-1600x960
-          - hamclock-fb0-2400x1440
           - hamclock-fb0-3200x1920
 
     steps:

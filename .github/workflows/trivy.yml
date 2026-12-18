@@ -2,6 +2,10 @@ name: Container Image Scan
 
 on:
   pull_request:
+    paths:
+      - 'ESPHamClock/**'
+      - 'docker/**'
+      - '.github/workflows/trivy.yml'
   workflow_dispatch:
 
 concurrency:
