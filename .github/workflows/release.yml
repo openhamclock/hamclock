@@ -153,12 +153,8 @@ jobs:
           # update version in HC source
           sed -i 's/\(hc_version = "\)[^"]\+\(".*\)/\1'$HC_TAG'\2/' ESPHamClock/version.cpp
 
-          # create the tars and zips
+          # create dist directory and zips for HamClock upgrades
           mkdir dist
-          tar -czf "dist/HC-$TAG.tar.gz" --exclude=dist .
-          zip -r "dist/HC-$TAG.zip" . -x "dist/*"
-
-          # zip file for HamClock upgrades
           zip -r "dist/ESPHamClock-V$HC_TAG.zip" ESPHamClock -x "dist/*"
           zip -r "dist/hamclock-contrib-V$HC_TAG.zip" hamclock-contrib -x "dist/*"
 
@@ -216,6 +212,16 @@ jobs:
       # count, as for Android (vega/scripts/version.js); the engine uses version.cpp as set above.
       # A Vega failure doesn't stop the rest of the release. The .vpkg files are attached to the
       # GitHub release and uploaded alongside the APK to the Amazon Appstore.
+      - name: Set up Node for Vega
+        if: ${{ github.event.inputs.build_vega != 'false' }}
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            vega/package-lock.json
+            vega/hcengine/package-lock.json
+
       - name: Build Vega OS packages (.vpkg)
         if: ${{ github.event.inputs.build_vega != 'false' }}
         continue-on-error: true
@@ -246,7 +252,7 @@ jobs:
 
       - name: Set up Emscripten 6.0.3 for WebAssembly release bundle
         if: ${{ github.event.inputs.build_wasm != 'false' }}
-        uses: mymindstorm/setup-emsdk@v14
+        uses: emscripten-core/setup-emsdk@v17
         with:
           version: '6.0.3'
 
@@ -260,28 +266,16 @@ jobs:
           HC_TAG="${HC_TAG#V}"
           sed -i 's/\(hc_version = "\)[^"]\+\(".*\)/\1'$HC_TAG'\2/' ESPHamClock/version.cpp
 
-          WASM_OPT="$(em-config BINARYEN_ROOT)/bin/wasm-opt"
-          STAGE="dist/hamclock-wasm-$TAG"
-          rm -rf "$STAGE" "dist/hamclock-wasm-$TAG.zip"
-          mkdir -p "$STAGE"
-          cp wasm/launcher.py "$STAGE/"
-
-          for size in 800x480 1600x960 2400x1440 3200x1920; do
-            emcmake cmake -S wasm -B "wasm/build/$size" -DHC_SIZE="$size"
-            cmake --build "wasm/build/$size" -j"$(nproc)"
-            mkdir -p "$STAGE/$size"
-            cp "wasm/build/$size/hamclock.js" "wasm/build/$size/index.html" "wasm/build/$size/devserver.py" "$STAGE/$size/"
-            "$WASM_OPT" --enable-threads --enable-bulk-memory --enable-mutable-globals --enable-sign-ext \
-              --strip-debug -O2 "wasm/build/$size/hamclock.wasm" -o "$STAGE/$size/hamclock.wasm"
-          done
-
+          ./wasm/build_all.sh
+          rm -rf "dist/hamclock-wasm-$TAG" "dist/hamclock-wasm-$TAG.zip"
+          mv wasm/dist "dist/hamclock-wasm-$TAG"
           (cd dist && zip -r "hamclock-wasm-$TAG.zip" "hamclock-wasm-$TAG")
-          rm -rf "$STAGE"
+          rm -rf "dist/hamclock-wasm-$TAG"
           git checkout -- ESPHamClock/version.cpp
 
       # Prepare release notes for app store uploads (Google Play / Amazon Appstore)
       - name: Prepare Store Release Notes
-        if: ${{ github.event_name == 'push' || github.event.inputs.push_play_store == 'true' || github.event.inputs.push_play_store == true || inputs.push_play_store == 'true' || inputs.push_play_store == true || github.event.inputs.push_amazon_appstore == 'true' || github.event.inputs.push_amazon_appstore == true || inputs.push_amazon_appstore == 'true' || inputs.push_amazon_appstore == true }}
+        if: ${{ github.event.inputs.push_play_store == 'true' || github.event.inputs.push_amazon_appstore == 'true' }}
         run: |
           mkdir -p dist/whatsnew
           rm -f dist/whatsnew/*
@@ -300,7 +294,7 @@ jobs:
       # Determine Google Play track (auto resolves beta vs production from tag)
       - name: Determine Google Play Track
         id: play_track
-        if: ${{ github.event_name == 'push' || github.event.inputs.push_play_store == 'true' || github.event.inputs.push_play_store == true || inputs.push_play_store == 'true' || inputs.push_play_store == true }}
+        if: ${{ github.event.inputs.push_play_store == 'true' }}
         run: |
           TRACK_INPUT="${{ github.event.inputs.play_store_track || inputs.play_store_track || 'auto' }}"
           TAG="${{ github.event.inputs.tag_name }}"
@@ -318,7 +312,7 @@ jobs:
 
       # Upload the signed .aab to Google Play console
       - name: Upload to Google Play
-        if: ${{ github.event_name == 'push' || github.event.inputs.push_play_store == 'true' || github.event.inputs.push_play_store == true || inputs.push_play_store == 'true' || inputs.push_play_store == true }}
+        if: ${{ github.event.inputs.push_play_store == 'true' }}
         uses: r0adkll/upload-google-play@v1
         env:
           NODE_OPTIONS: --no-deprecation
@@ -335,7 +329,7 @@ jobs:
 
       # Upload the signed .apk, Vega .vpkg, and release notes to Amazon Appstore
       - name: Upload to Amazon Appstore
-        if: ${{ github.event.inputs.push_amazon_appstore == 'true' || github.event.inputs.push_amazon_appstore == true || inputs.push_amazon_appstore == 'true' || inputs.push_amazon_appstore == true }}
+        if: ${{ github.event.inputs.push_amazon_appstore == 'true' }}
         run: |
           AMAZON_SUBMIT="${{ github.event.inputs.amazon_submit_for_review || inputs.amazon_submit_for_review || 'false' }}"
           TAG="${{ github.event.inputs.tag_name }}"
@@ -429,7 +423,7 @@ jobs:
     name: Build and Push Docker Image
     needs: release
     runs-on: ubuntu-latest
-    if: ${{ needs.release.result == 'success' && (github.event_name == 'push' || github.event.inputs.build_docker == 'true' || github.event.inputs.build_docker == true || inputs.build_docker == 'true' || inputs.build_docker == true) }}
+    if: ${{ needs.release.result == 'success' && github.event.inputs.build_docker == 'true' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
