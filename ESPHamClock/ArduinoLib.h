@@ -151,12 +151,18 @@
   #ifndef OPEN_URL_VIA_LIVEWEB
     #define OPEN_URL_VIA_LIVEWEB
   #endif
+  #ifndef VIRTUAL_MAC
+    #define VIRTUAL_MAC
+  #endif
 #elif defined(_IS_ANDROID) || defined(_IS_VEGA)
   #ifndef NO_UPGRADE
     #define NO_UPGRADE
   #endif
   #ifndef NO_SYSTEM_CONTROLS
     #define NO_SYSTEM_CONTROLS
+  #endif
+  #if defined(_IS_ANDROID) && !defined(NO_MAIN)
+    #define NO_MAIN
   #endif
 #elif defined(_IS_IOS)
   // apps may not replace their own code or control the device; HamClock's Restart and Exit
@@ -166,6 +172,12 @@
   #endif
   #ifndef NO_SYSTEM_CONTROLS
     #define NO_SYSTEM_CONTROLS
+  #endif
+  #ifndef NO_MAIN
+    #define NO_MAIN
+  #endif
+  #ifndef VIRTUAL_MAC
+    #define VIRTUAL_MAC
   #endif
 #endif
 

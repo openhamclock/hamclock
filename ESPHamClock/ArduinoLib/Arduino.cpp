@@ -836,7 +836,7 @@ int hamclock_main (int ac, char *av[])
     return 0;
 }
 
-#if !defined(_IS_ANDROID) && !defined(_IS_IOS)
+#if !defined(NO_MAIN)
 /* Standard main entry point for standalone binaries */
 int main (int ac, char *av[])
 {
