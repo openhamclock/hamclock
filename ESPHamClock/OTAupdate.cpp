@@ -152,6 +152,7 @@ bool bgVersionCheck (const char *fn_path, const char *url, int min_size, int to_
     return (bgWriteFile (fn_path, ver));
 }
 
+#if !defined(NO_UPGRADE)
 /* check if a beta version exists by spoofing next version in the User-Agent.
  * return whether a beta exists, and if so copy its name to beta_ver.
  */
@@ -213,6 +214,7 @@ out:
     hc_version = orig_version; // restore
     return found_beta;
 }
+#endif // !NO_UPGRADE
 
 /* fetch release notes for the version corresponding to the spoofed UA version (or normal version if spoof_ua_ver is NULL)
  */

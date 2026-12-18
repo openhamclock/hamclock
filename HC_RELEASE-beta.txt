@@ -13,3 +13,4 @@ Changes with latest release:
 - remove dashboard.html
 - Android/Vega: selectable resolution
 - Android/Vega: show release notes
+- fix DXpeds crash
