@@ -69,8 +69,6 @@ int getTZ (TZInfo &tz)
         here_again = false;
         if (wip)
             tz.tz_secs = wip->timezone;
-        else
-            Serial.printf ("TZ: %s getTZ err: %s\n", is_de ? "DE" : "DX", ynot.get());
     }
 
     return (tz.tz_secs);

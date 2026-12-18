@@ -675,7 +675,7 @@ static bool getWiFiDEDXInfo_helper (WiFiClient &client, char line[], size_t line
     StackMalloc wxi_mem(sizeof(WXInfo));
     WXInfo *wip = (WXInfo *) wxi_mem.getMem();
     Message ynot;
-    if (getCurrentWX (ll, want_de, wip, ynot)) {
+    if (getCurrentWX (ll, &ll == &de_ll, wip, ynot)) {
         float x;
 
         x = showTempC() ? wip->temperature_c : CEN2FAH(wip->temperature_c);
