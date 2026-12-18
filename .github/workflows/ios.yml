@@ -139,8 +139,8 @@ jobs:
 
   testflight:
     needs: compile
-    # !cancelled() lets it run when compile was skipped; a failed compile still stops it.
-    if: ${{ !cancelled() && needs.compile.result != 'failure' && (startsWith(github.ref, 'refs/tags/ios-v') || (github.event_name == 'workflow_dispatch' && inputs.upload)) }}
+    # !cancelled() lets it run when compile was skipped. Not just != 'failure': a compile no Mac picked up is 'cancelled'.
+    if: ${{ !cancelled() && (needs.compile.result == 'success' || needs.compile.result == 'skipped') && (startsWith(github.ref, 'refs/tags/ios-v') || (github.event_name == 'workflow_dispatch' && inputs.upload)) }}
     runs-on: macos-15
     timeout-minutes: 100
     env:
