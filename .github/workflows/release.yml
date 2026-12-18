@@ -252,7 +252,7 @@ jobs:
 
       - name: Set up Emscripten 6.0.3 for WebAssembly release bundle
         if: ${{ github.event.inputs.build_wasm != 'false' }}
-        uses: emscripten-core/setup-emsdk@v17
+        uses: emscripten-core/setup-emsdk@v16
         with:
           version: '6.0.3'
 

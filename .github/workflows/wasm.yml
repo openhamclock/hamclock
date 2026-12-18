@@ -15,6 +15,10 @@ on:
       - '.github/workflows/wasm.yml'
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -28,7 +32,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Set up Emscripten 6.0.3
-        uses: emscripten-core/setup-emsdk@v17
+        uses: emscripten-core/setup-emsdk@v16
         with:
           version: '6.0.3'
 
