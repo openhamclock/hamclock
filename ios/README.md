@@ -1,0 +1,140 @@
+# HamClock for iPhone and iPad
+
+The same HamClock engine as every other version (`../ESPHamClock`, built as its web-only variant),
+running on a thread inside the app, shown full screen in a `WKWebView`. It is the design of the
+[Android app](../android/README.md). It runs on iPhone and iPad (iOS 15 or later), in every
+orientation: when the screen turns, the view resizes and HamClock's page re-fits itself. Pinch to zoom.
+
+The gear button (drag it out of the way), or a double tap with two fingers, opens the settings panel:
+LAN access with QR codes, network name, backend server, display resolution, station location, and
+HamClock's Setup.
+
+```
+ios/
+  project.yml                 XcodeGen spec: builds the Xcode project (nothing generated is committed)
+  HamClock/                   Swift app: engine controller and its settings, icon, privacy manifest
+  HamClock/UI/                main screen (WKWebView) and the settings panel, after Android's and Vega's
+  HamClock/Services/          location, Bonjour
+  HamClock/Engine/            C++ host: runs hamclock_main() in-process, restarts, servers, HTTPS hand-off.
+                              HamClock itself is built once per display size, into the frameworks
+                              HCEngine1600, HCEngine2400 and HCEngine3200 (hc_ios_engine.h)
+../vega/hcengine/kepler/engine  a few files shared with the Vega app, see project.yml
+../.github/workflows/ios.yml  builds on a Mac in the cloud and uploads to TestFlight
+```
+
+What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
+
+- iOS forbids `system()`, `popen()`, `fork()` and `exec*()`; they fail cleanly (`Engine/hc_ios_prefix.h`).
+- HTTPS goes through `URLSession` instead of `curl` (`platform_connect_http`).
+- Links open in Safari; paste reads the iOS clipboard.
+- HamClock's servers (ports 8081, 8082 and 8080, or others if those are taken) can be reached from this
+  device only, until you turn LAN access on; then from private addresses on your own network too
+  (`Engine/hc_ios_sockets.cpp`). They stop while the app is in the background. When the app returns and
+  the server is gone, it restarts HamClock.
+- The device's location becomes HamClock's DE each time the app opens, if you allow it.
+- No self-upgrade and no reboot or shutdown menu items (App Store rules). HamClock's Restart and Exit work.
+- The screen stays on while the app is open. iOS pauses the app in the background.
+
+## Set up (no Mac needed, everything works from an iPhone)
+
+You need three things: an Apple Developer account, an app record in App Store Connect, and a GitHub
+account with a copy (fork) of this repository. About an hour, plus Apple's identity check.
+
+### 1. Join the Apple Developer Program ($99 a year)
+
+TestFlight needs it; the free account can't use it.
+
+1. On the iPhone, install the **Apple Developer** app from the App Store and sign in with your Apple Account
+   (two-factor authentication must be on).
+2. Tap **Account**, then **Enroll Now**, choose **Individual**, and follow the steps: personal details,
+   a photo of your driver's license or government ID, the agreement, and the payment. Use the same
+   device for the whole enrollment.
+3. Apple may take from a few minutes to a couple of days to approve. You get an email.
+   (If the app doesn't offer enrollment in your region, use <https://developer.apple.com/programs/enroll/> in Safari.)
+
+### 2. Find your Team ID
+
+In Safari open <https://developer.apple.com/account>, tap **Membership details** and copy the
+**Team ID** (10 letters and digits).
+
+### 3. Choose a bundle ID and register the app
+
+The OpenHamClock app is `org.openhamclock.hamclock`, the same ID as on Android. For your own build pick
+another unique name in reverse-domain style, such as `com.yourcall.hamclock`: an ID belongs to one Apple account.
+
+1. <https://developer.apple.com/account> > **Certificates, Identifiers & Profiles** > **Identifiers** > **+** >
+   **App IDs** > **App** > Continue. Description `HamClock`, Bundle ID **Explicit** with your name. Register.
+2. <https://appstoreconnect.apple.com> > **Apps** > **+** > **New App**. Platform **iOS**, name (must be
+   unique on the App Store; the OpenHamClock app is `HamClock by OHB Team`, so use something like `HamClock by YourCall`; for
+   TestFlight the name is only shown to your testers), language, the bundle ID from step 1, and any SKU
+   (e.g. `hamclock-ios`). Create.
+
+### 4. Create an App Store Connect API key (lets GitHub sign and upload for you)
+
+1. App Store Connect > **Users and Access** > **Integrations** > **App Store Connect API** > **Team Keys**.
+   The first time, the Account Holder taps **Request Access**.
+2. **+** > name it `GitHub`, access **Admin**. Apple's cloud signing of distribution certificates from
+   `xcodebuild` needs an Admin key; an App Manager key often fails with "Cloud signing permission error".
+3. Write down the **Issuer ID** (top of the page) and the key's **Key ID**, then **Download** the
+   `AuthKey_XXXXXXXXXX.p8` file. Apple lets you download it **only once**; keep it private.
+   On the iPhone, open it from the Files app with a text viewer and copy all of its text, including the
+   `-----BEGIN PRIVATE KEY-----` lines.
+
+### 5. Give GitHub the settings
+
+Fork <https://github.com/openhamclock/hamclock> and put this branch in your fork. In your fork:
+**Settings** > **Secrets and variables** > **Actions**.
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `IOS_BUNDLE_ID` | your bundle ID from step 3 |
+| Variable | `APPLE_TEAM_ID` | your Team ID from step 2 |
+| Secret | `ASC_KEY_ID` | the Key ID |
+| Secret | `ASC_ISSUER_ID` | the Issuer ID |
+| Secret | `ASC_KEY_P8` | the whole text of the `.p8` file |
+
+(GitHub's mobile site works for this; if the settings look cramped, use "Request desktop website" in Safari.)
+
+### 6. Build and send to TestFlight
+
+1. Push a tag whose name starts with `ios-v`: `git tag ios-v1.0.0 && git push origin ios-v1.0.0`
+   (or on GitHub: **Releases** > **Draft a new release** > type the tag, target this branch, publish).
+   A push to a branch whose name starts with `ios` only compiles and runs the app in a simulator (no
+   secrets needed); its `compile-log` artifact has screenshots. Once `ios.yml` is on your fork's default
+   branch you can also use **Actions** > **iOS** > **Run workflow** and tick **Upload to TestFlight**.
+2. The `compile` job takes roughly 25 to 60 minutes (the engine is about 130 C++ files, built three times), then `testflight`
+   archives, signs and uploads. If something fails, open the run and download the log artifact.
+3. In App Store Connect > your app > **TestFlight**, the build shows "Processing" for a few minutes, then
+   you may be asked the export-compliance question (the app declares that it uses no non-exempt
+   encryption, so normally it isn't asked).
+
+### 7. Install it on your iPhone and iPad
+
+1. Install **TestFlight** from the App Store on each device, signed in with the same Apple Account.
+2. In App Store Connect > TestFlight > **Internal Testing** > **+** create a group (e.g. `Me`), tick
+   **Enable automatic distribution**, and add yourself (Account Holder and Admins can be internal testers).
+3. Open TestFlight on the device, tap the app, **Install**. New builds appear there as you upload them,
+   and each build is good for 90 days.
+
+Internal testers (up to 100 people with App Store Connect accounts) need no Apple review. Giving the app
+to other hams by link (external testing) needs a one-time beta review by Apple.
+
+### First launch
+
+The app asks for your location, then HamClock starts on its own Setup pages: enter your call sign and
+options. After that it starts straight into the clock. Data comes from `ohb.hamclock.app`, as in the Android app.
+
+## Building locally (if you have a Mac with Xcode 26+)
+
+```sh
+brew install xcodegen
+cd ios
+export HC_BUNDLE_ID=com.yourcall.hamclock HC_TEAM_ID=ABCDE12345
+xcodegen generate && open HamClock.xcodeproj
+```
+
+## Not done yet
+
+- Not yet run on a real device: expect a round or two of fixes after the first TestFlight build.
+- Before an App Store release: the privacy details there must say that location is sent to the backend
+  server for weather (`wx.cpp`).

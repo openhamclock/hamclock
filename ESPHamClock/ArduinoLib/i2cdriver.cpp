@@ -14,6 +14,13 @@
 
 #include "i2cdriver.h"
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if !TARGET_OS_IPHONE && !defined(B1000000)
+#define USE_IOSSIOSPEED                 // macOS only, not in the iOS SDK
+#endif
+#endif
+
 /* debug levels:
  * RAW_VERBOSE shows i2cdriver traffic
  * I2C_VERBOSE just shows the I2C traffic
@@ -39,9 +46,9 @@ static int openSerialPort(const char *portname)
         return -1;
     }
 
-#if defined(__APPLE__) && !defined(B1000000)
+#if defined(USE_IOSSIOSPEED)
 #include <IOKit/serial/ioss.h>
-#else
+#elif defined(B1000000)
     cfsetispeed(&Settings, B1000000);
     cfsetospeed(&Settings, B1000000);
 #endif
@@ -54,7 +61,7 @@ static int openSerialPort(const char *portname)
         return -1;
     }
 
-#if defined(__APPLE__) && !defined(B1000000)
+#if defined(USE_IOSSIOSPEED)
     speed_t speed = (speed_t)1000000;
     if (ioctl(fd, IOSSIOSPEED, &speed) < 0) {
         printf ("I2C: openSerialPort: IOSSIOSPEED(%s): %s\n", portname, strerror(errno));

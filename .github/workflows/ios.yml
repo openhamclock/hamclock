@@ -1,0 +1,240 @@
+name: iOS
+
+# compile: builds the app unsigned on every push to an ios branch, to catch errors without any secrets.
+# testflight: builds, signs and uploads to TestFlight. Push a tag like ios-v1.0.0, or, once this file is
+# on the default branch, run it by hand (Actions > iOS > Run workflow, tick "Upload to TestFlight").
+# Setup: ios/README.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Upload to TestFlight"
+        type: boolean
+        default: false
+  push:
+    branches: ["ios*"]
+    tags: ["ios-v*"]
+    paths: ["ios/**", "ESPHamClock/**", "vega/hcengine/kepler/engine/**", ".github/workflows/ios.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}-${{ github.event_name }}  # a manual upload must not cancel the push build
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    # A manual upload skips this: it already ran on the push, and each job waits for a scarce Mac.
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.upload) }}
+    runs-on: macos-15
+    timeout-minutes: 100
+    env:
+      HC_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'org.example.hamclock' }}
+      HC_TEAM_ID: ${{ vars.APPLE_TEAM_ID || 'ABCDE12345' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version (Apple requires Xcode 26 or newer for uploads)
+        run: |
+          xcodebuild -version
+          major=$(xcodebuild -version | awk '/^Xcode/ {split($2,v,"."); print v[1]}')
+          if [ "$major" -lt 26 ]; then
+            for x in /Applications/Xcode_26*.app; do
+              [ -d "$x" ] && sudo xcode-select -s "$x" && break
+            done
+            xcodebuild -version
+            major=$(xcodebuild -version | awk '/^Xcode/ {split($2,v,"."); print v[1]}')
+            [ "$major" -ge 26 ] || { echo "::error::Xcode 26 or newer is required"; exit 1; }
+          fi
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build for iPhone (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build -IDEBuildingContinueBuildingAfterErrors=YES \
+            -project ios/HamClock.xcodeproj -scheme HamClock \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log | grep -E "error:|warning: .*(HamClock/|ios/)|BUILD|Compiling|\*\*" | tail -n 200
+
+      - name: Run it in the simulator (its page must answer)
+        run: |
+          xcodebuild build -IDEBuildingContinueBuildingAfterErrors=YES \
+            -project ios/HamClock.xcodeproj -scheme HamClock \
+            -configuration Release -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath sim ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO \
+            > sim.log 2>&1 || { grep "error:" sim.log; exit 1; }
+          app=sim/Build/Products/Release-iphonesimulator/HamClock.app
+          # the same app, landscape only: simctl can't turn a device
+          cp -R "$app" landscape.app
+          plist=landscape.app/Info.plist
+          for key in UISupportedInterfaceOrientations UISupportedInterfaceOrientations~ipad; do
+            plutil -replace "$key" -json '["UIInterfaceOrientationLandscapeRight"]' "$plist"
+          done
+          plutil -replace UIRequiresFullScreen -bool YES "$plist"
+
+          # the simulator shares this Mac's network, so the engine's ports are visible here
+          answers() { curl -fsS --retry 60 --retry-delay 2 --retry-all-errors -o /dev/null "http://127.0.0.1:$1"; }
+          # The App Store's required screenshot sizes: 6.3" iPhone (1206x2622) and 13" iPad (2064x2752)
+          for device in iPhone iPad; do
+            case $device in iPhone) model="iPhone 17 Pro (";; iPad) model="iPad Pro 13-inch (M";; esac
+            udid=$(xcrun simctl list devices available | grep -m1 -F "$model" | grep -oE '[0-9A-F-]{36}')
+            [ -n "$udid" ] || { echo "::error::no $model simulator"; xcrun simctl list devices available; exit 1; }
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl install "$udid" "$app"
+            xcrun simctl privacy "$udid" grant location "$HC_BUNDLE_ID"
+            xcrun simctl location "$udid" set 40.7608,-111.8910
+
+            # first start. iPhone: HamClock's Setup. iPad: the Settings panel with LAN access on
+            args=""
+            [ "$device" = iPad ] && args="-allow_external_access YES -open_settings YES"
+            xcrun simctl launch "$udid" "$HC_BUNDLE_ID" $args
+            answers 8081/live.html
+            sleep 15
+            xcrun simctl io "$udid" screenshot "$device-first.png"
+            node ios/test/finish-setup.mjs
+            answers 8080/get_de.txt         # only once Setup is done
+            xcrun simctl terminate "$udid" "$HC_BUNDLE_ID"
+
+            # the clock, with time for its data to arrive. upright: at the largest display size
+            for way in portrait landscape; do
+              args="-display_width 3200"
+              if [ $way = landscape ]; then
+                args=""
+                xcrun simctl install "$udid" landscape.app
+              fi
+              xcrun simctl launch "$udid" "$HC_BUNDLE_ID" $args
+              answers 8080/get_de.txt
+              sleep 90
+              curl -fsS http://127.0.0.1:8080/get_de.txt
+              # the width HamClock drew at, from its own screenshot's header
+              case $device-$way in *-portrait) want=3200;; iPad-*) want=2400;; *) want=1600;; esac
+              curl -fsS -o drawn.bmp http://127.0.0.1:8080/get_capture.bmp
+              got=$(od -An -tu4 -j18 -N4 drawn.bmp | tr -d ' ')
+              echo "$device $way: drawn $got wide"
+              [ "$got" = $want ] || { echo "::error::expected $want"; exit 1; }
+              xcrun simctl io "$udid" screenshot "$device-$way.png"
+              xcrun simctl terminate "$udid" "$HC_BUNDLE_ID"
+            done
+            xcrun simctl shutdown "$udid"
+          done
+
+      - name: Keep the build logs and the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compile-log
+          path: |
+            build.log
+            sim.log
+            *.png
+
+  testflight:
+    needs: compile
+    # !cancelled() lets it run when compile was skipped; a failed compile still stops it.
+    if: ${{ !cancelled() && needs.compile.result != 'failure' && (startsWith(github.ref, 'refs/tags/ios-v') || (github.event_name == 'workflow_dispatch' && inputs.upload)) }}
+    runs-on: macos-15
+    timeout-minutes: 100
+    env:
+      HC_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+      HC_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check settings
+        run: |
+          missing=""
+          for v in HC_BUNDLE_ID HC_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub settings:$missing (see ios/README.md, step 5)"
+            exit 1
+          fi
+
+      - name: Select Xcode 26 or newer
+        run: |
+          major=$(xcodebuild -version | awk '/^Xcode/ {split($2,v,"."); print v[1]}')
+          if [ "$major" -lt 26 ]; then
+            for x in /Applications/Xcode_26*.app; do
+              [ -d "$x" ] && sudo xcode-select -s "$x" && break
+            done
+          fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Save the App Store Connect API key
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          chmod 600 "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+
+      # Unsigned on purpose: signing here makes Xcode create a new Apple Development certificate on every
+      # run until Apple's limit blocks uploads. The export below signs with Apple's cloud-managed
+      # distribution certificate. This works because the app has no entitlements.
+      - name: Archive (unsigned; the next step signs it)
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project ios/HamClock.xcodeproj -scheme HamClock \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/HamClock.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            2>&1 | tee archive.log | grep -E "error:|BUILD|ARCHIVE|\*\*" | tail -n 100
+
+      - name: Export and upload to App Store Connect
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$HC_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/HamClock.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            2>&1 | tee export.log | tail -n 60
+
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testflight-logs
+          path: |
+            archive.log
+            export.log

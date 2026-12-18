@@ -18,8 +18,11 @@
 #include <netdb.h>
 
 #include "ESP8266WiFi.h"
-#if defined(_IS_WASM)
+#if defined(_IS_WASM) || defined(_IS_IOS)
 #include <pthread.h>
+#endif
+#if defined(_IS_IOS) && defined(__APPLE__)
+#define getentropy(b,n) (arc4random_buf (b, n), 0)      // not in the iOS SDK
 #endif
 
 #if defined(_LINUX_WIRELESS_OK)
@@ -461,8 +464,9 @@ int WiFi::mode (int m)
 
 std::string WiFi::macAddress(void)
 {
-#if defined(_IS_WASM)
-	// browser: no /sbin/ip or /sbin/ifconfig; persist a per-install virtual MAC in our_dir
+#if defined(_IS_WASM) || defined(_IS_IOS)
+	// browser: no /sbin/ip or /sbin/ifconfig; persist a per-install virtual MAC in our_dir.
+	// iOS: apps can't run those either, and iOS hides the real MAC (always 02:00:00:00:00:00).
 	static pthread_mutex_t mac_lock = PTHREAD_MUTEX_INITIALIZER;
 	static std::string cached_mac;
 

@@ -1,0 +1,179 @@
+name: HamClock
+# Generate the Xcode project with:  xcodegen generate   (done for you by .github/workflows/ios.yml)
+# Needs two environment variables:
+#   HC_BUNDLE_ID  your app's bundle ID, e.g. com.yourname.hamclock
+#   HC_TEAM_ID    your 10-character Apple Developer Team ID
+options:
+  bundleIdPrefix: org.openhamclock
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CLANG_CXX_LANGUAGE_STANDARD: c++17
+    CLANG_CXX_LIBRARY: libc++
+    GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+    CLANG_WARN_DOCUMENTATION_COMMENTS: NO
+    ENABLE_TESTABILITY: NO
+  configs:
+    Debug:
+      GCC_OPTIMIZATION_LEVEL: "1"
+    Release:
+      GCC_OPTIMIZATION_LEVEL: "2"
+      SWIFT_COMPILATION_MODE: wholemodule
+
+# HamClock's own source, built as its web-only (Live Web) variant, once per display size. The app loads
+# the one it needs: HamClock/Engine/hc_ios_engine.h
+targetTemplates:
+  HamClockEngine:
+    type: framework
+    platform: iOS
+    sources:
+      - path: ../ESPHamClock
+        includes:
+          - "*.cpp"
+          - "ArduinoLib/*.cpp"
+          - "wsServer/src/*.cpp"
+          - "zlib-hc/*.cpp"
+      - path: HamClock/Engine
+        includes:
+          - hc_ios_entry.cpp
+          - hc_ios_stubs.cpp
+      - path: ../vega/hcengine/kepler/engine
+        includes:
+          - FirstRunPresets.cpp
+    settings:
+      base:
+        PRODUCT_NAME: HCEngine${width}
+        PRODUCT_BUNDLE_IDENTIFIER: ${HC_BUNDLE_ID}.engine${width}
+        DEVELOPMENT_TEAM: ${HC_TEAM_ID}
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GCC_PREPROCESSOR_DEFINITIONS:
+          - $(inherited)
+          - _WEB_ONLY=1
+          - _CLOCK_${width}x${height}=1
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/HamClock/Engine
+          - $(SRCROOT)/../vega/hcengine/kepler/engine
+          - $(SRCROOT)/../ESPHamClock
+          - $(SRCROOT)/../ESPHamClock/ArduinoLib
+          - $(SRCROOT)/../ESPHamClock/wsServer/include
+          - $(SRCROOT)/../ESPHamClock/zlib-hc
+        # iOS forbids system(), fork(), popen(), exec*(): see hc_ios_prefix.h
+        OTHER_CPLUSPLUSFLAGS:
+          - $(inherited)
+          - -include
+          - $(SRCROOT)/HamClock/Engine/hc_ios_prefix.h
+        # nothing else, or the sizes could end up sharing C++ functions that differ between them
+        GCC_SYMBOLS_PRIVATE_EXTERN: YES
+        OTHER_LDFLAGS: -Wl,-exported_symbol,_hc_ios_engine
+
+targets:
+  HCEngine1600:
+    templates: [HamClockEngine]
+    templateAttributes: {width: "1600", height: "960"}
+  HCEngine2400:
+    templates: [HamClockEngine]
+    templateAttributes: {width: "2400", height: "1440"}
+  HCEngine3200:
+    templates: [HamClockEngine]
+    templateAttributes: {width: "3200", height: "1920"}
+
+  HamClock:
+    type: application
+    platform: iOS
+    dependencies:
+      # in the app, but loaded only when needed
+      - {target: HCEngine1600, embed: true, link: false}
+      - {target: HCEngine2400, embed: true, link: false}
+      - {target: HCEngine3200, embed: true, link: false}
+    sources:
+      - path: HamClock
+        excludes:
+          - "Engine/**"
+          - "Info.plist"
+      - path: HamClock/Engine
+        includes:
+          - HamClockEngine.cpp
+          - hc_ios_mdns.cpp
+          - hc_ios_sockets.cpp
+          - "*.h"
+      - path: ../ESPHamClock/version.cpp
+      # shared with the Vega app, see HamClock/Engine/HamClockEngine.cpp
+      - path: ../vega/hcengine/kepler/engine
+        includes:
+          - LanFilter.cpp
+          - PortPick.cpp
+          - Settings.cpp
+    info:
+      path: HamClock/Info.plist
+      properties:
+        CFBundleDisplayName: HamClock
+        # XcodeGen would hardcode 1.0 and 1; TestFlight needs a new build number for each upload
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: LaunchBlack
+        UIStatusBarHidden: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default Configuration
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UIRequiresFullScreen: false
+        UIApplicationSupportsIndirectInputEvents: true
+        # all orientations: the page re-fits itself whenever the screen turns
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # HTTPS and Apple's own crypto only; no encryption of our own, so no export paperwork
+        ITSAppUsesNonExemptEncryption: false
+        # the app shows its own engine at http://127.0.0.1
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: >-
+          HamClock connects to radio equipment and services on your home network when you set them up,
+          and other devices can open HamClock when you turn LAN access on.
+        NSBonjourServices:
+          - _hamclock._tcp
+          - _http._tcp
+        # wx.cpp sends it to the backend, so don't say that it stays on the device
+        NSLocationWhenInUseUsageDescription: >-
+          HamClock uses your location to set your grid square, local times and satellite passes, and
+          sends it to its data server to get your weather.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ${HC_BUNDLE_ID}
+        DEVELOPMENT_TEAM: ${HC_TEAM_ID}
+        PRODUCT_NAME: HamClock
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SWIFT_OBJC_BRIDGING_HEADER: HamClock/HamClock-Bridging-Header.h
+        GENERATE_INFOPLIST_FILE: NO
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/HamClock/Engine
+          - $(SRCROOT)/../vega/hcengine/kepler/engine
+
+schemes:
+  HamClock:
+    build:
+      targets:
+        HamClock: all
+    archive:
+      config: Release
