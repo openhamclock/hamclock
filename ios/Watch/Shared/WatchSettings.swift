@@ -9,13 +9,15 @@
 import Foundation
 
 enum WatchScreen: String, CaseIterable, Identifiable {
-    case scope, passes
+    case scope, passes, spaceWeather, bands
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .scope: return "Satellite Scope"
         case .passes: return "Next Passes"
+        case .spaceWeather: return "Space Weather"
+        case .bands: return "HF Band Conditions"
         }
     }
 }
@@ -50,20 +52,25 @@ struct WatchSettings: Equatable {
     }
 }
 
+enum HamClockServer {
+    // shortcut: always the default server, the iPhone's Backend Server setting is ignored, because watchOS
+    // wants HTTPS and other servers may not have it. Change it if someone needs their own server here.
+    private static let pages = URL(string: "https://ohb.hamclock.app/ham/HamClock/")!
+
+    static func text(_ page: String) async throws -> String {
+        let (data, response) = try await URLSession.shared.data(from: pages.appendingPathComponent(page))
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
 struct Satellite: Equatable {
     let name, line1, line2: String
 
-    // shortcut: always the default server, the iPhone's Backend Server setting is ignored, because watchOS
-    // wants HTTPS and other servers may not have it. Change it if someone needs their own server here.
-    private static let list = URL(string: "https://ohb.hamclock.app/ham/HamClock/esats/esats.txt")!
-
     /// the satellite list, as HamClock's engine gets it: for each a name and the two lines of its orbit
     static func download() async throws -> String {
-        let (data, response) = try await URLSession.shared.data(from: list)
-        let text = String(decoding: data, as: UTF8.self)
-        guard (response as? HTTPURLResponse)?.statusCode == 200, !parse(text).isEmpty else {
-            throw URLError(.badServerResponse)
-        }
+        let text = try await HamClockServer.text("esats/esats.txt")
+        guard !parse(text).isEmpty else { throw URLError(.cannotParseResponse) }
         return text
     }
 

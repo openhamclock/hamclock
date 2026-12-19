@@ -2,8 +2,8 @@
 //  HamClockWatchApp.swift
 //  HamClockWatch
 //
-//  Satellite passes on the Apple Watch. It gets its own location and orbits, so it also works away from
-//  the iPhone; the iPhone app only chooses what it shows (HamClock/UI/WatchPage.swift).
+//  Satellite passes and space weather on the Apple Watch. It gets its own location and data, so it also
+//  works away from the iPhone; the iPhone app only chooses what it shows (HamClock/UI/WatchPage.swift).
 //
 
 import CoreLocation
@@ -32,28 +32,27 @@ private struct WatchScreens: View {
     private let tick = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        Group {
-            if let problem = model.problem {
-                VStack(spacing: 8) {
-                    Text(problem).font(.footnote).multilineTextAlignment(.center)
-                    Button("Try Again", action: model.refresh)
-                }
-            } else {
-                NavigationStack {               // for the titles, beside the time
-                    TabView(selection: $screen) {
-                        ForEach(model.settings.screens) { s in
-                            Group {
-                                switch s {
-                                case .scope: ScopeView()
-                                case .passes: PassesView { screen = .scope }
-                                }
+        NavigationStack {                       // for the titles, beside the time
+            TabView(selection: $screen) {
+                ForEach(model.settings.screens) { s in
+                    Group {
+                        if s == .spaceWeather || s == .bands {
+                            WeatherView(bands: s == .bands)
+                        } else if let problem = model.problem {
+                            VStack(spacing: 8) {
+                                Text(problem).font(.footnote).multilineTextAlignment(.center)
+                                Button("Try Again", action: model.refresh)
                             }
-                            .tag(Optional(s))
+                        } else if s == .scope {
+                            ScopeView()
+                        } else {
+                            PassesView { screen = .scope }
                         }
                     }
-                    .tabViewStyle(.verticalPage)
+                    .tag(Optional(s))
                 }
             }
+            .tabViewStyle(.verticalPage)
         }
         .onReceive(tick) { _ in model.dropFinishedPasses() }
     }
@@ -65,13 +64,15 @@ final class WatchModel: NSObject, ObservableObject, CLLocationManagerDelegate, W
     @Published private(set) var satellites: [Satellite] = []
     /// in the next day, soonest first
     @Published private(set) var passes: [Pass] = []
-    /// why there is nothing to show
+    @Published private(set) var weather = WatchStore.defaults.data(forKey: "weather")
+        .flatMap { try? JSONDecoder().decode(SpaceWeather.self, from: $0) }
+    /// why there are no satellites to show
     @Published private(set) var problem: String?
     /// the one on the scope; nil for the one with the next pass
     @Published var chosen: String?
 
     private let location = CLLocationManager()
-    private var downloading = false
+    @Published private(set) var downloading = false
 
     var place: Place? { WatchStore.place }
     var onScope: Satellite? {
@@ -97,10 +98,21 @@ final class WatchModel: NSObject, ObservableObject, CLLocationManagerDelegate, W
         downloading = true
         update()
         Task { @MainActor in
-            await WatchStore.refreshOrbits()
+            async let orbits: Void = WatchStore.refreshOrbits()
+            await refreshWeather()
+            await orbits
             downloading = false
             update()
         }
+    }
+
+    /// if it is 10 minutes old, as often as HamClock gets the X-ray level
+    @MainActor private func refreshWeather() async {
+        if let weather = weather, abs(weather.date.timeIntervalSinceNow) < 600 { return }
+        let new = await SpaceWeather.download()
+        guard !new.isEmpty else { return }
+        weather = new
+        WatchStore.defaults.set(try? JSONEncoder().encode(new), forKey: "weather")
     }
 
     func showNextSatellite() {
