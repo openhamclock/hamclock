@@ -19,7 +19,7 @@ struct OnTheAirView: View {
                 HStack {
                     Text("\(a.program) \(a.reference) \(a.mode)")
                     Spacer()
-                    Text("\(max(0, Int(-a.time.timeIntervalSinceNow / 60)))m").accessibilityLabel("minutes ago")
+                    Text("\(max(0, Int(-a.time.timeIntervalSinceNow / 60))) min")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -47,6 +47,7 @@ struct LiveSpotsView: View {
             }
             .monospacedDigit()
             .accessibilityElement(children: .combine)
+            .listRowInsets(EdgeInsets(top: 3, leading: 10, bottom: 3, trailing: 10))     // more bands at a glance
         }
     }
 }
@@ -73,6 +74,7 @@ private struct SpotList<Item: Identifiable, Row: View>: View {
                 Text("Getting spots…")
             }
         }
+        .environment(\.defaultMinListRowHeight, 0)
         .navigationTitle(title)
         .task(id: phase) {
             while phase == .active, !Task.isCancelled {

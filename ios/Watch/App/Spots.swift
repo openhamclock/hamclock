@@ -13,7 +13,8 @@ struct Activation: Identifiable {
     let megahertz: Double
     let time: Date
 
-    var id: String { "\(call) \(megahertz) \(reference) \(program)" }
+    /// without the frequency: spotters differ a little, and only the newest counts
+    var id: String { "\(call) \(reference) \(program)" }
 
     /// newest first
     static func download() async throws -> [Activation] {
@@ -54,7 +55,7 @@ struct BandSpots: Identifiable, Equatable {
         return parse(try await HamClockServer.text(page), latitude: latitude, longitude: longitude)
     }
 
-    /// unix,tx grid,tx call,rx grid,rx call,mode,Hz,snr. Returns the bands with spots, longest wave first
+    /// unix,tx grid,tx call,rx grid,rx call,mode,Hz,snr. Returns the bands with spots, busiest first
     static func parse(_ text: String, latitude: Double, longitude: Double) -> [BandSpots] {
         var found = bands.map { BandSpots(band: $0.name) }
         for line in text.split(whereSeparator: \.isNewline) {
@@ -64,7 +65,7 @@ struct BandSpots: Identifiable, Equatable {
             found[i].count += 1
             found[i].farthest = max(found[i].farthest, distance(latitude, longitude, there.latitude, there.longitude))
         }
-        return found.filter { $0.count > 0 }
+        return found.filter { $0.count > 0 }.sorted { $0.count > $1.count }
     }
 
     private static let bands: [(name: String, kilohertz: ClosedRange<Double>)] = [

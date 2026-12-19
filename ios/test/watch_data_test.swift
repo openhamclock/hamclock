@@ -28,7 +28,7 @@ enum WatchDataTest {
             N0POO,14258000,1797710436,,EN11wf,41.2151,-96.1611,US-5658,POTA
             broken,line
             GM4LLD/P,3580000,1797711487,AM,IO76,56.79689,-5.00367,GM/WS-001,SOTA
-            N0POO,14258000,1797710000,SSB,EN11wf,41.2151,-96.1611,US-5658,POTA
+            N0POO,14258100,1797710000,SSB,EN11wf,41.2151,-96.1611,US-5658,POTA
             """)
         precondition(air.map(\.call) == ["GM4LLD/P", "N0POO"] && air[1].megahertz == 14.258 && air[1].mode == "")
         precondition(air[0].program == "SOTA" && air[0].reference == "GM/WS-001")
@@ -42,8 +42,8 @@ enum WatchDataTest {
             1797711630,DN40DH,N7MPD,DM37LR,W7DRO,FT8,7076286,-22
             1797711630,DN40DH,N7MPD,DM37LR,W7DRO,FT8,9000000,-22
             """, latitude: 40.7608, longitude: -111.891)
-        precondition(spots.map(\.band) == ["40", "20"] && spots.map(\.count) == [1, 2])
-        precondition(abs(spots[1].farthest - 12900) < 150)          // Salt Lake City to Sydney
+        precondition(spots.map(\.band) == ["20", "40"] && spots.map(\.count) == [2, 1])
+        precondition(abs(spots[0].farthest - 12900) < 150)          // Salt Lake City to Sydney
         print("ok")
     }
 }
