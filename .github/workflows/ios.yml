@@ -56,6 +56,38 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
+      - name: Satellite passes
+        run: |
+          clang++ -std=c++17 -Iios/Watch/Shared ios/Watch/Shared/hc_passes.cpp ios/test/passes_test.cpp -o passes_test
+          ./passes_test
+
+      # before the long build, to fail early
+      - name: Run the watch app in the simulator
+        timeout-minutes: 25
+        run: |
+          # signed for the simulator only, which needs no account: the app group needs it
+          xcodebuild build -IDEBuildingContinueBuildingAfterErrors=YES \
+            -project ios/HamClock.xcodeproj -scheme HamClockWatch \
+            -configuration Release -destination 'generic/platform=watchOS Simulator' \
+            -derivedDataPath simwatch ARCHS="$(uname -m)" CODE_SIGN_IDENTITY=- \
+            > watch.log 2>&1 || { grep -E "error:|error " watch.log; tail -n 30 watch.log; exit 1; }
+          app=simwatch/Build/Products/Release-watchsimulator/HamClockWatch.app
+          id="$HC_BUNDLE_ID.watchkitapp"
+          for model in "Apple Watch Series 11 (46mm)" "Apple Watch SE 3 (40mm)"; do
+            udid=$(xcrun simctl list devices available | grep -m1 -F "$model" | grep -oE '[0-9A-F-]{36}')
+            [ -n "$udid" ] || { echo "::error::no $model simulator"; xcrun simctl list devices available; exit 1; }
+            xcrun simctl bootstatus "$udid" -b
+            xcrun simctl install "$udid" "$app"
+            xcrun simctl privacy "$udid" grant location "$id"
+            for screen in scope passes; do
+              xcrun simctl launch "$udid" "$id" -latitude 40.7608 -longitude '"-111.8910"' -watch_screens "($screen)"
+              sleep 30
+              xcrun simctl io "$udid" screenshot "watch-${model//[^0-9a-zA-Z]/}-$screen.png"
+              xcrun simctl terminate "$udid" "$id"      # fails if it crashed
+            done
+            xcrun simctl shutdown "$udid"
+          done
+
       - name: Build for iPhone (unsigned)
         run: |
           set -o pipefail
@@ -124,6 +156,12 @@ jobs:
               xcrun simctl io "$udid" screenshot "$device-$way.png"
               xcrun simctl terminate "$udid" "$HC_BUNDLE_ID"
             done
+            if [ "$device" = iPhone ]; then
+              xcrun simctl launch "$udid" "$HC_BUNDLE_ID" -open_settings YES -open_watch YES
+              sleep 20
+              xcrun simctl io "$udid" screenshot iPhone-watch-page.png
+              xcrun simctl terminate "$udid" "$HC_BUNDLE_ID"
+            fi
             xcrun simctl shutdown "$udid"
           done
 
@@ -135,6 +173,7 @@ jobs:
           path: |
             build.log
             sim.log
+            watch.log
             *.png
 
   testflight:

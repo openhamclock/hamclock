@@ -13,6 +13,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Prevent screen from sleeping while HamClock is running
         UIApplication.shared.isIdleTimerDisabled = true
+        WatchLink.shared.start()
         return true
     }
 

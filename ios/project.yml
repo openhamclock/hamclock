@@ -7,6 +7,7 @@ options:
   bundleIdPrefix: org.openhamclock
   deploymentTarget:
     iOS: "15.0"
+    watchOS: "10.0"
   createIntermediateGroups: true
   developmentLanguage: en
 
@@ -94,6 +95,7 @@ targets:
       - {target: HCEngine1600, embed: true, link: false}
       - {target: HCEngine2400, embed: true, link: false}
       - {target: HCEngine3200, embed: true, link: false}
+      - target: HamClockWatch
     sources:
       - path: HamClock
         excludes:
@@ -105,6 +107,7 @@ targets:
           - hc_ios_mdns.cpp
           - hc_ios_sockets.cpp
           - "*.h"
+      - path: Watch/Shared/WatchSettings.swift
       - path: ../ESPHamClock/version.cpp
       # shared with the Vega app, see HamClock/Engine/HamClockEngine.cpp
       - path: ../vega/hcengine/kepler/engine
@@ -170,6 +173,69 @@ targets:
           - $(SRCROOT)/HamClock/Engine
           - $(SRCROOT)/../vega/hcengine/kepler/engine
 
+  HamClockWatch:
+    type: application
+    platform: watchOS
+    dependencies:
+      - target: HamClockWatchWidgets
+    sources:
+      - path: Watch/App
+      - path: Watch/Shared
+      - path: Watch/PrivacyInfo.xcprivacy
+      - path: HamClock/Assets.xcassets
+    info:
+      path: Watch/App/Info.plist
+      properties:
+        CFBundleDisplayName: HamClock
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: ${HC_BUNDLE_ID}
+        WKRunsIndependentlyOfCompanionApp: true
+        ITSAppUsesNonExemptEncryption: false
+        HCAppGroup: group.${HC_BUNDLE_ID}
+        NSLocationWhenInUseUsageDescription: >-
+          HamClock uses your location to find when satellites pass over you. It stays on your watch.
+    entitlements:
+      path: Watch/App/HamClockWatch.entitlements
+      properties:
+        com.apple.security.application-groups: ["group.${HC_BUNDLE_ID}"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ${HC_BUNDLE_ID}.watchkitapp
+        DEVELOPMENT_TEAM: ${HC_TEAM_ID}
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: Watch/Shared/HamClockWatch-Bridging-Header.h
+
+  # the next pass on the watch face
+  HamClockWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: Watch/Widgets
+      - path: Watch/Shared
+      - path: Watch/PrivacyInfo.xcprivacy
+    info:
+      path: Watch/Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: HamClock
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        HCAppGroup: group.${HC_BUNDLE_ID}
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Watch/Widgets/HamClockWatchWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: ["group.${HC_BUNDLE_ID}"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ${HC_BUNDLE_ID}.watchkitapp.widgets
+        DEVELOPMENT_TEAM: ${HC_TEAM_ID}
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_OBJC_BRIDGING_HEADER: Watch/Shared/HamClockWatch-Bridging-Header.h
+
 schemes:
   HamClock:
     build:
@@ -177,3 +243,8 @@ schemes:
         HamClock: all
     archive:
       config: Release
+  # the watch app alone, to test it without building the engine
+  HamClockWatch:
+    build:
+      targets:
+        HamClockWatch: all

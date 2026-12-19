@@ -15,6 +15,7 @@ ios/
   HamClock/                   Swift app: engine controller and its settings, icon, privacy manifest
   HamClock/UI/                main screen (WKWebView) and the settings panel, after Android's and Vega's
   HamClock/Services/          location, Bonjour
+  Watch/                      Apple Watch app and watch face widget: satellite passes
   HamClock/Engine/            C++ host: runs hamclock_main() in-process, restarts, servers, HTTPS hand-off.
                               HamClock itself is built once per display size, into the frameworks
                               HCEngine1600, HCEngine2400 and HCEngine3200 (hc_ios_engine.h)
@@ -34,6 +35,19 @@ What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
 - The device's location becomes HamClock's DE each time the app opens, if you allow it.
 - No self-upgrade and no reboot or shutdown menu items (App Store rules). HamClock's Restart and Exit work.
 - The screen stays on while the app is open. iOS pauses the app in the background.
+
+## Apple Watch
+
+A small app of its own (watchOS 10 or later), not HamClock's screen: a watch can't show that or run the
+engine. It has a satellite scope, like HamClock's, a list of the next passes, and a "Next Pass"
+complication. The iPhone app's settings panel > **Apple Watch** chooses its satellites and screens.
+
+The watch finds its own location and downloads the orbits from `ohb.hamclock.app` when they are half a
+day old, so it works without the iPhone, and for days without a network. The passes come from HamClock's
+own orbit code, `../ESPHamClock/P13.cpp`; `test/passes_test.cpp` checks them.
+
+The app and the complication share their data through the app group `group.<your bundle ID>`. The TestFlight
+job does not sign for that yet, see "Not done yet".
 
 ## Set up (no Mac needed, everything works from an iPhone)
 
@@ -135,6 +149,8 @@ xcodegen generate && open HamClock.xcodeproj
 
 ## Not done yet
 
+- Apple Watch: never run on a real watch, nor uploaded. The `testflight` job archives unsigned, which leaves out
+  the app group, so the complication would only say "Open HamClock".
 - Not yet run on a real device: expect a round or two of fixes after the first TestFlight build.
 - Before an App Store release: the privacy details there must say that location is sent to the backend
   server for weather (`wx.cpp`).

@@ -1,3 +1,5 @@
 # made by xcodegen
 HamClock.xcodeproj/
 HamClock/Info.plist
+Watch/*/Info.plist
+Watch/*/*.entitlements
