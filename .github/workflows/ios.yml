@@ -42,7 +42,7 @@ jobs:
           major=$(xcodebuild -version | awk '/^Xcode/ {split($2,v,"."); print v[1]}')
           if [ "$major" -lt 26 ]; then
             for x in /Applications/Xcode_26*.app; do
-              [ -d "$x" ] && sudo xcode-select -s "$x" && break
+              [ -d "$x" ] && sudo xcode-select -s "$x"   # ends at the newest; older ones lack a watch simulator
             done
             xcodebuild -version
             major=$(xcodebuild -version | awk '/^Xcode/ {split($2,v,"."); print v[1]}')
@@ -207,7 +207,7 @@ jobs:
           major=$(xcodebuild -version | awk '/^Xcode/ {split($2,v,"."); print v[1]}')
           if [ "$major" -lt 26 ]; then
             for x in /Applications/Xcode_26*.app; do
-              [ -d "$x" ] && sudo xcode-select -s "$x" && break
+              [ -d "$x" ] && sudo xcode-select -s "$x"   # ends at the newest; older ones lack a watch simulator
             done
           fi
           xcodebuild -version
