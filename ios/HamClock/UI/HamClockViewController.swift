@@ -53,7 +53,8 @@ class HamClockViewController: UIViewController, WKNavigationDelegate, WKUIDelega
             guard let self = self else { return }
             self.engine.start(latitude: place?.latitude, longitude: place?.longitude)
             // "-open_settings YES" at launch: for the screenshots in .github/workflows/ios.yml
-            if UserDefaults.standard.bool(forKey: "open_settings") { self.settingsTapped() }
+            // Not at once: with a known location this still runs in viewDidLoad, before there is a window
+            if UserDefaults.standard.bool(forKey: "open_settings") { DispatchQueue.main.async { self.settingsTapped() } }
         }
     }
 

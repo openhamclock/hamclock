@@ -159,6 +159,7 @@ jobs:
               xcrun simctl terminate "$udid" "$HC_BUNDLE_ID"
             done
             if [ "$device" = iPhone ]; then
+              xcrun simctl install "$udid" "$app"         # upright again
               xcrun simctl launch "$udid" "$HC_BUNDLE_ID" -open_settings YES -open_watch YES
               sleep 20
               xcrun simctl io "$udid" screenshot iPhone-watch-page.png
