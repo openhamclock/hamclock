@@ -18,6 +18,7 @@ struct PassesView: View {
             }
             ForEach(model.passes) { pass in
                 Button {
+                    guard model.settings.screens.contains(.scope) else { return }
                     model.chosen = pass.satellite.name
                     showScope()
                 } label: {
@@ -39,9 +40,9 @@ struct PassesView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 }
-                .disabled(!model.settings.screens.contains(.scope))
             }
         }
+        .navigationTitle("Passes")
     }
 
     private func details(_ pass: Pass) -> String {

@@ -39,18 +39,20 @@ private struct WatchScreens: View {
                     Button("Try Again", action: model.refresh)
                 }
             } else {
-                TabView(selection: $screen) {
-                    ForEach(model.settings.screens) { s in
-                        Group {
-                            switch s {
-                            case .scope: ScopeView()
-                            case .passes: PassesView { screen = .scope }
+                NavigationStack {               // for the titles, beside the time
+                    TabView(selection: $screen) {
+                        ForEach(model.settings.screens) { s in
+                            Group {
+                                switch s {
+                                case .scope: ScopeView()
+                                case .passes: PassesView { screen = .scope }
+                                }
                             }
+                            .tag(Optional(s))
                         }
-                        .tag(Optional(s))
                     }
+                    .tabViewStyle(.verticalPage)
                 }
-                .tabViewStyle(.verticalPage)
             }
         }
         .onReceive(tick) { _ in model.dropFinishedPasses() }

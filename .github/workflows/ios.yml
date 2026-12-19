@@ -93,7 +93,7 @@ jobs:
           set -o pipefail
           xcodebuild build -IDEBuildingContinueBuildingAfterErrors=YES \
             -project ios/HamClock.xcodeproj -scheme HamClock \
-            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -configuration Release -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             2>&1 | tee build.log | grep -E "error:|warning: .*(HamClock/|ios/)|BUILD|Compiling|\*\*" | tail -n 200
 

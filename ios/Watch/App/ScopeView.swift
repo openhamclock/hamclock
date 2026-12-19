@@ -17,15 +17,14 @@ struct ScopeView: View {
             TimelineView(.periodic(from: .now, by: 1)) { time in
                 let pass = model.passes.first { $0.satellite == satellite }
                 let look = satellite.look(from: place, at: time.date)
-                VStack(spacing: 2) {
-                    Text(satellite.name).font(.headline)
+                VStack(spacing: 0) {
                     Canvas { context, size in
                         draw(&context, size, satellite, place, pass, look)
                     }
+                    .overlay(alignment: .topLeading) { corner("Az", look.az) }
+                    .overlay(alignment: .topTrailing) { corner("El", look.el) }
                     Text(status(pass, time.date)).font(.footnote.monospacedDigit().bold())
                         .foregroundStyle(pass?.isUp(time.date) == true ? .green : .orange)
-                    Text("Az \(Int(look.az.rounded()))°  El \(Int(look.el.rounded()))°")
-                        .font(.footnote.monospacedDigit())
                     if let old = satellite.oldOrbit(time.date) {
                         Text(old).font(.caption2).foregroundStyle(.red)
                     }
@@ -34,11 +33,18 @@ struct ScopeView: View {
                 .minimumScaleFactor(0.7)
                 .accessibilityElement(children: .combine)
             }
+            .navigationTitle(satellite.name)
+            .ignoresSafeArea(edges: .bottom)
             .contentShape(Rectangle())
             .onTapGesture(perform: model.showNextSatellite)
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Shows the next satellite")
         }
+    }
+
+    /// the dome leaves the corners free
+    private func corner(_ label: String, _ degrees: Double) -> some View {
+        Text("\(label)\n\(Int(degrees.rounded()))°").font(.footnote.monospacedDigit()).lineLimit(2)
     }
 
     private func status(_ pass: Pass?, _ now: Date) -> String {
