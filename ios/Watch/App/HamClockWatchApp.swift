@@ -2,7 +2,7 @@
 //  HamClockWatchApp.swift
 //  HamClockWatch
 //
-//  Satellite passes and space weather on the Apple Watch. It gets its own location and data, so it also
+//  Satellite passes, space weather and spots on the Apple Watch. It gets its own location and data, so it also
 //  works away from the iPhone; the iPhone app only chooses what it shows (HamClock/UI/WatchPage.swift).
 //
 
@@ -38,6 +38,10 @@ private struct WatchScreens: View {
                     Group {
                         if s == .spaceWeather || s == .bands {
                             WeatherView(bands: s == .bands)
+                        } else if s == .onTheAir {
+                            OnTheAirView()
+                        } else if s == .liveSpots, let place = model.place {
+                            LiveSpotsView(place: place)
                         } else if let problem = model.problem {
                             VStack(spacing: 8) {
                                 Text(problem).font(.footnote).multilineTextAlignment(.center)
@@ -66,7 +70,7 @@ final class WatchModel: NSObject, ObservableObject, CLLocationManagerDelegate, W
     @Published private(set) var passes: [Pass] = []
     @Published private(set) var weather = WatchStore.defaults.data(forKey: "weather")
         .flatMap { try? JSONDecoder().decode(SpaceWeather.self, from: $0) }
-    /// why there are no satellites to show
+    /// why there are no satellites to show, or no Live Spots if the place is missing
     @Published private(set) var problem: String?
     /// the one on the scope; nil for the one with the next pass
     @Published var chosen: String?
@@ -130,7 +134,7 @@ final class WatchModel: NSObject, ObservableObject, CLLocationManagerDelegate, W
         passes = WatchStore.passes(from: Date())
         if place == nil {
             problem = [.denied, .restricted].contains(location.authorizationStatus)
-                ? "HamClock needs your location to find satellite passes. Allow it in the watch’s Settings > Privacy & Security."
+                ? "HamClock needs your location for satellite passes and Live Spots. Allow it in the watch’s Settings > Privacy & Security."
                 : "Finding your location…"
         } else if WatchStore.orbitsDate == nil {
             problem = downloading ? "Getting satellite orbits…" : "Could not get the satellite orbits. Check the connection."

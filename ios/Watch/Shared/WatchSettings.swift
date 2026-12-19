@@ -9,7 +9,7 @@
 import Foundation
 
 enum WatchScreen: String, CaseIterable, Identifiable {
-    case scope, passes, spaceWeather, bands
+    case scope, passes, spaceWeather, bands, onTheAir, liveSpots
 
     var id: String { rawValue }
     var title: String {
@@ -18,6 +18,8 @@ enum WatchScreen: String, CaseIterable, Identifiable {
         case .passes: return "Next Passes"
         case .spaceWeather: return "Space Weather"
         case .bands: return "HF Band Conditions"
+        case .onTheAir: return "On The Air"
+        case .liveSpots: return "Live Spots"
         }
     }
 }
@@ -58,7 +60,8 @@ enum HamClockServer {
     private static let pages = URL(string: "https://ohb.hamclock.app/ham/HamClock/")!
 
     static func text(_ page: String) async throws -> String {
-        let (data, response) = try await URLSession.shared.data(from: pages.appendingPathComponent(page))
+        guard let url = URL(string: page, relativeTo: pages) else { throw URLError(.badURL) }
+        let (data, response) = try await URLSession.shared.data(from: url)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return String(decoding: data, as: UTF8.self)
     }

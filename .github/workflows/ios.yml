@@ -56,12 +56,12 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
-      - name: Satellite passes and space weather
+      - name: Satellite passes, space weather and spots
         run: |
           clang++ -std=c++17 -Iios/Watch/Shared ios/Watch/Shared/hc_passes.cpp ios/test/passes_test.cpp -o passes_test
           ./passes_test
-          swiftc -parse-as-library ios/Watch/Shared/WatchSettings.swift ios/Watch/App/SpaceWeather.swift ios/test/space_weather_test.swift -o space_weather_test
-          ./space_weather_test
+          swiftc -parse-as-library ios/Watch/Shared/WatchSettings.swift ios/Watch/App/{SpaceWeather,Spots}.swift ios/test/watch_data_test.swift -o watch_data_test
+          ./watch_data_test
 
       # before the long build, to fail early
       - name: Run the watch app in the simulator
@@ -81,7 +81,7 @@ jobs:
             xcrun simctl bootstatus "$udid" -b
             xcrun simctl install "$udid" "$app"
             xcrun simctl privacy "$udid" grant location "$id"
-            for screen in scope passes spaceWeather bands; do
+            for screen in scope passes spaceWeather bands onTheAir liveSpots; do
               xcrun simctl launch "$udid" "$id" -latitude 40.7608 -longitude '"-111.8910"' -watch_screens "($screen)"
               sleep 30
               xcrun simctl io "$udid" screenshot "watch-${model//[^0-9a-zA-Z]/}-$screen.png"

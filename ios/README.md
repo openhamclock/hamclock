@@ -15,7 +15,7 @@ ios/
   HamClock/                   Swift app: engine controller and its settings, icon, privacy manifest
   HamClock/UI/                main screen (WKWebView) and the settings panel, after Android's and Vega's
   HamClock/Services/          location, Bonjour
-  Watch/                      Apple Watch app and watch face widget: satellites, space weather, HF bands
+  Watch/                      Apple Watch app and watch face widget: satellites, space weather, spots
   HamClock/Engine/            C++ host: runs hamclock_main() in-process, restarts, servers, HTTPS hand-off.
                               HamClock itself is built once per display size, into the frameworks
                               HCEngine1600, HCEngine2400 and HCEngine3200 (hc_ios_engine.h)
@@ -40,8 +40,8 @@ What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
 
 A small app of its own (watchOS 10 or later), not HamClock's screen: a watch can't show that or run the
 engine. It has a satellite scope, like HamClock's, a list of the next passes, space weather, HF band
-conditions, and a "Next Pass" complication. The iPhone app's settings panel > **Apple Watch** chooses its
-satellites and screens.
+conditions, On The Air, Live Spots (PSK Reporter, sent from your grid square in the last half hour), and a
+"Next Pass" complication. The iPhone app's settings panel > **Apple Watch** chooses its satellites and screens.
 
 The watch finds its own location and downloads the orbits from `ohb.hamclock.app` when they are half a
 day old, so it works without the iPhone, and for days without a network. The passes come from HamClock's

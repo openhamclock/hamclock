@@ -195,7 +195,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         HCAppGroup: group.${HC_BUNDLE_ID}
         NSLocationWhenInUseUsageDescription: >-
-          HamClock uses your location to find when satellites pass over you. It stays on your watch.
+          HamClock uses your location to find when satellites pass over you. Live Spots sends your grid
+          square to HamClock's data server.
     entitlements:
       path: Watch/App/HamClockWatch.entitlements
       properties:
