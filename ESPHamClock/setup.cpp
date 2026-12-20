@@ -4963,7 +4963,11 @@ static void initSetup()
     // on only if Setup stored BIGDIALOGS_ON, so a stray value left in this slot can not turn it on
     uint8_t big_dialogs;
     if (!NVReadUInt8 (NV_BIGDIALOGS, &big_dialogs)) {
-        big_dialogs = 0;
+        #if defined(_IS_IOS)
+            big_dialogs = BIGDIALOGS_ON;        // always a touch screen, often a small one
+        #else
+            big_dialogs = 0;
+        #endif
         NVWriteUInt8 (NV_BIGDIALOGS, big_dialogs);
     }
     bool_pr[BIGDIALOGS_BPR].state = (big_dialogs == BIGDIALOGS_ON);

@@ -33,6 +33,8 @@ What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
   the server is gone, it restarts HamClock.
 - The device's location becomes HamClock's DE each time the app opens, if you allow it.
 - No self-upgrade and no reboot or shutdown menu items (App Store rules). HamClock's Restart and Exit work.
+- "Big dialogs?" in Setup starts as Yes.
+- A fatal error does not send the log and settings to the backend. The lock menu's Post diagnostics does.
 - The screen stays on while the app is open. iOS pauses the app in the background.
 
 ## Set up (no Mac needed, everything works from an iPhone)
@@ -136,5 +138,5 @@ xcodegen generate && open HamClock.xcodeproj
 ## Not done yet
 
 - Not yet run on a real device: expect a round or two of fixes after the first TestFlight build.
-- Before an App Store release: the privacy details there must say that location is sent to the backend
-  server for weather (`wx.cpp`).
+- Before an App Store release: App Privacy in App Store Connect must list the same data as
+  `HamClock/PrivacyInfo.xcprivacy`.

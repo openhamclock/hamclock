@@ -2970,9 +2970,12 @@ void fatalError (const char *fmt, ...)
             break;
     }
 
-    // log and post diags for sure
+    // log and post diags for sure, except on iOS: they hold personal settings, so there only the user may
+    // post them, see SHM_DIAGS
     Serial.printf ("Fatal: %s\n", msg);
-    postDiags();
+    #if !defined(_IS_IOS)
+        postDiags();
+    #endif
 
     // it may still be very early so wait a short while for display
     for (int i = 0; i < 20; i++) {
