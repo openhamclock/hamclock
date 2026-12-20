@@ -17,18 +17,19 @@ that isn't set up for development, or keeping it in a tab next to other work all
 ## Files
 
 - `wasm_glue.cpp`: the C++ entry points the page calls: the framebuffer, a lock-free input queue
-  drained by an input thread, links going out, and restarts (through `hamclock_restart_hook`, as
-  Vega does).
+  drained by an input thread, links going out, restarts (through `hamclock_restart_hook`, as
+  Vega does), and installing ADIF logs (through `hamclock_loop_hook`).
 - `CMakeLists.txt`: out-of-tree Emscripten CMake build; reads source lists from `ESPHamClock/`
   Makefiles so they stay in sync.
-- `index.html`: the page: canvas, mouse, touch and keyboard, links, saved settings, and notices
-  when its server stops or HamClock is open in another tab.
+- `index.html`: the page: canvas, mouse, touch and keyboard, links, saved settings, ADIF logs,
+  and notices when its server stops or HamClock is open in another tab.
 - `devserver.py`: the local server, Python standard library only. It serves the page with the
   COOP/COEP headers `SharedArrayBuffer` needs, proxies the backend, fetches third-party HTTPS APIs
   (hams.at, Meshtastic), and relays the TCP connections browsers can't make (HamAlert, DX
-  clusters, APRS-IS). It listens on 127.0.0.1 only, unless told otherwise.
-- `launcher.py`: an optional window (Python with tkinter) to choose a size and a backend, start
-  and stop HamClock, and see its output.
+  clusters, APRS-IS), and hands the page your ADIF log when it changes. It listens on 127.0.0.1
+  only, unless told otherwise.
+- `launcher.py`: an optional window (Python with tkinter) to choose a size, a backend and your ADIF
+  log, start and stop HamClock, and see its output.
 - `build/`: build output, ignored by git.
 
 ## Download and Run
@@ -68,11 +69,20 @@ python3 1600x960/devserver.py --backend-url http://myserver.example.com:80
 ```
 
 `python3 devserver.py --help` lists its options, such as `--port`, `--tcp-allow` to let the relay
-reach a host on your own network, and `--no-tcp` to turn the relay off.
+reach a host on your own network, `--no-tcp` to turn the relay off, and `--adif` for your log.
 
 Settings are kept in the browser (IndexedDB), per browser and per address, so they survive
 reloads and restarts. HamClock runs in one tab at a time: a second tab waits until the first is
 closed.
+
+To use your ADIF log, choose your logging program's log file under **ADIF Log** in the launcher,
+or run `devserver.py --adif ~/path/to/log.adi`. HamClock loads it and loads it again whenever the
+file changes, so new QSOs appear within about half a minute, as native HamClock does with the file
+named in its Setup. The launcher shows the result of each load; if a log can't be used, the page
+says why for a few seconds and HamClock keeps the last good one. You can also drop an ADIF file on
+the page to load it once. HamClock keeps the log with your settings, so **Stop watching** in the
+launcher only stops the updates; as on the other ports, turn off **ADIF?** in HamClock's Setup
+(page 3) to stop using the log.
 
 ## Build from Source
 
@@ -211,6 +221,26 @@ configuration and "Reset to default configuration" restart this way. The build s
 `NO_UPGRADE`, `NO_SYSTEM_CONTROLS` and `NO_HAMCLOCK_CONTROLS`, which leave out the menu items a page
 can't honour; reloading the page restarts HamClock.
 
+### ADIF log
+
+Other ports load a log through `adif.html` on HamClock's RESTful server, which a page can't run,
+and a page can't read files on your computer either. Instead `devserver.py --adif` serves the one
+file you chose at `/adif`, with the same page-only checks as the proxies. It looks at the file
+every 2 seconds, and once a change has settled (unchanged for 3 s, so a log caught mid-save isn't
+used) it tells the page over `/events`, at most every 30 s so a busy contest log isn't re-read
+constantly. The page fetches the file, writes it into HamClock's file system and asks for it to
+be installed with `uploadADIF()`, so it gets the same checks and the same saved `adif-upload.adi`
+as `set_adif?save`; a log that fails them leaves the previous one in place. The page notes which
+version it installed in `~/.hamclock/.adif-source`, so a reload doesn't fetch an unchanged file
+again, and reports each outcome to `/adif-result`, which prints the `ADIF:` lines the launcher
+shows. The launcher changes the file while running by writing `adif PATH` to the server's input.
+A file dropped on the page takes the same path, once.
+
+The ADIF list may only be touched on HamClock's main thread, so `wasm_glue.cpp` installs
+`hamclock_loop_hook`, which `loop()` calls at the start of each pass; the request and the answer
+cross threads through wasm memory with atomics only, like the input queue. While Setup or a menu
+is up, `loop()` isn't running, so a log waits until it's closed.
+
 ### TCP relay
 
 The DX Cluster, HamAlert and Nearby APRS panes keep a telnet-style connection open, and rigctld,
@@ -277,7 +307,9 @@ weren't linked here. From 7.0, libc++ stops including some headers indirectly, w
 ## Known limitations
 
 - **No UDP,** so the DX Cluster pane's WSJT-X and other UDP spot sources don't work.
-- **No servers:** a page can't listen on ports, so there's no RESTful API or Live Web.
+- **No servers:** a page can't listen on ports, so there's no RESTful API or Live Web. The ADIF
+  log comes through `devserver.py --adif` (the launcher's ADIF Log setting) instead of the ADIF
+  upload page.
 - **No hardware:** I2C/GPIO sensors aren't available.
 - **No system controls:** upgrade, Reboot/Shutdown computer and Restart/Exit/Factory reset
   HamClock are left out of the menus. Reload the page to restart; clear the site's data to reset.

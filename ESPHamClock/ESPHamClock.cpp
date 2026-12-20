@@ -795,6 +795,10 @@ void loop()
     if (stop_main_thread)
         return;
 
+    // host work that must run on this thread, if any
+    if (hamclock_loop_hook)
+        hamclock_loop_hook();
+
     // always do these
     drawFireworks();                    // only new years midnight
     updateSatPass ();                   // just for the satellite LED

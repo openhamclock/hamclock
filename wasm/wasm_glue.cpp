@@ -19,6 +19,13 @@
  * in them and raises restart_req; the page saves ~/.hamclock to IndexedDB and reloads itself,
  * passing -K/-0 on to the next start (see index.html). The page supplies the other arguments.
  *
+ * ADIF logs: the page has no RESTful server for adif.html to post to. Instead it gets a log from
+ * devserver.py (the file chosen in the launcher, whenever it changes) or from a file dropped on the
+ * page, writes it to ADIF_PICK_PATH and asks with hc_adif_request(); hamclock_loop_hook then
+ * installs it with uploadADIF(), the same checks and the same saved adif-upload.adi as
+ * set_adif?save, on HamClock's main thread, where the ADIF list may be touched. The page polls
+ * hc_adif_result() for the outcome; again only atomics cross threads.
+ *
  * Only the hamclock-wasm targets compile this file (see ESPHamClock/Makefile), so it needs no
  * __EMSCRIPTEN__ guard. HamClock.h comes from ESPHamClock/, which is on the include path there.
  */
@@ -113,12 +120,51 @@ static void restartHook (char *argv[])
         usleep (1000000);
 }
 
+// ADIF requests from the page, answered on HamClock's main thread by loopHook()
+#define ADIF_PICK_PATH  "/tmp/hc-adif-pick.adi"         // where the page puts the log to install
+static std::atomic<int> adif_req;                       // set by page, cleared here
+static std::atomic<int> adif_ready;                     // adif_result is waiting for the page
+static char adif_result[200];                           // "ok n_good n_bad" or "error why"
+
+/* hamclock_loop_hook: loop() calls this at the start of each pass. Install the log the page asked
+ * for, if any, once the page has taken the previous answer.
+ */
+static void loopHook (void)
+{
+    if (!adif_req.load (std::memory_order_acquire) || adif_ready.load (std::memory_order_acquire))
+        return;
+
+    Message ynot;
+    int n_good = 0, n_bad = 0;
+    bool ok = false;
+    FILE *fp = fopen (ADIF_PICK_PATH, "r");
+    if (!fp) {
+        ynot.printf ("can not read the log: %s", strerror(errno));
+    } else {
+        setvbuf (fp, NULL, _IOFBF, 64*1024);            // fewer trips to the page's file system
+        struct stat st;
+        long n_bytes = fstat (fileno(fp), &st) == 0 ? (long)st.st_size : 0;
+        GenReader gr (fp);
+        ok = uploadADIF (gr, n_bytes, n_good, n_bad, ynot);
+        fclose (fp);
+    }
+    remove (ADIF_PICK_PATH);
+    if (ok)
+        snprintf (adif_result, sizeof(adif_result), "ok %d %d", n_good, n_bad);
+    else
+        snprintf (adif_result, sizeof(adif_result), "error %s", ynot.get());
+
+    adif_req.store (0, std::memory_order_relaxed);
+    adif_ready.store (1, std::memory_order_release);
+}
+
 // install hooks before HamClock starts (plain pointers, so they're set before main() runs)
 static struct InstallWasmHooks {
     InstallWasmHooks() {
         hamclock_restart_hook = restartHook;
         hamclock_exit_hook = wasm_request_exit;
         hamclock_ip_str_hook = wasmIpStrHook;
+        hamclock_loop_hook = loopHook;
     }
 } install_wasm_hooks;
 
@@ -201,6 +247,28 @@ EMSCRIPTEN_KEEPALIVE void hc_url_done (void)
 EMSCRIPTEN_KEEPALIVE int hc_restart_req (void)
 {
     return (restart_req.load (std::memory_order_acquire));
+}
+
+// ask HamClock to install the log the page wrote to ADIF_PICK_PATH.
+// return 0 if a request is under way or its answer hasn't been taken yet.
+EMSCRIPTEN_KEEPALIVE int hc_adif_request (void)
+{
+    if (adif_ready.load (std::memory_order_acquire))
+        return (0);
+    int none = 0;
+    return (adif_req.compare_exchange_strong (none, 1, std::memory_order_acq_rel) ? 1 : 0);
+}
+
+// the answer to the last hc_adif_request(), else NULL while HamClock is still working on it.
+// the page must call hc_adif_done() after copying it.
+EMSCRIPTEN_KEEPALIVE const char *hc_adif_result (void)
+{
+    return (adif_ready.load (std::memory_order_acquire) ? adif_result : NULL);
+}
+
+EMSCRIPTEN_KEEPALIVE void hc_adif_done (void)
+{
+    adif_ready.store (0, std::memory_order_release);
 }
 
 } // extern "C"

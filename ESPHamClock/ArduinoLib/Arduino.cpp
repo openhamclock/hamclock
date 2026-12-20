@@ -33,6 +33,7 @@ void (*hamclock_open_url_hook) (const char *url); // see Arduino.h
 bool (*hamclock_get_clipboard_hook) (char *buf, size_t buf_len); // see Arduino.h
 bool (*hamclock_ip_str_hook) (bool backend, char *buf, size_t buf_len); // see Arduino.h
 bool (*hamclock_connect_http_hook) (const char *cmd, int *read_fd); // see Arduino.h
+void (*hamclock_loop_hook) (void);              // see Arduino.h
 std::string our_dir;            // our storage directory, including trailing /
 bool rm_eeprom;                 // set by -0 to rm eeprom to restore defaults
 bool ignore_x11geom;            // set by -q to ignore startup loc and size

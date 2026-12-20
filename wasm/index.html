@@ -40,6 +40,18 @@
   #notice-title { font-size: 19px; font-weight: bold; margin-bottom: 8px; }
   #notice-text p { margin: 6px 0; }
   #notice-text code { color: #fd8; }
+
+  /* a short message about an ADIF log: loaded from a dropped file, or a problem with one */
+  #toast { display: none; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+           z-index: 1002; max-width: 90vw; padding: 8px 14px; background: #222; color: #eee;
+           font: 14px sans-serif; border: 1px solid #888; border-radius: 4px;
+           box-shadow: 0 0 12px rgba(0,0,0,.7); transition: opacity .6s; }
+  #toast.ok { color: #6d8; } #toast.bad { color: #f98; }
+
+  /* shown while a file is dragged over the page */
+  #drop { display: none; position: fixed; inset: 0; z-index: 1600; align-items: center;
+          justify-content: center; pointer-events: none; background: rgba(0,0,0,.6);
+          border: 3px dashed #8a8; color: #eee; font: 20px sans-serif; }
 </style>
 </head>
 <body>
@@ -58,6 +70,8 @@
 <div id="notice" role="alert">
   <div id="notice-box"><div id="notice-title"></div><div id="notice-text"></div></div>
 </div>
+<div id="toast" role="status"></div>
+<div id="drop">Drop an ADIF log to load it</div>
 <div id="url-bar" role="alert">
   <span id="url-bar-text"></span>
   <button id="url-bar-open">Open</button>
@@ -141,7 +155,7 @@ var Module = {
                        ...restartArgs]);
       Module._hc_input_start();
       running = true;
-      setInterval(() => { pollURL(); pollRestart(); }, 100);
+      setInterval(() => { pollURL(); pollRestart(); pollADIF(); }, 100);
       requestAnimationFrame(draw);
       setTimeout(saveFS, 2500);                // persist first-run .mac_address and initial config early
       setInterval(saveFS, 30000);
@@ -352,6 +366,168 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('embed-overlay').style.display === 'flex') hideEmbed();
 });
 
+// ---- ADIF log -------------------------------------------------------------------------------
+// Other ports serve adif.html from HamClock's RESTful server, which this page can't run. Here a
+// log comes from devserver.py --adif (the file chosen in the launcher: loaded at start and again
+// whenever it changes, see watchServer) or from a file dropped on the page. Either way it's
+// written to ADIF_PICK and HamClock installs it on its main thread with the same uploadADIF()
+// (see wasm_glue.cpp), keeping it as ~/.hamclock/adif-upload.adi, saved with the settings.
+// Requests and answers go through wasm memory, like the input queue. One at a time: answers
+// aren't tagged.
+const ADIF_MAX = 64 * 1024 * 1024, ADIF_PICK = '/tmp/hc-adif-pick.adi';
+const ADIF_SOURCE = APPDIR + '/.adif-source';   // which version of the server's file is installed
+let adifAsked = null;           // the load awaiting HamClock's answer: { from, name, sig }
+let adifServer = null;          // the server's file waiting to be loaded: { name, sig }
+let adifFetching = false, adifRetryAt = 0, adifTriedSig = '', adifWaitTimer = 0;
+
+let toastTimer = 0;
+function toast(text, cls, ms) {                 // ms 0: stays until replaced
+  const t = $('toast');
+  t.textContent = text;
+  t.className = cls || '';
+  t.style.opacity = 1;
+  t.style.display = 'block';
+  clearTimeout(toastTimer);
+  if (ms) toastTimer = setTimeout(() => {
+    t.style.opacity = 0;
+    toastTimer = setTimeout(() => { t.style.display = 'none'; }, 700);
+  }, ms);
+}
+
+function adifInstalledSig() {
+  try { return Module.FS.readFile(ADIF_SOURCE, { encoding: 'utf8' }); } catch (e) { return ''; }
+}
+
+// hand bytes to HamClock; false if it's busy with another log
+function adifInstall(bytes, info) {
+  if (adifAsked) return false;
+  Module.FS.writeFile(ADIF_PICK, bytes);
+  if (!Module._hc_adif_request()) return false;
+  adifAsked = info;
+  clearTimeout(adifWaitTimer);
+  if (info.from === 'drop')
+    adifWaitTimer = setTimeout(() => {    // loop() doesn't run while Setup or a menu is up
+      if (adifAsked === info) toast(`Loading ${info.name}: waiting for HamClock to finish Setup or close its menu…`, '', 0);
+    }, 3000);
+  return true;
+}
+
+// called every 100 ms once HamClock is running: collect an answer, or start the server's file
+function pollADIF() {
+  if (adifAsked) {
+    const p = Module._hc_adif_result();
+    if (!p) return;
+    const r = Module.UTF8ToString(p);
+    Module._hc_adif_done();
+    const info = adifAsked;
+    adifAsked = null;
+    clearTimeout(adifWaitTimer);
+    adifAnswer(info, r);
+  }
+  if (adifServer && !adifFetching && Date.now() >= adifRetryAt) adifFetchServer();
+}
+
+function adifAnswer(info, r) {
+  let text, ok = r.startsWith('ok ');
+  if (ok) {
+    const [good, bad] = r.split(' ').slice(1).map(Number);
+    text = `Loaded ${good.toLocaleString()} QSOs from ${info.name}` +
+           (bad ? `; skipped ${bad.toLocaleString()} unusable.` : '.');
+  } else {
+    text = `ADIF log ${info.name} not loaded: ${r.replace(/^error /, '')}.`;
+  }
+  if (info.from === 'server') {
+    adifTriedSig = info.sig;                    // don't try this version again
+    if (ok) {
+      try { Module.FS.writeFile(ADIF_SOURCE, info.sig); } catch (e) {}
+    } else {
+      toast(text, 'bad', 12000);               // the launcher shows it too
+    }
+    fetch('/adif-result', { method: 'POST', body: r,
+                            headers: { 'X-HamClock-Proxy': '1', 'Content-Type': 'text/plain' } })
+      .catch(() => {});
+  } else {
+    toast(text, ok ? 'ok' : 'bad', ok ? 5000 : 12000);
+  }
+  if (ok) saveFS();                             // keep the new log even if the tab closes soon
+}
+
+// the server says which version of its file it has; load it unless that's the one installed
+function adifServerSays(a) {
+  if (a.error) {
+    adifServer = null;
+    toast(`ADIF log ${a.name}: ${a.error}.`, 'bad', 12000);
+    return;
+  }
+  if (!a.sig || a.sig === adifTriedSig) return;
+  adifServer = { name: a.name, sig: a.sig };
+  if (!running) return;                         // pollADIF picks it up once HamClock runs
+  if (a.sig === adifInstalledSig()) { adifTriedSig = a.sig; adifServer = null; }
+}
+
+function adifFetchServer() {
+  const want = adifServer;
+  if (want.sig === adifInstalledSig()) { adifTriedSig = want.sig; adifServer = null; return; }
+  if (adifAsked) return;
+  adifFetching = true;
+  fetch('/adif', { headers: { 'X-HamClock-Proxy': '1' } })
+    .then((r) => {
+      if (!r.ok) throw new Error(r.status);
+      return Promise.all([r.arrayBuffer(), r.headers.get('X-ADIF-Sig') || want.sig]);
+    })
+    .then(([buf, sig]) => {
+      if (adifServer !== want) return;           // a newer version was announced meanwhile
+      if (adifInstall(new Uint8Array(buf), { from: 'server', name: want.name, sig: sig }))
+        adifServer = null;
+      else
+        adifRetryAt = Date.now() + 1000;
+    })
+    .catch(() => { adifRetryAt = Date.now() + 5000; })   // changing as we read, or server busy
+    .finally(() => { adifFetching = false; });
+}
+
+async function adifDropped(file) {
+  if (!running) { toast('HamClock is still starting; drop the log again in a moment.', 'bad', 6000); return; }
+  if (adifAsked) { toast('Still loading the last log; try again in a moment.', 'bad', 6000); return; }
+  if (file.size > ADIF_MAX) { toast(`${file.name} is over 64 MB.`, 'bad', 8000); return; }
+  toast(`Loading ${file.name}…`, '', 0);
+  let bytes;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch (e) {
+    toast(`Couldn't read ${file.name}.`, 'bad', 8000);
+    return;
+  }
+  if (!adifInstall(bytes, { from: 'drop', name: file.name }))
+    toast('Still loading the last log; try again in a moment.', 'bad', 6000);
+}
+
+// drop a file anywhere on the page to load it
+let dragDepth = 0;
+const dragHasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+addEventListener('dragenter', (e) => {
+  if (!dragHasFiles(e)) return;
+  e.preventDefault();
+  if (dragDepth++ === 0) $('drop').style.display = 'flex';
+});
+addEventListener('dragover', (e) => {
+  if (!dragHasFiles(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+});
+addEventListener('dragleave', (e) => {
+  if (!dragHasFiles(e)) return;
+  if (--dragDepth <= 0) { dragDepth = 0; $('drop').style.display = 'none'; }
+});
+addEventListener('drop', (e) => {
+  if (!dragHasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  $('drop').style.display = 'none';
+  const f = e.dataTransfer.files[0];
+  if (f) adifDropped(f);
+});
+
 // ---- notices covering the page --------------------------------------------------------------
 // how to start the server again depends on what started it: the launcher says so (see 'config'
 // below); until the server has said, mention both
@@ -415,7 +591,8 @@ setInterval(() => {
 // keeps running, and the notice goes away when the server is back. A server without /events
 // (the first connection never opens) just isn't watched.
 // On each connection the server also says which hamclock.wasm it has and whether it wants
-// HamClock's output. A different build than this tab is running (the launcher was switched to
+// HamClock's output, and, with --adif, which version of the ADIF log it has (and again whenever
+// the file changes). A different build than this tab is running (the launcher was switched to
 // another size, say) means this tab is stale, so save and reload.
 function watchServer() {
   if (!EVENTS || !window.EventSource) { logOn = false; logLines = []; return; }
@@ -441,6 +618,9 @@ function watchServer() {
         else location.reload();
       }
       build = c.build || build;
+    });
+    es.addEventListener('adif', (e) => {
+      try { adifServerSays(JSON.parse(e.data)); } catch (err) {}
     });
     es.addEventListener('stopped', () => {
       stopped = true;

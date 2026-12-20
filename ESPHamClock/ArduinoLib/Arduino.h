@@ -83,6 +83,11 @@ extern bool (*hamclock_get_clipboard_hook) (char *buf, size_t buf_len);
 extern bool (*hamclock_ip_str_hook) (bool backend, char *buf, size_t buf_len);
 extern bool (*hamclock_connect_http_hook) (const char *cmd, int *read_fd);
 
+// hamclock_loop_hook: if set, loop() calls it at the start of each pass, on HamClock's main thread,
+//   so a host can do work that must happen there (the browser build installs ADIF logs this way).
+//   It should return quickly when it has nothing to do.
+extern void (*hamclock_loop_hook) (void);
+
 #include "ESP.h"
 #include "Serial.h"
 #include "TimeLib.h"

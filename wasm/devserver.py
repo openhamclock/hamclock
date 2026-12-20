@@ -4,10 +4,10 @@
   python3 devserver.py [--port 8000] [--bind 127.0.0.1]
                        [--backend-url URL | --backend-dir DIR]
                        [--xhttp-allow HOST ...] [--no-xhttp] [--allow-host NAME:PORT ...]
-                       [--tcp-allow HOST:PORT ...] [--no-tcp]
+                       [--tcp-allow HOST:PORT ...] [--no-tcp] [--adif LOGFILE]
 
 Serves this directory with the cross-origin isolation headers that SharedArrayBuffer (and so
-HamClock's threads) require, plus five same-origin routes for the page:
+HamClock's threads) require, plus same-origin routes for the page:
 
 /ohb/...    HamClock's backend. --backend-url proxies to a real backend (default
             http://ohb.hamclock.app), turning X-HamClock-UA back into User-Agent so the backend's
@@ -41,6 +41,14 @@ HamClock's threads) require, plus five same-origin routes for the page:
 /log        with --show-hamclock-log, the page sends what HamClock prints and it appears here
             prefixed "HC: ", as the native HamClock's output would. The launcher uses this.
 
+/adif       with --adif, your logging program's ADIF log, the one file this server will hand out
+            besides its own folder. The file is checked every 2 seconds; once a change has
+            settled (unchanged for 3 s) /events tells the page, at most every 30 s, and the page
+            fetches it here and HamClock loads it, as native HamClock watches the file named in
+            its Setup. The page reports the outcome to /adif-result and it appears here as an
+            "ADIF:" line. Same page-only checks as /xhttp. The launcher can change the file while
+            running by writing "adif PATH" (or just "adif" for none) to this server's input.
+
 Listens on 127.0.0.1 only unless --bind says otherwise. Browsers only run the page from
 localhost or over HTTPS anyway, so other machines can't use a plain-HTTP server like this one.
 """
@@ -64,6 +72,8 @@ ap.add_argument('--tcp-allow', action='append', default=[], metavar='HOST:PORT',
 ap.add_argument('--no-tcp', action='store_true', help='turn the /tcp/ relay off')
 ap.add_argument('--tcp-upstream', action='append', default=[], metavar='HOST:PORT=ADDR:PORT',
                 help='connect /tcp/ requests for HOST:PORT to ADDR:PORT instead (testing)')
+ap.add_argument('--adif', metavar='LOGFILE',
+                help="your logging program's ADIF log: HamClock loads it, and again when it changes")
 ap.add_argument('--show-hamclock-log', action='store_true',
                 help="print HamClock's own output, sent by the page, prefixed HC:")
 ap.add_argument('--exit-on-stdin-close', action='store_true',
@@ -224,6 +234,87 @@ events_lock = threading.Lock()
 events_open = 0
 stopping = threading.Event()
 
+# --adif: the log file, and what the pages were last told about it. adif_version counts changes so
+# each /events connection knows when to send an update.
+ADIF_MAX = 64 << 20                     # HamClock's limit for an uploaded log
+ADIF_CHECK = 2                          # look at the file this often, seconds
+ADIF_SETTLE = 3                         # a change counts once the file stays the same this long
+ADIF_MIN_GAP = 30                       # and pages are told at most this often
+adif_lock = threading.Lock()
+adif_path = ''
+adif_state = None                       # {'name', 'sig'} or {'name', 'error'}; None: no log
+adif_version = 0
+
+def adif_set_path(path):
+    """watch path from now on ('' for none)"""
+    global adif_path, adif_state, adif_version
+    path = os.path.abspath(os.path.expanduser(path)) if path else ''
+    with adif_lock:
+        if path == adif_path:
+            return
+        adif_path = path
+        adif_state = None
+        adif_version += 1
+    sys.stderr.write(f'ADIF: watching {path}\n' if path else 'ADIF: no log file\n')
+
+def adif_look(path):
+    """('size-mtime', '') for the file as it is now, or ('', why it can't be used)"""
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        return '', 'file not found'
+    except OSError as e:
+        return '', adif_os_error(e)
+    if not os.path.isfile(path):
+        return '', 'not a file'
+    if st.st_size > ADIF_MAX:
+        return '', 'over 64 MB'
+    try:
+        with open(path, 'rb') as f:
+            f.read(1)
+    except OSError as e:
+        return '', adif_os_error(e)
+    return f'{st.st_size}-{st.st_mtime_ns}', ''
+
+def adif_os_error(e):
+    why = e.strerror or str(e)
+    if sys.platform == 'darwin' and isinstance(e, PermissionError):
+        why += ' (macOS may need to allow Python to read that folder: System Settings, ' \
+               'Privacy & Security, Files and Folders)'
+    return why
+
+def adif_watcher():
+    """tell pages about the log once a change has settled, at most every ADIF_MIN_GAP seconds"""
+    global adif_state, adif_version
+    seen, seen_at, told_at, path_was = None, 0, 0, None
+    while not stopping.wait(ADIF_CHECK):
+        with adif_lock:
+            path = adif_path
+        if path != path_was:                    # a new file: tell pages as soon as it settles
+            seen, told_at, path_was = None, 0, path
+        if not path:
+            continue
+        now = time.time()
+        look = adif_look(path)
+        if look != seen:
+            seen, seen_at = look, now
+            continue
+        name = os.path.basename(path)
+        new = {'name': name, 'sig': look[0]} if look[0] else {'name': name, 'error': look[1]}
+        with adif_lock:
+            if path != adif_path or new == adif_state:
+                continue
+            if now - seen_at < ADIF_SETTLE or now - told_at < ADIF_MIN_GAP:
+                continue
+            adif_state = new
+            adif_version += 1
+        told_at = now
+        if look[1]:
+            sys.stderr.write(f'ADIF: can not use {path}: {look[1]}\n')
+        else:
+            sys.stderr.write(f'ADIF: {name} is new or changed ({look[0].split("-")[0]} bytes); '
+                             f'telling the page\n')
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=HERE, **kw)
@@ -235,8 +326,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def log_request(self, code='-', size='-'):
-        # the TCP, PAGE and HC lines say more, and polls would fill the log every 20 seconds
-        quiet = self.path.startswith('/tcp/') or self.path in ('/events', '/log')
+        # the TCP, PAGE, HC and ADIF lines say more, and polls would fill the log every 20 seconds
+        quiet = self.path.startswith('/tcp/') or self.path in ('/events', '/log', '/adif', '/adif-result')
         if not (quiet and str(code).startswith('2')):
             super().log_request(code, size)
 
@@ -256,6 +347,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.xhttp(self.path[len('/xhttp/'):])
         if self.path.startswith('/tcp/'):
             return self.tcp('GET')
+        if self.path == '/adif':
+            return self.adif_file()
         return super().do_GET()
 
     def do_POST(self):
@@ -265,6 +358,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.tcp('POST')
         if self.path == '/log':
             return self.page_log()
+        if self.path == '/adif-result':
+            return self.adif_result()
         self.send_error(405)
 
     def reply(self, status, hdrs, data):
@@ -365,6 +460,51 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_response(204)
         self.end_headers()
 
+    def adif_file(self):
+        """the --adif log, as it is now; the page fetches it when /events says it changed"""
+        why = self.not_our_page()
+        if why:
+            return self.send_error(403, why)
+        with adif_lock:
+            path = adif_path
+        if not path:
+            return self.send_error(404, 'no ADIF log (see --adif)')
+        sig, why = adif_look(path)
+        if why:
+            return self.send_error(404, why)
+        try:
+            with open(path, 'rb') as f:
+                data = f.read(ADIF_MAX + 1)
+        except OSError as e:
+            return self.send_error(404, adif_os_error(e))
+        if adif_look(path)[0] != sig or len(data) > ADIF_MAX:
+            return self.send_error(503, 'the log changed while being read')   # the page retries
+        sys.stderr.write(f'ADIF: page fetched {os.path.basename(path)} ({len(data)} bytes)\n')
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/octet-stream')
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('X-ADIF-Sig', sig)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def adif_result(self):
+        """the page says how HamClock took the log: 'ok n_good n_bad' or 'error why'"""
+        n = min(int(self.headers.get('Content-Length') or 0), 4096)
+        body = self.rfile.read(n).decode('utf-8', 'replace').strip()
+        if self.not_our_page():
+            return self.text(403, 'not from the HamClock page')
+        with adif_lock:
+            name = os.path.basename(adif_path) or 'log'
+        m = re.fullmatch(r'ok (\d+) (\d+)', body)
+        if m:
+            good, bad = int(m.group(1)), int(m.group(2))
+            sys.stderr.write(f'ADIF: loaded {good:,} QSOs from {name}' +
+                             (f', skipped {bad:,} unusable\n' if bad else '\n'))
+        else:
+            sys.stderr.write(f'ADIF: {name} not loaded: {re.sub(r"^error ", "", body)}\n')
+        self.send_response(204)
+        self.end_headers()
+
     def events(self):
         """keep a page's status stream open until it disconnects or this server stops"""
         global events_open
@@ -381,7 +521,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(b'retry: 2000\n: hello\n\n')      # reconnect every 2 s when lost
             self.wfile.write(f'event: config\ndata: {config}\n\n'.encode())
             last = time.time()
-            while not stopping.wait(1):
+            told = -1                                           # adif_version this page knows
+            while True:
+                with adif_lock:
+                    version, state = adif_version, adif_state
+                if version != told:
+                    told = version
+                    if state:
+                        self.wfile.write(f'event: adif\ndata: {json.dumps(state)}\n\n'.encode())
+                if stopping.wait(1):
+                    self.wfile.write(b'event: stopped\ndata: \n\n')
+                    break
                 # pages never send on this connection, so anything readable is the tab hanging up
                 if select.select([self.connection], [], [], 0)[0] and \
                         not self.connection.recv(1, socket.MSG_PEEK):
@@ -389,8 +539,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 if time.time() - last >= 15:
                     self.wfile.write(b': keepalive\n\n')        # keeps proxies from timing out
                     last = time.time()
-            else:
-                self.wfile.write(b'event: stopped\ndata: \n\n')
         except OSError:
             pass
         finally:
@@ -527,11 +675,17 @@ for sig in ('SIGTERM', 'SIGHUP'):           # a signal from a launcher, or the t
 if args.exit_on_stdin_close:
     # a launcher stops us by closing our input: works the same on every system, and if the launcher
     # dies, so do we, instead of keeping the port busy
+    # it may also change the ADIF log while running, with a line "adif PATH" ("adif" for none)
     def watch_stdin():
-        while sys.stdin.buffer.read(4096):
-            pass
+        for line in sys.stdin.buffer:
+            cmd, _, rest = line.decode('utf-8', 'replace').strip().partition(' ')
+            if cmd == 'adif':
+                adif_set_path(rest.strip())
         server.shutdown()
     threading.Thread(target=watch_stdin, daemon=True).start()
+if args.adif:
+    adif_set_path(args.adif)
+threading.Thread(target=adif_watcher, daemon=True).start()
 print(f'HamClock: http://localhost:{args.port}/   (listening on {args.bind}:{args.port})', flush=True)
 try:
     server.serve_forever()

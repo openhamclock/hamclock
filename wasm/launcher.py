@@ -3,7 +3,8 @@
 
 Pick a screen size and a backend, press Start HamClock, and HamClock opens in your web browser.
 The launcher runs the chosen size's devserver.py and shows its output, together with HamClock's
-own, in the window. Stop HamClock stops devserver.py; the HamClock tab then says so.
+own, in the window. Stop HamClock stops devserver.py; the HamClock tab then says so. An ADIF log
+chosen here is loaded into HamClock, and loaded again whenever your logging program changes it.
 
 Needs only Python 3 with tkinter, which python.org's installers for macOS and Windows include.
 Run it from the folder holding the size folders (800x480/, 1600x960/, ...):
@@ -43,7 +44,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # lines from devserver.py worth knowing about
 ACCESS_LINE = re.compile(r'^\S+ - - \[[^]]*\] "(GET|HEAD) \S+ HTTP/[\d.]+" (200|304) ')
 PAGE_LINE = re.compile(r'^PAGE (?:dis)?connected \((\d+) open\)')
-PROBLEM_LINE = re.compile(r'refused|failed|error|Traceback|Can not listen|Is another HamClock', re.I)
+PROBLEM_LINE = re.compile(r'refused|failed|error|Traceback|Can not listen|Is another HamClock|'
+                          r'not loaded|can not use', re.I)
+ADIF_LINE = re.compile(r'^ADIF: (loaded .*|\S.* not loaded: .*|can not use .*)$')
+ADIF_TYPES = [('ADIF logs', '*.adi *.adif *.ADI *.ADIF'), ('All files', '*')]
 
 
 def find_builds():
@@ -90,9 +94,10 @@ class Launcher:
         self.url = ''
         self.hostport = ''
         self.quitting = False
+        self.adif = self.settings.get('adif', '')      # ADIF log file, '' for none
 
         root.title(APP)
-        root.minsize(640, 560)
+        root.minsize(640, 660)
         root.protocol('WM_DELETE_WINDOW', self.quit)
         self.build_menu()
         self.build_window()
@@ -118,7 +123,7 @@ class Launcher:
     def save_settings(self):
         self.settings.update(size=self.size.get(), backend=self.backend.get(),
                              custom=self.custom_value(), show_requests=self.show_requests.get(),
-                             port=self.port)
+                             port=self.port, adif=self.adif)
         try:
             os.makedirs(os.path.dirname(settings_path()), exist_ok=True)
             with open(settings_path(), 'w') as f:
@@ -201,9 +206,22 @@ class Launcher:
         else:
             self.hint_on()
 
+        # ADIF log: devserver.py --adif hands it to HamClock, and again whenever it changes
+        adif = ttk.LabelFrame(main, text='ADIF Log', padding=(10, 6))
+        adif.grid(row=2, column=0, sticky='ew', pady=(10, 0))
+        adif.columnconfigure(0, weight=1)
+        self.adif_label = ttk.Label(adif, anchor='w', wraplength=440)
+        self.adif_label.grid(row=0, column=0, sticky='ew')
+        ttk.Button(adif, text='Choose…', command=self.choose_adif).grid(row=0, column=1, padx=(8, 0))
+        self.adif_clear = ttk.Button(adif, text='Stop watching', command=lambda: self.set_adif(''))
+        self.adif_clear.grid(row=0, column=2, padx=(4, 0))
+        self.adif_status = ttk.Label(adif, anchor='w', foreground='gray', wraplength=560)
+        self.adif_status.grid(row=1, column=0, columnspan=3, sticky='ew', pady=(4, 0))
+        self.show_adif()
+
         # buttons
         btns = ttk.Frame(main)
-        btns.grid(row=2, column=0, pady=12)
+        btns.grid(row=3, column=0, pady=12)
         self.start_btn = ttk.Button(btns, text='Start HamClock', command=self.start)
         self.stop_btn = ttk.Button(btns, text='Stop HamClock', command=self.stop)
         self.open_btn = ttk.Button(btns, text='Open in Browser', command=self.open_browser)
@@ -212,12 +230,12 @@ class Launcher:
             b.grid(row=0, column=i, padx=4)
 
         self.status = ttk.Label(main, text='Status: Ready', anchor='w')
-        self.status.grid(row=3, column=0, sticky='ew')
+        self.status.grid(row=4, column=0, sticky='ew')
 
         # output
         out = ttk.LabelFrame(main, text='HamClock Output', padding=(10, 6))
-        out.grid(row=4, column=0, sticky='nsew', pady=(10, 0))
-        main.rowconfigure(4, weight=1)
+        out.grid(row=5, column=0, sticky='nsew', pady=(10, 0))
+        main.rowconfigure(5, weight=1)
         out.columnconfigure(0, weight=1)
         out.rowconfigure(0, weight=1)
         self.text = ScrolledText(out, height=14, wrap='word', font='TkFixedFont',
@@ -244,6 +262,47 @@ class Launcher:
     def custom_value(self):
         v = self.custom.get().strip()
         return '' if v == CUSTOM_HINT and str(self.custom.cget('foreground')) == 'gray' else v
+
+    def show_adif(self, status=None, problem=False):
+        if self.adif:
+            home = os.path.expanduser('~')
+            shown = '~' + self.adif[len(home):] if self.adif.startswith(home + os.sep) else self.adif
+            self.adif_label.configure(text=shown)
+            self.adif_clear.state(['!disabled'])
+        else:
+            self.adif_label.configure(text='None')
+            self.adif_clear.state(['disabled'])
+        if status is None:
+            status = ('HamClock loads this log when it starts and again whenever the file changes.'
+                      if self.adif else
+                      "Choose your logging program's ADIF log to show your QSOs and mark what "
+                      "you've worked.")
+        self.adif_status.configure(text=status, foreground='#d32f2f' if problem else 'gray')
+
+    def choose_adif(self):
+        start = os.path.dirname(self.adif) if self.adif else os.path.expanduser('~')
+        fn = filedialog.askopenfilename(parent=self.root, title='Choose your ADIF log',
+                                        initialdir=start, filetypes=ADIF_TYPES)
+        if fn:
+            self.set_adif(os.path.abspath(fn))
+
+    def set_adif(self, path):
+        if path == self.adif:
+            return
+        self.adif = path
+        self.save_settings()
+        # HamClock keeps the log it last loaded, as after an upload on the other ports;
+        # turning ADIF? off in its Setup is what stops it using that
+        self.show_adif(None if path else
+                       "HamClock is no longer watching an ADIF log. HamClock keeps the last log it "
+                       "loaded. To stop using it, turn ADIF? off in page 3 of HamClock's setup.")
+        self.say(f'ADIF log: {path}' if path else 'ADIF log: not watching')
+        if self.proc and self.state in ('starting', 'running'):
+            try:                                # devserver.py switches files while running
+                self.proc.stdin.write(f'adif {path}\n')
+                self.proc.stdin.flush()
+            except OSError:
+                pass
 
     def update_controls(self):
         idle = self.state == 'stopped'
@@ -332,6 +391,8 @@ class Launcher:
         cmd = [sys.executable, '-u', os.path.join(folder, 'devserver.py'), '--port', str(self.port),
                '--backend-url', 'http://' + self.hostport,
                '--show-hamclock-log', '--exit-on-stdin-close', '--launcher']
+        if self.adif:
+            cmd += ['--adif', self.adif]
         env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1')
         flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
         self.say(f'Starting HamClock {self.size.get()} with backend {self.hostport}')
@@ -378,6 +439,12 @@ class Launcher:
             # a tab left open from before reconnects by itself within a couple of seconds; only
             # open a new one if none does
             self.root.after(2500, self.open_if_no_tab)
+        m = ADIF_LINE.match(line)
+        if m:
+            what = m.group(1)
+            if what.startswith(('loaded', 'can not')):     # not a file name: capitalize
+                what = what[0].upper() + what[1:]
+            self.show_adif(time.strftime('%H:%M ') + what, problem=not what.startswith('Loaded'))
         m = PAGE_LINE.match(line)
         if m:
             self.tabs = int(m.group(1))
