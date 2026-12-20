@@ -66,6 +66,7 @@ jobs:
             2>&1 | tee build.log | grep -E "error:|warning: .*(HamClock/|ios/)|BUILD|Compiling|\*\*" | tail -n 200
 
       - name: Run it in the simulator (its page must answer)
+        timeout-minutes: 60     # takes about 20
         run: |
           xcodebuild build -IDEBuildingContinueBuildingAfterErrors=YES \
             -project ios/HamClock.xcodeproj -scheme HamClock \
@@ -88,7 +89,7 @@ jobs:
             case $device in iPhone) model="iPhone 17 Pro (";; iPad) model="iPad Pro 13-inch (M";; esac
             udid=$(xcrun simctl list devices available | grep -m1 -F "$model" | grep -oE '[0-9A-F-]{36}')
             [ -n "$udid" ] || { echo "::error::no $model simulator"; xcrun simctl list devices available; exit 1; }
-            xcrun simctl bootstatus "$udid" -b
+            ios/test/boot-simulator.sh "$udid"
             xcrun simctl install "$udid" "$app"
             xcrun simctl privacy "$udid" grant location "$HC_BUNDLE_ID"
             xcrun simctl location "$udid" set 40.7608,-111.8910
