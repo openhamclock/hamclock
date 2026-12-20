@@ -22,17 +22,16 @@ one in the app's settings.
 | Your call sign, the station you report and your comment | When you send a spot from On The Air | To pass the spot on. Parks on the Air spots go to pota.app, where they are public |
 | A random number made when the app is installed, the app's version and how long it has been running | With every request | To run the service and count installations |
 | Which screens and options you use | With requests, only if you set "Log usage?" in Setup to Opt-In. It is off at first | To see which features are used |
-| The app's log and all its saved settings. These can include your call sign, location and HamAlert password | Only when you choose "Post diagnostics" in the lock menu | To find and fix problems |
 
 Like any internet server, the data server also sees your IP address. If you choose to set your location from your
-IP address, the server looks it up. The server keeps logs of requests, and the diagnostics you post,
-until they are no longer needed for the reasons above.
+IP address, the server looks it up. The server keeps logs of requests until they are no longer needed for
+the reasons above.
 
-Connections to the data server are not encrypted, so others on the same network could read them. Do not use
-"Post diagnostics" if your settings hold a password that you want to keep private.
+Connections to the data server are not encrypted, so others on the same network could read them.
 
-Version 4.35 and earlier test versions also sent the log and settings when the app stopped with a fatal error.
-Version 4.35.1 and later do not.
+The app does not send its log or saved settings. Versions before 4.35.2 could, including any HamAlert password in the
+settings: when you chose "Post diagnostics" in the lock menu and, up to version 4.35, when the app stopped with a fatal
+error. The server keeps these too until they are no longer needed to find and fix problems.
 
 ## Other services you can turn on
 
@@ -56,7 +55,7 @@ them in its backups. Deleting the app deletes them from the device.
 
 - Location is optional. Without it, enter a location in Setup. You can change the permission in the iOS Settings app.
 - Other devices can open your HamClock only if you turn on LAN access in the app, and only from your own network.
-- To ask about data on the server, or to have diagnostics you posted deleted, open an issue at the address under
+- To ask about data on the server, or to have diagnostics from an earlier version deleted, open an issue at the address under
   [Contact](#contact). Issues are public, so leave out private details.
 
 ## Children in the iPhone and iPad app

@@ -280,6 +280,10 @@ static void showDefines(void)
         _PR_MAC(NO_HAMCLOCK_CONTROLS);
     #endif
 
+    #if defined(NO_POST_DIAGS)
+        _PR_MAC(NO_POST_DIAGS);
+    #endif
+
     #if defined(NO_NTP)
         _PR_MAC(NO_NTP);
     #endif
@@ -2511,6 +2515,7 @@ bool timesUp (uint32_t *prev, uint32_t atleast_dt)
 
 
 
+#if !defined(NO_POST_DIAGS)
 /* called to post our diagnostics files to the server for later analysis.
  * include the ip in the name which identifies us using our public IP address.
  * return whether all ok.
@@ -2579,6 +2584,7 @@ bool postDiags (void)
     // ok?
     return (ok);
 }
+#endif // !NO_POST_DIAGS
 
 
 #if !defined(NO_SYSTEM_CONTROLS)
@@ -2759,7 +2765,9 @@ static void runShutdownMenu(void)
         SHM_LOCK,
         SHM_DEMO,
         SHM_CONFIGS,
+#if !defined(NO_POST_DIAGS)
         SHM_DIAGS,
+#endif
 #if !defined(NO_HAMCLOCK_CONTROLS)
         SHM_RESTART_HC,
         SHM_EXIT_HC,
@@ -2776,7 +2784,9 @@ static void runShutdownMenu(void)
         {MENU_TOGGLE,                        locked,        1, SHM_INDENT, "Lock screen ", 0},     // SHM_LOCK
         {locked ? MENU_IGNORE : MENU_TOGGLE, getDemoMode(), 2, SHM_INDENT, "Demo mode", 0},        // SHM_DEMO
         {locked ? MENU_IGNORE : MENU_01OFN,  false,         3, SHM_INDENT, "Configurations", 0},   // SHM_CONFIGS
+#if !defined(NO_POST_DIAGS)
         {locked ? MENU_IGNORE : MENU_01OFN,  false,         3, SHM_INDENT, "Post diagnostics", 0}, // SHM_DIAGS
+#endif
 #if !defined(NO_HAMCLOCK_CONTROLS)
         {locked ? MENU_IGNORE : MENU_01OFN,  false,         3, SHM_INDENT, "Restart HamClock", 0}, // SHM_RESTART_HC
         {locked ? MENU_IGNORE : MENU_01OFN,  false,         3, SHM_INDENT, "Exit HamClock", 0},    // SHM_EXIT_HC
@@ -2819,6 +2829,7 @@ static void runShutdownMenu(void)
                 runConfigManagement();
         }
 
+#if !defined(NO_POST_DIAGS)
         if (mitems[SHM_DIAGS].set) {
             if (RUSure (menu_b, mitems[SHM_DIAGS].label)) {
                 menuMsg (menu_b, RA8875_WHITE, "posting...");
@@ -2828,6 +2839,7 @@ static void runShutdownMenu(void)
                     menuMsg (menu_b, RA8875_RED, "posting failed");
             }
         }
+#endif
 
 #if !defined(NO_HAMCLOCK_CONTROLS)
         if (mitems[SHM_RESTART_HC].set) {
@@ -2970,12 +2982,11 @@ void fatalError (const char *fmt, ...)
             break;
     }
 
-    // log and post diags for sure, except on iOS: they hold personal settings, so there only the user may
-    // post them, see SHM_DIAGS
+    // log and post diags for sure
     Serial.printf ("Fatal: %s\n", msg);
-    #if !defined(_IS_IOS)
-        postDiags();
-    #endif
+#if !defined(NO_POST_DIAGS)
+    postDiags();
+#endif
 
     // it may still be very early so wait a short while for display
     for (int i = 0; i < 20; i++) {

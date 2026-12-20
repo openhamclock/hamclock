@@ -34,7 +34,7 @@ What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
 - The device's location becomes HamClock's DE each time the app opens, if you allow it.
 - No self-upgrade and no reboot or shutdown menu items (App Store rules). HamClock's Restart and Exit work.
 - "Big dialogs?" in Setup starts as Yes.
-- A fatal error does not send the log and settings to the backend. The lock menu's Post diagnostics does.
+- The log and settings are never sent to the backend: no Post diagnostics (`NO_POST_DIAGS`).
 - The screen stays on while the app is open. iOS pauses the app in the background.
 
 ## Set up (no Mac needed, everything works from an iPhone)

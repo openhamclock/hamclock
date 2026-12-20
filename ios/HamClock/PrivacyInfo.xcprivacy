@@ -8,7 +8,7 @@
     <array/>
     <key>NSPrivacyCollectedDataTypes</key>
     <array>
-        <!-- weather and lightning requests, and the settings in Post diagnostics -->
+        <!-- weather and lightning requests -->
         <dict>
             <key>NSPrivacyCollectedDataType</key>
             <string>NSPrivacyCollectedDataTypePreciseLocation</string>
@@ -19,7 +19,7 @@
             <key>NSPrivacyCollectedDataTypePurposes</key>
             <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
         </dict>
-        <!-- the call sign: spots, and the settings in Post diagnostics -->
+        <!-- the call sign: spots -->
         <dict>
             <key>NSPrivacyCollectedDataType</key>
             <string>NSPrivacyCollectedDataTypeUserID</string>
@@ -45,17 +45,6 @@
         <dict>
             <key>NSPrivacyCollectedDataType</key>
             <string>NSPrivacyCollectedDataTypeOtherUserContent</string>
-            <key>NSPrivacyCollectedDataTypeLinked</key>
-            <true/>
-            <key>NSPrivacyCollectedDataTypeTracking</key>
-            <false/>
-            <key>NSPrivacyCollectedDataTypePurposes</key>
-            <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
-        </dict>
-        <!-- Post diagnostics in the lock menu: the log and the settings -->
-        <dict>
-            <key>NSPrivacyCollectedDataType</key>
-            <string>NSPrivacyCollectedDataTypeOtherDiagnosticData</string>
             <key>NSPrivacyCollectedDataTypeLinked</key>
             <true/>
             <key>NSPrivacyCollectedDataTypeTracking</key>
