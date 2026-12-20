@@ -25,7 +25,8 @@ one in the app's settings.
 | The app's log and all its saved settings. These can include your call sign, location and HamAlert password | Only when you choose "Post diagnostics" in the lock menu | To find and fix problems |
 
 Like any internet server, the data server also sees your IP address. If you choose to set your location from your
-IP address, the server looks it up. The server keeps logs of requests, and the diagnostics you post.
+IP address, the server looks it up. The server keeps logs of requests, and the diagnostics you post,
+until they are no longer needed for the reasons above.
 
 Connections to the data server are not encrypted, so others on the same network could read them. Do not use
 "Post diagnostics" if your settings hold a password that you want to keep private.
