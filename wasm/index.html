@@ -130,6 +130,18 @@ var Module = {
     const FS = Module.FS;
     FS.mkdirTree(APPDIR);
     FS.mount(IDBFS, {}, APPDIR);         // not FS.filesystems.IDBFS: Emscripten 6.0.13 removed that
+    // HamClock's file calls from its threads all run here, on the page's thread, so notice it
+    // closing a file it wrote in ~/.hamclock (settings, the MAC file, a downloaded map) and save
+    // soon after, rather than up to 30 s later: the save when the tab closes doesn't get to finish
+    // if the tab navigates away, so anything written just before that was lost.
+    const fsClose = FS.close;
+    FS.close = function (stream) {
+      const r = fsClose.apply(this, arguments);
+      try {
+        if (stream && (stream.flags & 3) && stream.path && stream.path.startsWith(APPDIR)) saveSoon();
+      } catch (e) {}
+      return r;
+    };
     FS.syncfs(true, (err) => {
       if (err) console.warn('IDBFS load', err);
       status('starting HamClock');
@@ -149,6 +161,15 @@ var Module = {
     });
   },
 };
+
+// save shortly after the first unsaved write. the wait isn't restarted by later writes, so a burst
+// of them (Setup, a map download) can't keep putting it off; saveFS() queues another save for
+// writes that arrive while one is under way.
+let saveSoonTimer = 0;
+function saveSoon() {
+  if (!saveSoonTimer)
+    saveSoonTimer = setTimeout(() => { saveSoonTimer = 0; saveFS(); }, 250);
+}
 
 let syncing = false, syncQueued = false;
 function saveFS(cb) {

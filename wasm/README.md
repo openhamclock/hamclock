@@ -241,8 +241,11 @@ a program that blocks, and needs nothing beyond Python's standard library.
 ### The page and its server
 
 - **Settings:** `~/.hamclock` is mounted on Emscripten's IndexedDB file system. The page loads it
-  before HamClock starts and saves it every 30 seconds and when the tab closes, so settings and
-  cached maps survive reloads. They are per browser and per address.
+  before HamClock starts and saves it a quarter of a second after HamClock writes a file there, as well
+  as every 30 seconds and when the tab closes, so settings and cached maps survive reloads. HamClock's
+  file calls from its threads all run on the page's thread, so the page notices them by wrapping
+  `FS.close`. The save when the tab closes can't be relied on alone: it doesn't get to finish if the
+  tab navigates away. Settings are per browser and per address.
 - **One tab at a time:** two running copies would overwrite each other's settings, so the page
   starts HamClock only once it holds a Web Lock. A second tab says so, and starts by itself when the
   first one closes.
