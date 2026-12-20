@@ -27,6 +27,7 @@ What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
 - iOS forbids `system()`, `popen()`, `fork()` and `exec*()`; they fail cleanly (`Engine/hc_ios_prefix.h`).
 - HTTPS goes through `URLSession` instead of `curl` (`platform_connect_http`).
 - Links open in Safari; paste reads the iOS clipboard.
+- Pinched in, one finger moves the view instead of reaching HamClock (`test/pinch_pan_test.py`).
 - HamClock's servers (ports 8081, 8082 and 8080, or others if those are taken) can be reached from this
   device only, until you turn LAN access on; then from private addresses on your own network too
   (`Engine/hc_ios_sockets.cpp`). They stop while the app is in the background. When the app returns and
