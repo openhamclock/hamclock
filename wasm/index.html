@@ -77,6 +77,10 @@
 //   DEFAULT_TCP_BASE      the relay for plain TCP connections (HamAlert, DX clusters, APRS-IS):
 //     '/tcp'              this page's server, as devserver.py provides
 //     ''                  none: those panes report that they can't connect
+//   DEFAULT_REST_BASE     where HamClock collects RESTful API requests that this page's server
+//                         takes on its own port (HamClock can't listen on one in a browser):
+//     '/rest'             as devserver.py provides (--rest-port); off if the server has none
+//     ''                  no RESTful API
 //   DEFAULT_EVENTS        a Server-Sent Events stream from this page's server, used only to tell
 //                         when the server has stopped:
 //     '/events'           as devserver.py provides; turns itself off if the server has none
@@ -85,10 +89,12 @@ const DEFAULT_BACKEND_HOST = 'ohb.hamclock.app:80';
 const DEFAULT_BACKEND_BASE = '/ohb';
 const DEFAULT_XHTTP_BASE = '/xhttp';
 const DEFAULT_TCP_BASE = '/tcp';
+const DEFAULT_REST_BASE = '/rest';
 const DEFAULT_EVENTS = '/events';
 
 // All overridable in the URL: ?b=host:port  ?backend=/ohb|/|https://host  ?xhttp=/xhttp|(empty)
-//                              ?tcp=/tcp|(empty)  ?events=/events|(empty)  ?args=extra+hamclock+args
+//                              ?tcp=/tcp|(empty)  ?rest=/rest|(empty)  ?events=/events|(empty)
+//                              ?args=extra+hamclock+args
 const params = new URLSearchParams(location.search);
 const BACKEND_HOST = params.get('b') || DEFAULT_BACKEND_HOST;
 let BACKEND_BASE = params.get('backend') || DEFAULT_BACKEND_BASE;
@@ -96,6 +102,7 @@ if (BACKEND_BASE === '/') BACKEND_BASE = location.origin;   // "/" + "/ham/..." 
 BACKEND_BASE = BACKEND_BASE.replace(/\/+$/, '');
 const XHTTP_BASE = (params.has('xhttp') ? params.get('xhttp') : DEFAULT_XHTTP_BASE).replace(/\/+$/, '');
 const TCP_BASE = (params.has('tcp') ? params.get('tcp') : DEFAULT_TCP_BASE).replace(/\/+$/, '');
+const REST_BASE = (params.has('rest') ? params.get('rest') : DEFAULT_REST_BASE).replace(/\/+$/, '');
 const EVENTS = params.has('events') ? params.get('events') : DEFAULT_EVENTS;
 const APPDIR = '/home/web_user/.hamclock';
 
@@ -124,6 +131,7 @@ var Module = {
     Module.ENV.HC_BACKEND_BASE = BACKEND_BASE;
     if (XHTTP_BASE) Module.ENV.HC_XHTTP_BASE = XHTTP_BASE;
     if (TCP_BASE) Module.ENV.HC_TCP_BASE = TCP_BASE;
+    if (REST_BASE) Module.ENV.HC_REST_BASE = REST_BASE;
   }],
   onRuntimeInitialized: () => {
     // persist ~/.hamclock (settings "EEPROM", cached maps) in IndexedDB
@@ -142,13 +150,15 @@ var Module = {
       } catch (e) {}
       return r;
     };
-    FS.syncfs(true, (err) => {
+    FS.syncfs(true, async (err) => {
       if (err) console.warn('IDBFS load', err);
       status('starting HamClock');
-      // -e/-r/-w -1: no RESTful or Live Web servers (a page can't listen on ports)
+      // -e: the RESTful API's port, which this page's server listens on for HamClock, else -1
+      // -r/-w -1: no Live Web servers (a page can't listen on ports)
       // -o: log to the console instead of a file
       // -b: backend, as on the native command line
-      Module.callMain(['-b', BACKEND_HOST, '-e', '-1', '-r', '-1', '-w', '-1', '-o',
+      const restPort = await restInfo();
+      Module.callMain(['-b', BACKEND_HOST, '-e', String(restPort), '-r', '-1', '-w', '-1', '-o',
                        ...(params.get('args') ? params.get('args').trim().split(/\s+/).filter(Boolean) : []),
                        ...restartArgs]);
       Module._hc_input_start();
@@ -161,6 +171,18 @@ var Module = {
     });
   },
 };
+
+// the port this page's server takes RESTful requests on for HamClock, else -1
+async function restInfo() {
+  if (!REST_BASE) return -1;
+  try {
+    const r = await fetch(REST_BASE + '/info', { headers: { 'X-HamClock-Proxy': '1' } });
+    const port = r.ok ? (await r.json()).port : -1;
+    return port > 0 ? port : -1;
+  } catch (e) {
+    return -1;
+  }
+}
 
 // save shortly after the first unsaved write. the wait isn't restarted by later writes, so a burst
 // of them (Setup, a map download) can't keep putting it off; saveFS() queues another save for

@@ -51,13 +51,16 @@ hc_makefile_sources("${HC_DIR}/ArduinoLib/Makefile" OBJS HC_ARDUINO_SRCS)
 hc_makefile_sources("${HC_DIR}/wsServer/Makefile" SRC HC_WS_SRCS)
 hc_makefile_sources("${HC_DIR}/zlib-hc/Makefile" LIBOBJ HC_ZLIB_SRCS)
 set(HC_SRCS ${HC_MAIN_SRCS} ${HC_ARDUINO_SRCS} ${HC_WS_SRCS} ${HC_ZLIB_SRCS})
+# a page can't listen on a port: WiFiServer_wasm.cpp takes RESTful requests from devserver.py instead
+list(REMOVE_ITEM HC_SRCS "${HC_DIR}/ArduinoLib/WiFiServer.cpp")
 list(LENGTH HC_SRCS HC_SRC_COUNT)
 message(STATUS "HamClock Wasm (${HC_SIZE}): ${HC_SRC_COUNT} sources from ${HC_DIR}")
 
 add_executable(hamclock
   ${HC_SRCS}
   "${CMAKE_CURRENT_SOURCE_DIR}/wasm_glue.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/WiFiClient_wasm.cpp")
+  "${CMAKE_CURRENT_SOURCE_DIR}/WiFiClient_wasm.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/WiFiServer_wasm.cpp")
 set_source_files_properties(${HC_SRCS} PROPERTIES LANGUAGE CXX)
 
 target_include_directories(hamclock PRIVATE
