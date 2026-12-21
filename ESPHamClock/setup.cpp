@@ -514,7 +514,7 @@ static StringPrompt string_pr[N_SPR] = {
                 "Enter the IP address or DNS host name of a local PiAware ADS-B receiver to use for the "
                 "ADS-B airplane icon instead of ADS-B Exchange; leave blank to use ADS-B Exchange"},
 
-    {2, {100, R2Y3(4), 60, PR_H}, {160, R2Y3(4), 580, PR_H}, "file:", adif_fn, NV_ADIFFN_LEN, 0, 0,
+    {2, {160, R2Y3(4), 60, PR_H}, {220, R2Y3(4), 520, PR_H}, "file:", adif_fn, NV_ADIFFN_LEN, 0, 0,
                 "Enter the path name to the ADIF file; "
                 "you may use environment variables or ~ to refer to your home directory"},
 
@@ -545,7 +545,7 @@ static StringPrompt string_pr[N_SPR] = {
                 "Enter comma-separated Meshtastic node IDs (decimal) to draw neighbour links for on the "
                 "map and Mesh Net pane, or leave blank to show node positions only"},
 
-    {3, {350, R2Y(2),  70, PR_H}, {440, R2Y(2), 360,PR_H},  "name:", i2c_fn, NV_I2CFN_LEN, 0, 0,
+    {3, {410, R2Y(2),  70, PR_H}, {480, R2Y(2), 320,PR_H},  "name:", i2c_fn, NV_I2CFN_LEN, 0, 0,
                 "Enter the full /dev name for the I2C connection"},
 
     {3, {100, R2Y(3), 240, PR_H}, {350, R2Y(3),  80, PR_H}, "BME280@76    dTemp:", NULL, 0, 0, 0,
@@ -845,7 +845,7 @@ static BoolPrompt bool_pr[N_BPR] = {
                 "Whether to allow HamClock to control a radio or just passively monitor PTT"},
 
 
-    {2, {10,  R2Y3(4),  90, PR_H},  {100, R2Y3(4), 300, PR_H}, false, "ADIF?", "No", NULL, NOMATE,
+    {2, {10,  R2Y3(4),  90, PR_H},  {100, R2Y3(4),  60, PR_H}, false, "ADIF?", "No", "Yes", NOMATE,
                 "Whether to open and monitor an ADIF log file"},
 
 
@@ -872,7 +872,7 @@ static BoolPrompt bool_pr[N_BPR] = {
 
     {3, {10,  R2Y(2),  80, PR_H},  {100, R2Y(2), 110, PR_H}, false, "GPIO?", "Off", "Active", NOMATE,
                 "Whether to control the RPi GPIO pins or ignore them"},
-    {3, {250, R2Y(2),  80, PR_H},  {350, R2Y(2), 70,  PR_H}, false, "I2C file?", "No", NULL, NOMATE,
+    {3, {250, R2Y(2),  80, PR_H},  {350, R2Y(2), 60,  PR_H}, false, "I2C file?", "No", "Yes", NOMATE,
                 "Whether to control I2C hardware devices"},
 
 
@@ -5561,16 +5561,12 @@ static void runSetup()
             }
 
             else if (bp == &bool_pr[ADIFSET_BPR]) {
-                // show/hide ADIF file name
-                if (bp->state) {
-                    // show file name
-                    eraseBPState (&bool_pr[ADIFSET_BPR]);
+                // show/hide ADIF file name beside Yes/No, which engageBoolTap() already drew.
+                // N.B. Yes must stay visible: it's what's tapped to turn ADIF off again
+                if (bp->state)
                     drawSPPromptValue (&string_pr[ADIFFN_SPR]);
-                } else {
-                    // show no
+                else
                     eraseSPPromptValue (&string_pr[ADIFFN_SPR]);
-                    drawBPState (&bool_pr[ADIFSET_BPR]);
-                }
             }
 
             else if (bp == &bool_pr[RIGUSE_BPR]) {
@@ -5712,15 +5708,12 @@ static void runSetup()
             }
 
             else if (bp == &bool_pr[I2CON_BPR]) {
-                if (bp->state) {
-                    // show file name
-                    eraseBPState (&bool_pr[I2CON_BPR]);
+                // show/hide I2C file name beside Yes/No, which engageBoolTap() already drew;
+                // Yes stays visible so it can be tapped off again
+                if (bp->state)
                     drawSPPromptValue (&string_pr[I2CFN_SPR]);
-                } else {
-                    // show no
+                else
                     eraseSPPromptValue (&string_pr[I2CFN_SPR]);
-                    drawBPState (&bool_pr[I2CON_BPR]);
-                }
                 drawBMEPrompts (bool_pr[GPIOOK_BPR].state || bool_pr[I2CON_BPR].state);
             }
 
