@@ -136,6 +136,9 @@
 
 // default capability flags per platform
 #if defined(_IS_WASM)
+  #ifndef NO_POST_DIAGS
+    #define NO_POST_DIAGS       // the log and settings hold personal data
+  #endif
   #ifndef NO_UPGRADE
     #define NO_UPGRADE
   #endif
