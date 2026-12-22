@@ -268,10 +268,23 @@ jobs:
 
           ./wasm/build_all.sh
           rm -rf "dist/hamclock-wasm-$TAG" "dist/hamclock-wasm-$TAG.zip"
-          mv wasm/dist "dist/hamclock-wasm-$TAG"
+          cp -r wasm/dist "dist/hamclock-wasm-$TAG"      # the Windows installer needs wasm/dist too
           (cd dist && zip -r "hamclock-wasm-$TAG.zip" "hamclock-wasm-$TAG")
           rm -rf "dist/hamclock-wasm-$TAG"
           git checkout -- ESPHamClock/version.cpp
+
+      # The same bundle as a Windows setup wizard, which also installs Python if it's missing.
+      # A failure here doesn't stop the release.
+      - name: Build Windows installer for the WebAssembly bundle (.exe)
+        if: ${{ github.event.inputs.build_wasm != 'false' }}
+        continue-on-error: true
+        env:
+          TAG: ${{ github.event.inputs.tag_name }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis
+          ./wasm/windows/build_installer.sh "$TAG"
+          cp "wasm/build/HamClock-Setup-$TAG.exe" dist/
 
       # Prepare release notes for app store uploads (Google Play / Amazon Appstore)
       - name: Prepare Store Release Notes
@@ -404,6 +417,9 @@ jobs:
           done
           if [ -f "dist/hamclock-wasm-$TAG.zip" ]; then
             ASSETS+=("dist/hamclock-wasm-$TAG.zip#HamClock WebAssembly (Browser) bundle")
+          fi
+          if [ -f "dist/HamClock-Setup-$TAG.exe" ]; then
+            ASSETS+=("dist/HamClock-Setup-$TAG.exe#HamClock Windows installer (runs in your browser)")
           fi
 
           EXTRA_FLAGS=()

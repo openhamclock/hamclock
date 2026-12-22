@@ -29,6 +29,7 @@ that isn't set up for development, or keeping it in a tab next to other work all
   clusters, APRS-IS). It listens on 127.0.0.1 only, unless told otherwise.
 - `launcher.py`: an optional window (Python with tkinter) to choose a size and a backend, start
   and stop HamClock, and see its output.
+- `windows/`: the Windows installer: its NSIS script, icon and build script.
 - `build/`: build output, ignored by git.
 
 ## Download and Run
@@ -41,6 +42,13 @@ that isn't set up for development, or keeping it in a tab next to other work all
   separately (`python3-tk`).
 
 ### Download
+
+On Windows, the easiest way is `HamClock-Setup-<tag>.exe` from the
+[Latest Release](https://github.com/openhamclock/hamclock/releases/latest) page: it installs HamClock,
+and Python if needed, and puts a shortcut to the launcher on the desktop. It isn't code-signed, so
+Windows SmartScreen may ask you to confirm: **More info**, then **Run anyway**.
+
+On any system:
 
 Download `hamclock-wasm-<tag>.zip` from the
 [Latest Release](https://github.com/openhamclock/hamclock/releases/latest) page (or check
@@ -118,6 +126,20 @@ cmake --build wasm/build/800x480 -j
     --enable-threads --enable-bulk-memory --enable-mutable-globals --enable-sign-ext \
     --strip-debug -O2 wasm/build/800x480/hamclock.wasm -o wasm/build/800x480/hamclock.wasm
   ```
+
+### Windows Installer
+
+`wasm/windows/build_installer.sh` packs `wasm/dist/` into a setup wizard,
+`wasm/build/HamClock-Setup-<version>.exe`. It needs `makensis` (`sudo apt install nsis`) and downloads
+the pinned Python installer from python.org, checking its SHA-256:
+
+```sh
+wasm/build_all.sh && wasm/windows/build_installer.sh
+```
+
+The wizard installs for the current user, with no administrator rights, and puts a HamClock shortcut
+that opens `launcher.py` on the desktop. If Python 3.14 with tkinter isn't there already, it runs the
+python.org installer it carries. Uninstalling HamClock leaves Python and the launcher's settings.
 
 ### Run from Source Build
 

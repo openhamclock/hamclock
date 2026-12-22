@@ -63,6 +63,10 @@ for size in $sizes; do
     rm -rf "$DIST/$size"
     mkdir -p "$DIST/$size"
     cp "$BUILD/$size/hamclock.js" "$BUILD/$size/index.html" "$BUILD/$size/devserver.py" "$DIST/$size/"
+    # older Emscripten (seen with 3.1.44) puts the threads' code in a separate file
+    if grep -q 'hamclock\.worker\.js' "$BUILD/$size/hamclock.js"; then
+        cp "$BUILD/$size/hamclock.worker.js" "$DIST/$size/"
+    fi
     if [ "$strip" = 1 ]; then
         "$WASM_OPT" --enable-threads --enable-bulk-memory --enable-mutable-globals \
             --enable-sign-ext --strip-debug -O2 \

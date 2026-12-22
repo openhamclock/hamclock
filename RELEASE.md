@@ -91,7 +91,7 @@ gh workflow run
 | `push_amazon_appstore` | choice (`true`, `false`) | `true` | When `true`, uploads the Android APK and Vega OS package (`.vpkg`) to the Amazon Appstore. |
 | `build_vega` | choice (`true`, `false`) | `true` | When `true`, builds the Vega OS (Fire TV) package (`.vpkg`) and attaches it to the GitHub release. A Vega build failure doesn't stop the release. |
 | `build_vega_aarch64` | choice (`false`, `true`) | `false` | When `true`, also builds the Vega aarch64 package. No arm64 Vega device is known, so only armv7 is built by default. Both arches can share one build number, so aarch64 can be added later. |
-| `build_wasm` | choice (`true`, `false`) | `true` | When `true`, builds and strips all four WebAssembly browser sizes and attaches `hamclock-wasm-<tag>.zip` to the GitHub release. A Wasm build failure doesn't stop the release. |
+| `build_wasm` | choice (`true`, `false`) | `true` | When `true`, builds and strips all four WebAssembly browser sizes and attaches `hamclock-wasm-<tag>.zip` and the Windows installer `HamClock-Setup-<tag>.exe` to the GitHub release. A Wasm build failure doesn't stop the release. |
 | `amazon_submit_for_review` | choice (`false`, `true`, `auto`) | `false` | When `false`, the upload is left as a draft upcoming version (`--skip-commit`), so DRM can be set in the console before submitting by hand. `true` submits directly for review. `auto` submits stable tags directly for review and leaves beta tags as a draft for Live App Testing (LAT). |
 
 ### Monitoring the Workflow
@@ -258,6 +258,7 @@ The release workflow executes two jobs sequentially: `release` followed by `dock
      - `dist/org.openhamclock*.apk`
      - `dist/org.openhamclock*.aab`
      - `dist/org.openhamclock.hamclock-$TAG-vega-armv7.vpkg` (and `-vega-aarch64.vpkg` if built)
+     - `dist/hamclock-wasm-$TAG.zip` and `dist/HamClock-Setup-$TAG.exe` (unless `build_wasm=false`)
 
 ### Job 2: `docker` *(Optional - enabled by default)*
 
@@ -284,6 +285,7 @@ The release workflow executes two jobs sequentially: `release` followed by `dock
   - **If Beta:** Open App $\rightarrow$ **Live App Testing** $\rightarrow$ **Start a new test** $\rightarrow$ **Copy from upcoming version** $\rightarrow$ select testers and start test.
   - **If Stable:** The upload is a draft by default: set DRM on the upcoming version, then submit it for review to become the Current Version. (With `amazon_submit_for_review=true` or `auto`, verify it shows as "Submitted for review".)
 - [ ] **Vega OS (Fire TV):** Check that the release has `org.openhamclock.hamclock-<tag>-vega-armv7.vpkg` (a failed Vega build doesn't fail the run). Submit it manually in the Amazon Developer Console (Vega app `org.openhamclock.hamclock`). The build number (git commit count) must be higher than the last submitted one.
+- [ ] **Windows installer:** Check that the release has `HamClock-Setup-<tag>.exe` (a failed installer build doesn't fail the run).
 
 ---
 
