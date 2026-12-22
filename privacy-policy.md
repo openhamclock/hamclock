@@ -1,8 +1,9 @@
 # Privacy Policy - HamClock
 
-_Last updated: 12/20/2026_
+_Last updated: 12/22/2026_
 
-This policy has two parts: the [iPhone and iPad app](#iphone-and-ipad-app) and the [Roku channel](#roku-channel).
+This policy has three parts: the [iPhone and iPad app](#iphone-and-ipad-app), the [Windows app](#windows-app) and the
+[Roku channel](#roku-channel).
 They are different programs and handle data differently.
 
 # iPhone and iPad app
@@ -61,6 +62,64 @@ them in its backups. Deleting the app deletes them from the device.
 ## Children in the iPhone and iPad app
 
 The app is a tool for amateur radio operators and is not directed at children.
+
+# Windows app
+
+This part describes "HamClock by OHB Team" for Windows, from the Microsoft Store (the "Windows app"). It runs a small
+server on your computer and shows HamClock in your web browser.
+
+The Windows app has no accounts, no advertising and no tracking, and we do not sell data. To show weather, spots and
+other live information it sends requests to the data server you choose when you start it: ohb.hamclock.app (the one
+we run, used unless you change it), hamclock.com or your own.
+
+## What the Windows app sends to the data server
+
+| What | When | Why |
+|---|---|---|
+| Your location, as you enter it | When it gets weather, lightning and similar data for your area | To get the right data |
+| Your call sign, or your grid square | When you use Live Spots | To find spots of your station or area |
+| Your call sign, the station you report and your comment | When you send a spot from On The Air | To pass the spot on. Parks on the Air spots go to pota.app, where they are public |
+| A random number made when HamClock first runs in your browser, its version and how long it has been running | With every request | To run the service and count installations |
+| Which screens and options you use | With requests, only if you set "Log usage?" in Setup to Opt-In. It is off at first | To see which features are used |
+
+The Windows app does not ask Windows or your browser for your location. Like any internet server, the data server sees
+your IP address. If you choose to set your location from your IP address, the server looks it up. Our server keeps logs
+of requests until they are no longer needed for the reasons above. Other servers have their own practices.
+
+Connections to the data server are not encrypted, so others on the same network could read them.
+
+The Windows app does not send its log or saved settings.
+
+## Other services the Windows app can contact
+
+It contacts these only if you set them up or show their panel. Each has its own privacy practices.
+
+- HamAlert (hamalert.org): your HamAlert user name and password.
+- A DX cluster that you choose: your call sign.
+- An APRS-IS server: your call sign, your location and the search distance.
+- Satellite activations from hams.at: your hams.at API key, if you enter one.
+- The Meshtastic map (meshtastic.liamcottle.net): the nodes you look up.
+
+Links to other web sites open in your browser. Some, such as the wind map, include the location they are to show.
+
+## What stays on your computer
+
+- HamClock's settings, including any passwords you enter, and downloaded data are stored by your web browser, as
+  site data for `localhost`. **Uninstalling the Windows app does not delete them.** To delete them, clear the site data
+  for `localhost` in your browser's settings.
+- The size and data server you chose are stored by the Windows app and deleted when you uninstall it.
+- HamClock's output is shown in the Windows app's window. It is saved to a file only if you choose Save Output.
+
+While HamClock is running, other programs on your computer can read its data and control it through its RESTful API.
+Other computers can do so only if you tick "Allow other computers on my network", which is off at first. You can turn
+the API off in the Windows app.
+
+## Children and the Windows app
+
+The Windows app is a tool for amateur radio operators and is not directed at children.
+
+To ask about data on our server, open an issue at the address under [Contact](#contact). Issues are public, so leave out
+private details.
 
 # Roku channel
 
