@@ -422,6 +422,86 @@ jobs:
             ASSETS+=("dist/HamClock-Setup-$TAG.exe#HamClock Windows installer (runs in your browser)")
           fi
 
+          # Build grouped download links and prominent changelog link above the auto-generated notes.
+          REPO="${{ github.repository }}"
+          DL_BASE="https://github.com/$REPO/releases/download/$TAG"
+          NOTES_FILE="dist/release-notes.md"
+          mkdir -p dist
+
+          add_link() {
+            local file="$1" desc="$2"
+            [ -f "$file" ] || return 0
+            local name="${file##*/}"
+            printf -- '- [%s](%s/%s) — %s\n' "$name" "$DL_BASE" "$name" "$desc"
+          }
+
+          {
+            echo "## Release Notes"
+            echo
+            if [ -f "CHANGELOG.md" ]; then
+              echo "See [CHANGELOG.md](https://github.com/$REPO/blob/$TAG/CHANGELOG.md) for the full changelog."
+            elif [[ "$TAG" =~ [bB][0-9]+ ]] && [ -f "HC_RELEASE-beta.txt" ]; then
+              echo "See [HC_RELEASE-beta.txt](https://github.com/$REPO/blob/$TAG/HC_RELEASE-beta.txt) for release highlights."
+            elif [ -f "HC_RELEASE-stable.txt" ]; then
+              echo "See [HC_RELEASE-stable.txt](https://github.com/$REPO/blob/$TAG/HC_RELEASE-stable.txt) for release highlights."
+            fi
+            echo
+            echo "## Downloads"
+
+            BROWSER=$(
+              add_link "dist/HamClock-Setup-$TAG.exe" "Windows installer (runs in your browser)"
+              add_link "dist/hamclock-wasm-$TAG.zip" "WebAssembly (Browser) bundle"
+            )
+            if [ -n "$BROWSER" ]; then
+              printf '\n### Browser & Windows\n%s\n' "$BROWSER"
+            fi
+
+            LINUX=$(
+              add_link "debian/install-hc-rpi" "Installer for RPi and other Debian distros"
+              add_link "docker/manage-hc-docker-$TAG.sh" "Manage HamClock Docker Installs"
+            )
+            if [ -n "$LINUX" ]; then
+              printf '\n### Linux & Docker\n%s\n' "$LINUX"
+            fi
+
+            MOBILE=$(
+              if [ -n "$APK_PATH" ]; then add_link "$APK_PATH" "Android APK"; fi
+              if [ -n "$AAB_PATH" ]; then add_link "$AAB_PATH" "Android App Bundle (Google Play)"; fi
+              for vpkg in dist/org.openhamclock.hamclock-*-vega-*.vpkg; do
+                [ -f "$vpkg" ] || continue
+                arch=${vpkg%.vpkg}; arch=${arch##*-}
+                add_link "$vpkg" "Vega OS (Fire TV) package, $arch"
+              done
+            )
+            if [ -n "$MOBILE" ]; then
+              printf '\n### Android & Fire TV\n%s\n' "$MOBILE"
+            fi
+
+            ESP=$(
+              add_link "old-versions/ESPHamClock-V3.10.zip" "Source Zip for ESP devices (v3.10)"
+              add_link "old-versions/ohb.hamclock.app_ESPHamClock-V3.10.ino.bin" "ino.bin for ESP devices on OHB (v3.10)"
+            )
+            if [ -n "$ESP" ]; then
+              printf '\n### ESP / Legacy (v3.10)\n%s\n' "$ESP"
+            fi
+
+            SOURCE_DOCS=$(
+              add_link "dist/ESPHamClock-V$HC_TAG.zip" "Source Zip with version"
+              add_link "dist/hamclock-contrib-V$HC_TAG.zip" "3rd party contributions"
+              add_link "doc/HamClockUserGuide.pdf" "User Guide (PDF)"
+              add_link "doc/compatibility.json" "Compatibility Matrix (JSON)"
+            )
+            if [ -n "$SOURCE_DOCS" ]; then
+              printf '\n### Source & Docs\n%s\n' "$SOURCE_DOCS"
+            fi
+
+            printf '\n---\n\n'
+            gh api "repos/$REPO/releases/generate-notes" \
+              -f tag_name="$TAG" \
+              -f target_commitish="${{ github.ref_name }}" \
+              --jq .body || true
+          } > "$NOTES_FILE"
+
           EXTRA_FLAGS=()
           if [ "$PUBLISH_RELEASE" = "false" ]; then
             EXTRA_FLAGS+=(--draft)
@@ -432,7 +512,7 @@ jobs:
             "${ASSETS[@]}" \
             --title "HamClock Release: $TAG" \
             --target "${{ github.ref_name }}" \
-            --generate-notes \
+            --notes-file "$NOTES_FILE" \
             "${EXTRA_FLAGS[@]}"
 
   docker:
