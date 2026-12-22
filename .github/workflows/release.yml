@@ -268,10 +268,18 @@ jobs:
 
           ./wasm/build_all.sh
           rm -rf "dist/hamclock-wasm-$TAG" "dist/hamclock-wasm-$TAG.zip"
-          mv wasm/dist "dist/hamclock-wasm-$TAG"
+          cp -r wasm/dist "dist/hamclock-wasm-$TAG"      # the msix job needs wasm/dist too
           (cd dist && zip -r "hamclock-wasm-$TAG.zip" "hamclock-wasm-$TAG")
           rm -rf "dist/hamclock-wasm-$TAG"
           git checkout -- ESPHamClock/version.cpp
+
+      - name: Keep the WebAssembly build for the msix job
+        if: ${{ github.event.inputs.build_wasm != 'false' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-dist
+          path: wasm/dist
+          retention-days: 7
 
       # Prepare release notes for app store uploads (Google Play / Amazon Appstore)
       - name: Prepare Store Release Notes
@@ -433,7 +441,6 @@ jobs:
             echo "## Downloads"
 
             BROWSER=$(
-              add_link "dist/HamClock-Setup-$TAG.exe" "Windows installer (runs in your browser)"
               add_link "dist/hamclock-wasm-$TAG.zip" "WebAssembly (Browser) bundle"
             )
             if [ -n "$BROWSER" ]; then
@@ -498,6 +505,53 @@ jobs:
             --target "${{ github.ref_name }}" \
             --notes-file "$NOTES_FILE" \
             "${EXTRA_FLAGS[@]}"
+
+  # The Microsoft Store package. Kept as a workflow artifact, not a release asset: it's unsigned until
+  # the Store signs it, so Windows wouldn't install it. Stable releases only, as Store versions are
+  # plain numbers, and only once the MSIX_* variables are set (see RELEASE.md).
+  msix:
+    name: Build Microsoft Store Package
+    needs: release
+    runs-on: windows-latest
+    if: ${{ vars.MSIX_IDENTITY != '' && github.event.inputs.build_wasm != 'false' && !contains(github.event.inputs.tag_name, 'b') }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm-dist
+          path: wasm/dist
+
+      - name: Build package
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.inputs.tag_name }}
+          MSIX_IDENTITY: ${{ vars.MSIX_IDENTITY }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_NAME }}
+          MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}
+        run: |
+          pip install pyinstaller==6.22.3
+          wasm\windows\build_msix.ps1 -Version ($env:TAG -replace '^v') -Identity $env:MSIX_IDENTITY `
+            -Publisher $env:MSIX_PUBLISHER -PublisherName $env:MSIX_PUBLISHER_NAME -DisplayName $env:MSIX_DISPLAY_NAME
+
+      - name: Test its server
+        run: python wasm\windows\test_app.py wasm\build\msix\HamClock\HamClock.exe 800x480
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HamClock-msix
+          path: wasm/build/*.msix
+          if-no-files-found: error
 
   docker:
     name: Build and Push Docker Image

@@ -36,8 +36,40 @@ jobs:
         with:
           version: '6.0.3'
 
-      - name: Configure
-        run: emcmake cmake -S wasm -B wasm/build/800x480 -DHC_SIZE=800x480
-
       - name: Build
-        run: cmake --build wasm/build/800x480 -j"$(nproc)"
+        run: wasm/build_all.sh 800x480
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm-dist
+          path: wasm/dist
+          retention-days: 7
+
+  # Checks that the Microsoft Store package still builds and its server starts; release.yml makes the
+  # one to submit.
+  msix:
+    name: Windows package
+    needs: wasm
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm-dist
+          path: wasm/dist
+
+      - name: Build package
+        shell: pwsh
+        run: |
+          pip install pyinstaller==6.22.3
+          wasm\windows\build_msix.ps1 -Version 1.0.0
+
+      - name: Test its server
+        run: python wasm\windows\test_app.py wasm\build\msix\HamClock\HamClock.exe 800x480
