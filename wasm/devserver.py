@@ -41,11 +41,18 @@ HamClock's threads) require, plus five same-origin routes for the page:
 /log        with --show-hamclock-log, the page sends what HamClock prints and it appears here
             prefixed "HC: ", as the native HamClock's output would. The launcher uses this.
 
+RESTful API: HamClock's own web server (the commands and pages such as adif.html that other
+programs use, port 8080 natively) can't listen in a browser, so this server listens for it on
+--rest-port (8080 unless 0 turns it off, on 127.0.0.1 unless --rest-bind says otherwise). Each
+request is queued; HamClock collects it from its own threads with a long poll to /rest/next, runs
+it with its unchanged server code, and returns the reply with /rest/reply, which goes back to
+whoever asked. /rest/info tells the page the port. Requests get 503 while no HamClock page is open.
+
 Listens on 127.0.0.1 only unless --bind says otherwise. Browsers only run the page from
 localhost or over HTTPS anyway, so other machines can't use a plain-HTTP server like this one.
 """
-import argparse, http.server, ipaddress, json, os, re, select, signal, socket, sys, threading, time, \
-    urllib.parse, urllib.request, urllib.error
+import argparse, http.server, ipaddress, json, os, re, select, signal, socket, socketserver, sys, \
+    threading, time, urllib.parse, urllib.request, urllib.error
 
 ap = argparse.ArgumentParser(description='HamClock WebAssembly development server')
 ap.add_argument('--port', type=int, default=8000)
@@ -64,6 +71,10 @@ ap.add_argument('--tcp-allow', action='append', default=[], metavar='HOST:PORT',
 ap.add_argument('--no-tcp', action='store_true', help='turn the /tcp/ relay off')
 ap.add_argument('--tcp-upstream', action='append', default=[], metavar='HOST:PORT=ADDR:PORT',
                 help='connect /tcp/ requests for HOST:PORT to ADDR:PORT instead (testing)')
+ap.add_argument('--rest-port', type=int, default=8080, metavar='PORT',
+                help="port for HamClock's RESTful API, as -e sets natively (default 8080, 0: off)")
+ap.add_argument('--rest-bind', default='127.0.0.1', metavar='ADDR',
+                help='address for the RESTful port (default 127.0.0.1: this computer only)')
 ap.add_argument('--show-hamclock-log', action='store_true',
                 help="print HamClock's own output, sent by the page, prefixed HC:")
 ap.add_argument('--exit-on-stdin-close', action='store_true',
@@ -235,8 +246,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def log_request(self, code='-', size='-'):
-        # the TCP, PAGE and HC lines say more, and polls would fill the log every 20 seconds
-        quiet = self.path.startswith('/tcp/') or self.path in ('/events', '/log')
+        # the TCP, REST, PAGE and HC lines say more, and polls would fill the log every 20 seconds
+        quiet = self.path.startswith(('/tcp/', '/rest/')) or self.path in ('/events', '/log')
         if not (quiet and str(code).startswith('2')):
             super().log_request(code, size)
 
@@ -256,9 +267,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.xhttp(self.path[len('/xhttp/'):])
         if self.path.startswith('/tcp/'):
             return self.tcp('GET')
+        if self.path.startswith('/rest/'):
+            return self.rest_page('GET')
         return super().do_GET()
 
     def do_POST(self):
+        if self.path.startswith('/rest/'):
+            return self.rest_page('POST')
         if self.path.startswith('/ohb/'):
             return self.backend(self.path[len('/ohb'):], post=True)
         if self.path.startswith('/tcp/'):
@@ -307,6 +322,77 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                               headers, data=body))
         except Exception as e:
             self.send_error(502, str(e))
+
+    def rest_page(self, method):
+        """HamClock's side of the RESTful API: /rest/info, /rest/next (long poll), /rest/reply"""
+        global rest_seen
+        n = min(int(self.headers.get('Content-Length') or 0), REST_MAX_BODY + REST_MAX_HEAD)
+        body = self.rfile.read(n) if method == 'POST' else b''
+        why = self.not_our_page()
+        if why:
+            return self.text(403, why)
+        path, _, query = self.path.partition('?')
+        q = urllib.parse.parse_qs(query)
+        if not args.rest_port:
+            return self.text(404, 'no RESTful port (see --rest-port)')
+        if method == 'GET' and path == '/rest/info':
+            data = json.dumps({'port': args.rest_port}).encode()
+            return self.text(200, '', data)
+        if method == 'GET' and path == '/rest/next':
+            wait = min(int((q.get('wait') or ['20000'])[0]), 25000) / 1000
+            deadline = time.time() + wait
+            with rest_cv:
+                rest_seen = time.time()
+                rest_waiting[0] += 1
+                try:
+                    while not rest_queue and not stopping.is_set():
+                        left = deadline - time.time()
+                        if left <= 0 or self.hung_up():
+                            break
+                        rest_cv.wait(min(left, 1))
+                    if not rest_queue or self.hung_up():
+                        # nothing yet, or the page went away mid-poll: don't take a request then
+                        self.send_response(204)
+                        self.end_headers()
+                        return
+                    rest_seen = time.time()
+                    rid = rest_queue.pop(0)
+                    req = rest_pending[rid]['req']
+                finally:
+                    rest_waiting[0] -= 1
+            try:
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/octet-stream')
+                self.send_header('Content-Length', str(len(req)))
+                self.send_header('X-Rest-Id', str(rid))
+                self.end_headers()
+                self.wfile.write(req)
+                self.wfile.flush()
+            except OSError:
+                with rest_cv:                   # lost on the way: let the next poll have it
+                    if rid in rest_pending:
+                        rest_queue.insert(0, rid)
+                        rest_cv.notify_all()
+            return
+        if method == 'POST' and path == '/rest/reply':
+            rid = int((q.get('id') or ['0'])[0])
+            with rest_cv:
+                p = rest_pending.get(rid)
+                if p:
+                    p['reply'] = body
+                    p['done'].set()
+            self.send_response(204 if p else 404)
+            self.end_headers()
+            return
+        self.text(404, 'no such /rest/ route')
+
+    def hung_up(self):
+        """whether the other end has closed this connection (pages never send more on a poll)"""
+        try:
+            return bool(select.select([self.connection], [], [], 0)[0]) and \
+                not self.connection.recv(1, socket.MSG_PEEK)
+        except OSError:
+            return True
 
     def not_our_page(self):
         """why this request may not use the proxies, or None if it comes from our page"""
@@ -512,6 +598,115 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self.text(200, 'OK', bytes(out))
 
 
+# RESTful API: requests waiting for HamClock, and HamClock's replies
+REST_MAX_HEAD = 64 << 10                # request line and headers
+REST_MAX_BODY = (64 << 20) + (1 << 20)  # an ADIF log upload can be 64 MB
+REST_WAIT = 120                         # seconds to wait for HamClock's reply (big uploads, screenshots)
+REST_HOSTS = ('localhost', '127.0.0.1', '[::1]')
+rest_cv = threading.Condition()
+rest_queue = []                         # request ids for HamClock to collect
+rest_pending = {}                       # id: {'req', 'reply', 'done'}
+rest_next_id = 0
+rest_seen = 0                           # when HamClock last polled /rest/next
+rest_waiting = [0]                      # its polls waiting now
+
+class RestHandler(socketserver.StreamRequestHandler):
+    """one connection to the RESTful port: pass the request to HamClock and its reply back"""
+
+    def handle(self):
+        global rest_next_id
+        self.connection.settimeout(30)
+        try:
+            head = b''
+            while b'\r\n\r\n' not in head:
+                chunk = self.connection.recv(65536)
+                if not chunk:
+                    return
+                head += chunk
+                if len(head) > REST_MAX_HEAD + REST_MAX_BODY:
+                    return self.answer(413, 'request too large')
+            head, _, body = head.partition(b'\r\n\r\n')
+            lines = head.decode('latin-1').split('\r\n')
+            hdrs = {}
+            for line in lines[1:]:
+                k, _, v = line.partition(':')
+                hdrs[k.strip().lower()] = v.strip()
+            first = lines[0]
+            # a web page you visit can't use this port through your browser: browsers send its own
+            # name as Host, so insist on this computer's names unless --rest-bind opened it up
+            host = re.sub(r':\d+$', '', hdrs.get('host', ''))
+            if args.rest_bind in ('127.0.0.1', 'localhost', '::1') and host and host not in REST_HOSTS:
+                return self.answer(403, f'Host {host} is not this computer')
+            n = int(hdrs.get('content-length') or 0)
+            if n > REST_MAX_BODY:
+                return self.answer(413, 'request too large')
+            while len(body) < n:
+                chunk = self.connection.recv(min(1 << 20, n - len(body)))
+                if not chunk:
+                    return
+                body += chunk
+        except (OSError, ValueError):
+            return
+        with rest_cv:
+            # HamClock polls again as soon as it answers, so a running one is nearly always waiting
+            if not rest_waiting[0] and time.time() - rest_seen > 3:
+                return self.answer(503, "HamClock isn't running: open it in a browser tab")
+            rest_next_id += 1
+            rid = rest_next_id
+            p = rest_pending[rid] = {'req': head + b'\r\n\r\n' + body[:n], 'reply': None,
+                                     'done': threading.Event()}
+            rest_queue.append(rid)
+            rest_cv.notify_all()
+        t0 = time.time()
+        p['done'].wait(REST_WAIT)
+        with rest_cv:
+            rest_pending.pop(rid, None)
+            if rid in rest_queue:
+                rest_queue.remove(rid)
+        reply = p['reply']
+        if reply is None:
+            sys.stderr.write(f'REST: {first} -> no reply from HamClock\n')
+            return self.answer(504, 'HamClock did not reply')
+        if not reply:
+            sys.stderr.write(f'REST: {first} -> empty reply\n')
+            return self.answer(502, 'HamClock closed the connection without replying')
+        status = reply[:40].split(b' ', 2)[1:2]
+        sys.stderr.write(f'REST: {first} -> {status[0].decode("latin-1") if status else "?"}, '
+                         f'{len(reply)} bytes, {time.time() - t0:.2f} s\n')
+        try:
+            self.connection.sendall(reply)
+        except OSError:
+            pass
+
+    def answer(self, status, msg):
+        body = (msg + '\n').encode()
+        try:
+            self.connection.sendall(f'HTTP/1.0 {status} {msg}\r\nContent-Type: text/plain\r\n'
+                                    f'Content-Length: {len(body)}\r\n\r\n'.encode() + body)
+        except OSError:
+            pass
+
+class RestServer(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+def start_rest():
+    """listen on the RESTful port; on failure say why and carry on without it"""
+    if not args.rest_port:
+        return
+    try:
+        family = socket.AF_INET6 if ':' in args.rest_bind else socket.AF_INET
+        RestServer.address_family = family
+        srv = RestServer((args.rest_bind, args.rest_port), RestHandler)
+    except OSError as e:
+        print(f'RESTful API off: can not listen on port {args.rest_port}: {e.strerror or e}. '
+              f'Is a native HamClock using it? Choose another port (--rest-port).', flush=True)
+        args.rest_port = 0
+        return
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    print(f"HamClock's RESTful API: http://localhost:{args.rest_port}/   "
+          f'(listening on {args.rest_bind}:{args.rest_port})', flush=True)
+
 def stop_now(*_):
     raise KeyboardInterrupt
 
@@ -533,6 +728,7 @@ if args.exit_on_stdin_close:
         server.shutdown()
     threading.Thread(target=watch_stdin, daemon=True).start()
 print(f'HamClock: http://localhost:{args.port}/   (listening on {args.bind}:{args.port})', flush=True)
+start_rest()
 try:
     server.serve_forever()
 except KeyboardInterrupt:

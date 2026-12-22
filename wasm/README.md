@@ -19,6 +19,10 @@ that isn't set up for development, or keeping it in a tab next to other work all
 - `wasm_glue.cpp`: the C++ entry points the page calls: the framebuffer, a lock-free input queue
   drained by an input thread, links going out, and restarts (through `hamclock_restart_hook`, as
   Vega does).
+- `WiFiClient_wasm.cpp`, `WiFiServer_wasm.cpp`: HamClock's network connections in the browser:
+  HTTP through the browser's fetch, other TCP through `devserver.py`'s relay, and the RESTful API's
+  requests, which `devserver.py` takes on HamClock's behalf (`WiFiServer_wasm.cpp` is built in place
+  of `ArduinoLib/WiFiServer.cpp`).
 - `CMakeLists.txt`: out-of-tree Emscripten CMake build; reads source lists from `ESPHamClock/`
   Makefiles so they stay in sync.
 - `index.html`: the page: canvas, mouse, touch and keyboard, links, saved settings, and notices
@@ -26,9 +30,10 @@ that isn't set up for development, or keeping it in a tab next to other work all
 - `devserver.py`: the local server, Python standard library only. It serves the page with the
   COOP/COEP headers `SharedArrayBuffer` needs, proxies the backend, fetches third-party HTTPS APIs
   (hams.at, Meshtastic), and relays the TCP connections browsers can't make (HamAlert, DX
-  clusters, APRS-IS). It listens on 127.0.0.1 only, unless told otherwise.
-- `launcher.py`: an optional window (Python with tkinter) to choose a size and a backend, start
-  and stop HamClock, and see its output.
+  clusters, APRS-IS). It also takes HamClock's RESTful API port (8080) for HamClock. It listens on
+  127.0.0.1 only, unless told otherwise.
+- `launcher.py`: an optional window (Python with tkinter) to choose a size, a backend and the
+  RESTful API's port, start and stop HamClock, and see its output.
 - `windows/`: the Microsoft Store package: its manifest, icons, build script and test.
 - `build/`: build output, ignored by git.
 
@@ -69,7 +74,17 @@ python3 1600x960/devserver.py --backend-url http://myserver.example.com:80
 ```
 
 `python3 devserver.py --help` lists its options, such as `--port`, `--tcp-allow` to let the relay
-reach a host on your own network, and `--no-tcp` to turn the relay off.
+reach a host on your own network, `--no-tcp` to turn the relay off, and `--rest-port` and
+`--rest-bind` for the RESTful API.
+
+HamClock's RESTful API, the commands and pages other programs and scripts use (such as
+`get_de.txt`, `set_newdx`, `get_capture.bmp`, and the ADIF, parks and antennas upload pages), is at
+http://localhost:8080/ while the HamClock tab is open, as it is on the other ports; the launcher's
+**RESTful API** box has buttons that open the ADIF log, hunted parks and antennas pages. It's for this
+computer only unless the launcher's **Allow other computers on my network** (or `--rest-bind
+0.0.0.0`) opens it up; HamClock's API has no password. With no HamClock tab open it answers that
+HamClock isn't running. If another program, such as a native HamClock, already uses 8080, choose
+another port in the launcher or with `--rest-port`.
 
 Settings are kept in the browser (IndexedDB), per browser and per address, so they survive
 reloads and restarts. HamClock runs in one tab at a time: a second tab waits until the first is
@@ -226,6 +241,24 @@ configuration and "Reset to default configuration" restart this way. The build s
 `NO_UPGRADE`, `NO_SYSTEM_CONTROLS` and `NO_HAMCLOCK_CONTROLS`, which leave out the menu items a page
 can't honour; reloading the page restarts HamClock.
 
+### RESTful API
+
+HamClock's RESTful server can't listen in a browser, so `devserver.py` listens on its port and
+queues each request. A thread in `WiFiServer_wasm.cpp` collects them with a long poll to
+`/rest/next`, straight from HamClock's own threads like the TCP relay, so the page's script, which
+browsers slow down in background tabs, isn't in the path. `WiFiServer::available()` hands each
+request to HamClock's unchanged `webserver.cpp` as a `WiFiClient` that reads the request and
+collects the reply (a third kind of connection in `WiFiClient_wasm.cpp`), and the reply goes back to
+`devserver.py` with `/rest/reply` when HamClock closes it. So `checkWebServer()` runs every command on
+HamClock's main thread, as on the other ports, and commands this build leaves out (restart, exit,
+upgrade) say so as they do there. Before starting HamClock the page asks `/rest/info` for the port
+and passes it as `-e`, else `-e -1` as before.
+
+`devserver.py` checks the `Host` header, so a web page you visit can't use the API through your
+browser, hands a request only to a poll that is still connected (a tab closed mid-poll would
+otherwise lose it), and answers 503 at once when no HamClock is polling. Dave's
+`ESPHamClock/test/hctest.py` runs against the browser build through this API unchanged.
+
 ### TCP relay
 
 The DX Cluster, HamAlert and Nearby APRS panes keep a telnet-style connection open, and rigctld,
@@ -296,7 +329,8 @@ weren't linked here. From 7.0, libc++ stops including some headers indirectly, w
 ## Known limitations
 
 - **No UDP,** so the DX Cluster pane's WSJT-X and other UDP spot sources don't work.
-- **No servers:** a page can't listen on ports, so there's no RESTful API or Live Web.
+- **No Live Web:** a page can't listen on ports. The RESTful API works through `devserver.py`
+  (see above), but Live Web, which uses its own WebSocket server, doesn't.
 - **No hardware:** I2C/GPIO sensors aren't available.
 - **No system controls:** upgrade, Reboot/Shutdown computer and Restart/Exit/Factory reset
   HamClock are left out of the menus. Reload the page to restart; clear the site's data to reset.

@@ -44,7 +44,12 @@ FROZEN = getattr(sys, 'frozen', False)      # packed by PyInstaller (windows/bui
 # lines from devserver.py worth knowing about
 ACCESS_LINE = re.compile(r'^\S+ - - \[[^]]*\] "(GET|HEAD) \S+ HTTP/[\d.]+" (200|304) ')
 PAGE_LINE = re.compile(r'^PAGE (?:dis)?connected \((\d+) open\)')
-PROBLEM_LINE = re.compile(r'refused|failed|error|Traceback|Can not listen|Is another HamClock', re.I)
+PROBLEM_LINE = re.compile(r'refused|failed|error|Traceback|Can not listen|Is another HamClock|'
+                          r'RESTful API off', re.I)
+REST_ON_LINE = re.compile(r"^HamClock's RESTful API: (http://\S+)\s+\(listening on (\S+)\)")
+REST_OFF_LINE = re.compile(r'^RESTful API off: (.*)')
+REST_IDLE = 'Scripts and other programs reach HamClock here while its browser tab is open.'
+REST_PAGES = [('ADIF log', 'adif.html'), ('Hunted parks', 'parks.html'), ('Antennas', 'antennas.html')]
 
 
 def find_builds():
@@ -93,7 +98,7 @@ class Launcher:
         self.quitting = False
 
         root.title(APP)
-        root.minsize(640, 560)
+        root.minsize(640, 680)
         root.protocol('WM_DELETE_WINDOW', self.quit)
         self.build_menu()
         self.build_window()
@@ -119,7 +124,8 @@ class Launcher:
     def save_settings(self):
         self.settings.update(size=self.size.get(), backend=self.backend.get(),
                              custom=self.custom_value(), show_requests=self.show_requests.get(),
-                             port=self.port)
+                             port=self.port, rest_on=self.rest_on.get(),
+                             rest_port=self.rest_port_value(), rest_lan=self.rest_lan.get())
         try:
             os.makedirs(os.path.dirname(settings_path()), exist_ok=True)
             with open(settings_path(), 'w') as f:
@@ -202,9 +208,42 @@ class Launcher:
         else:
             self.hint_on()
 
+        # RESTful API: HamClock's own web server (the commands and pages other programs use, port
+        # 8080 natively). A page can't listen on a port, so devserver.py takes it for HamClock.
+        rest = ttk.LabelFrame(main, text='RESTful API', padding=(10, 6))
+        rest.grid(row=2, column=0, sticky='ew', pady=(10, 0))
+        rest.columnconfigure(4, weight=1)
+        self.rest_on = tk.BooleanVar(value=self.settings.get('rest_on', True))
+        self.rest_on_btn = ttk.Checkbutton(rest, text='On, port', variable=self.rest_on,
+                                           command=self.update_controls)
+        self.rest_on_btn.grid(row=0, column=0, sticky='w')
+        self.rest_port = ttk.Entry(rest, width=6)
+        self.rest_port.insert(0, str(self.settings.get('rest_port', 8080)))
+        self.rest_port.grid(row=0, column=1, sticky='w', padx=(4, 14))
+        self.rest_lan = tk.BooleanVar(value=self.settings.get('rest_lan', False))
+        self.rest_lan_btn = ttk.Checkbutton(rest, text='Allow other computers on my network',
+                                            variable=self.rest_lan)
+        self.rest_lan_btn.grid(row=0, column=2, columnspan=3, sticky='w')
+        self.rest_label = ttk.Label(rest, anchor='w', foreground='gray', wraplength=470,
+                                    text=REST_IDLE)
+        self.rest_label.grid(row=1, column=0, columnspan=4, sticky='ew', pady=(4, 0))
+        self.rest_copy = ttk.Button(rest, text='Copy address', command=self.copy_rest_address)
+        self.rest_copy.grid(row=1, column=4, sticky='e', pady=(4, 0))
+        self.rest_url = ''
+
+        # HamClock's own upload pages, as the other ports' settings link to them
+        pages = ttk.Frame(rest)
+        pages.grid(row=2, column=0, columnspan=5, sticky='w', pady=(6, 0))
+        ttk.Label(pages, text='Open:').grid(row=0, column=0, padx=(0, 6))
+        self.rest_pages = []
+        for i, (label, page) in enumerate(REST_PAGES):
+            b = ttk.Button(pages, text=label, command=lambda page=page: self.open_rest_page(page))
+            b.grid(row=0, column=i + 1, padx=(0, 4))
+            self.rest_pages.append(b)
+
         # buttons
         btns = ttk.Frame(main)
-        btns.grid(row=2, column=0, pady=12)
+        btns.grid(row=3, column=0, pady=12)
         self.start_btn = ttk.Button(btns, text='Start HamClock', command=self.start)
         self.stop_btn = ttk.Button(btns, text='Stop HamClock', command=self.stop)
         self.open_btn = ttk.Button(btns, text='Open in Browser', command=self.open_browser)
@@ -213,12 +252,12 @@ class Launcher:
             b.grid(row=0, column=i, padx=4)
 
         self.status = ttk.Label(main, text='Status: Ready', anchor='w')
-        self.status.grid(row=3, column=0, sticky='ew')
+        self.status.grid(row=4, column=0, sticky='ew')
 
         # output
         out = ttk.LabelFrame(main, text='HamClock Output', padding=(10, 6))
-        out.grid(row=4, column=0, sticky='nsew', pady=(10, 0))
-        main.rowconfigure(4, weight=1)
+        out.grid(row=5, column=0, sticky='nsew', pady=(10, 0))
+        main.rowconfigure(5, weight=1)
         out.columnconfigure(0, weight=1)
         out.rowconfigure(0, weight=1)
         self.text = ScrolledText(out, height=14, wrap='word', font='TkFixedFont',
@@ -258,6 +297,33 @@ class Launcher:
         self.start_btn.state(['!disabled'] if idle and self.builds else ['disabled'])
         self.stop_btn.state(['!disabled'] if self.state in ('starting', 'running') else ['disabled'])
         self.open_btn.state(['!disabled'] if self.state == 'running' else ['disabled'])
+        self.rest_on_btn.state(['!disabled'] if idle else ['disabled'])
+        rest_ok = idle and self.rest_on.get()
+        self.rest_port.state(['!disabled'] if rest_ok else ['disabled'])
+        self.rest_lan_btn.state(['!disabled'] if rest_ok else ['disabled'])
+        self.rest_copy.state(['!disabled'] if self.rest_url else ['disabled'])
+        for b in self.rest_pages:
+            b.state(['!disabled'] if self.rest_url and self.state == 'running' else ['disabled'])
+
+    def rest_port_value(self):
+        try:
+            return int(self.rest_port.get().strip())
+        except ValueError:
+            return 0
+
+    def open_rest_page(self, page):
+        if self.rest_url:
+            webbrowser.open(self.rest_url + page)
+
+    def copy_rest_address(self):
+        if self.rest_url:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(self.rest_url)
+            self.say(f'Copied {self.rest_url}')
+
+    def show_rest(self, text, problem=False):
+        self.rest_label.configure(text=text, foreground='#d32f2f' if problem else 'gray')
+        self.update_controls()
 
     def set_status(self, s):
         self.status.configure(text='Status: ' + s)
@@ -327,6 +393,11 @@ class Launcher:
             messagebox.showerror(APP, 'Enter the custom backend as host:port, for example '
                                  'myserver.example.com:80', parent=self.root)
             return
+        rest_port = self.rest_port_value()
+        if self.rest_on.get() and not (0 < rest_port < 65536 and rest_port != self.port):
+            messagebox.showerror(APP, f'Enter a RESTful port from 1 to 65535, other than {self.port}, '
+                                 'for example 8080', parent=self.root)
+            return
         self.hostport = hostport.strip()
         self.save_settings()
         folder = self.builds[self.size.get()]
@@ -334,7 +405,10 @@ class Launcher:
         cmd = [sys.executable, '--devserver' if FROZEN else '-u',
                os.path.join(folder, 'devserver.py'), '--port', str(self.port),
                '--backend-url', 'http://' + self.hostport,
-               '--show-hamclock-log', '--exit-on-stdin-close', '--launcher']
+               '--show-hamclock-log', '--exit-on-stdin-close', '--launcher',
+               '--rest-port', str(rest_port if self.rest_on.get() else 0)]
+        if self.rest_on.get() and self.rest_lan.get():
+            cmd += ['--rest-bind', '0.0.0.0']
         env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1')
         flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
         self.say(f'Starting HamClock {self.size.get()} with backend {self.hostport}')
@@ -346,6 +420,8 @@ class Launcher:
         except OSError as e:
             self.say(f'Could not run devserver.py: {e}', problem=True)
             return
+        if not self.rest_on.get():
+            self.show_rest('Off')
         self.url = f'http://localhost:{self.port}/?b={self.hostport}'
         self.tabs = 0
         self.state = 'starting'
@@ -374,6 +450,16 @@ class Launcher:
         if not line and self.state != 'running':
             return
         self.add_line(line)
+        m = REST_ON_LINE.match(line)
+        if m:
+            self.rest_url = m.group(1)
+            where = ('other computers use this computer\'s address with the same port'
+                     if m.group(2).startswith('0.0.0.0') else 'this computer only')
+            self.show_rest(f'{self.rest_url}  ({where}; answers while the HamClock tab is open)')
+        m = REST_OFF_LINE.match(line)
+        if m:
+            self.rest_url = ''
+            self.show_rest('Off: ' + m.group(1), problem=True)
         if line.startswith('HamClock: http://localhost') and self.state == 'starting':
             self.state = 'running'
             self.running_status()
@@ -416,7 +502,8 @@ class Launcher:
         self.proc = None
         self.state = 'stopped'
         self.tabs = 0
-        self.update_controls()
+        self.rest_url = ''
+        self.show_rest(REST_IDLE)
         if was == 'starting':
             self.set_status('Could not start HamClock; see the output below')
             self.say(f'devserver.py exited ({code}) before it was ready', problem=True)
