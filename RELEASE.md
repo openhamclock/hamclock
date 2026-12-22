@@ -206,6 +206,13 @@ exactly from Partner Center, under the app's **Product identity** page:
 gh variable set MSIX_IDENTITY --body "<value>"
 ```
 
+To make the package without a release, run the **Build Wasm** workflow by hand with a version; it saves the
+same `HamClock-msix` artifact:
+
+```bash
+gh workflow run wasm.yml -f version=4.35.0
+```
+
 ### Inspecting and Managing Secrets via CLI
 
 ```bash
