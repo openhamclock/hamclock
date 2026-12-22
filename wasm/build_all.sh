@@ -10,13 +10,14 @@
 #   wasm/build_all.sh --no-strip         # keep debug info in wasm/dist/
 #   wasm/build_all.sh --clean            # remove wasm/build/, wasm/dist/, wasm/__pycache__/
 #
-# Needs Emscripten in this shell (source <emsdk>/emsdk_env.sh), and cmake. CMake builds each size
+# Needs Emscripten 6.0.3 in this shell (source <emsdk>/emsdk_env.sh), and cmake. CMake builds each size
 # in its own folder, wasm/build/<size>/, so building again only recompiles what changed; those
 # folders also hold CMake's own files and objects, which is why wasm/dist/ exists.
 # Written for the bash 3.2 that macOS ships.
 
 set -euo pipefail
 
+EMSCRIPTEN_VERSION=6.0.3                       # also in .github/workflows/wasm.yml and release.yml
 ALL_SIZES="800x480 1600x960 2400x1440 3200x1920"
 HERE="$(cd "$(dirname "$0")" && pwd)"          # wasm/
 BUILD="$HERE/build"
@@ -44,6 +45,12 @@ for tool in emcmake em-config cmake; do
         exit 1
     fi
 done
+if [ "$(emcc -dumpversion)" != "$EMSCRIPTEN_VERSION" ]; then
+    echo "This needs Emscripten $EMSCRIPTEN_VERSION, but emcc is $(emcc -dumpversion). In your emsdk folder, run" >&2
+    echo "  git pull && ./emsdk install $EMSCRIPTEN_VERSION && ./emsdk activate $EMSCRIPTEN_VERSION" >&2
+    echo "then source emsdk_env.sh again." >&2
+    exit 1
+fi
 if [ "$strip" = 1 ]; then
     WASM_OPT="$(em-config BINARYEN_ROOT)/bin/wasm-opt"
     if [ ! -x "$WASM_OPT" ]; then
@@ -63,10 +70,6 @@ for size in $sizes; do
     rm -rf "$DIST/$size"
     mkdir -p "$DIST/$size"
     cp "$BUILD/$size/hamclock.js" "$BUILD/$size/index.html" "$BUILD/$size/devserver.py" "$DIST/$size/"
-    # older Emscripten (seen with 3.1.44) puts the threads' code in a separate file
-    if grep -q 'hamclock\.worker\.js' "$BUILD/$size/hamclock.js"; then
-        cp "$BUILD/$size/hamclock.worker.js" "$DIST/$size/"
-    fi
     if [ "$strip" = 1 ]; then
         "$WASM_OPT" --enable-threads --enable-bulk-memory --enable-mutable-globals \
             --enable-sign-ext --strip-debug -O2 \

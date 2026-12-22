@@ -11,7 +11,7 @@ Run it from the folder holding the size folders (800x480/, 1600x960/, ...):
     python3 launcher.py
 """
 
-import json, os, queue, re, subprocess, sys, threading, time, webbrowser
+import json, os, queue, re, runpy, subprocess, sys, threading, time, webbrowser
 
 MISSING_TK = """\
 This launcher needs Python's tkinter, which this Python doesn't have.
@@ -39,6 +39,7 @@ BACKENDS = [                                # (setting, label, host:port)
 ]
 CUSTOM_HINT = 'e.g. anopenhamclockserver.com:80'
 HERE = os.path.dirname(os.path.abspath(__file__))
+FROZEN = getattr(sys, 'frozen', False)      # packed by PyInstaller (windows/build_msix.ps1)
 
 # lines from devserver.py worth knowing about
 ACCESS_LINE = re.compile(r'^\S+ - - \[[^]]*\] "(GET|HEAD) \S+ HTTP/[\d.]+" (200|304) ')
@@ -329,7 +330,9 @@ class Launcher:
         self.hostport = hostport.strip()
         self.save_settings()
         folder = self.builds[self.size.get()]
-        cmd = [sys.executable, '-u', os.path.join(folder, 'devserver.py'), '--port', str(self.port),
+        # in the Windows app sys.executable is this launcher, not Python: main() runs devserver.py
+        cmd = [sys.executable, '--devserver' if FROZEN else '-u',
+               os.path.join(folder, 'devserver.py'), '--port', str(self.port),
                '--backend-url', 'http://' + self.hostport,
                '--show-hamclock-log', '--exit-on-stdin-close', '--launcher']
         env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1')
@@ -455,6 +458,10 @@ class Launcher:
 
 
 def main():
+    if FROZEN and sys.argv[1:2] == ['--devserver']:
+        sys.argv = sys.argv[2:]
+        runpy.run_path(sys.argv[0], run_name='__main__')
+        return
     root = tk.Tk()
     Launcher(root)
     root.mainloop()

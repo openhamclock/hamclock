@@ -29,7 +29,7 @@ that isn't set up for development, or keeping it in a tab next to other work all
   clusters, APRS-IS). It listens on 127.0.0.1 only, unless told otherwise.
 - `launcher.py`: an optional window (Python with tkinter) to choose a size and a backend, start
   and stop HamClock, and see its output.
-- `windows/`: the Windows installer: its NSIS script, icon and build script.
+- `windows/`: the Microsoft Store package: its manifest, icons, build script and test.
 - `build/`: build output, ignored by git.
 
 ## Download and Run
@@ -42,13 +42,6 @@ that isn't set up for development, or keeping it in a tab next to other work all
   separately (`python3-tk`).
 
 ### Download
-
-On Windows, the easiest way is `HamClock-Setup-<tag>.exe` from the
-[Latest Release](https://github.com/openhamclock/hamclock/releases/latest) page: it installs HamClock,
-and Python if needed, and puts a shortcut to the launcher on the desktop. It isn't code-signed, so
-Windows SmartScreen may ask you to confirm: **More info**, then **Run anyway**.
-
-On any system:
 
 Download `hamclock-wasm-<tag>.zip` from the
 [Latest Release](https://github.com/openhamclock/hamclock/releases/latest) page (or check
@@ -127,19 +120,19 @@ cmake --build wasm/build/800x480 -j
     --strip-debug -O2 wasm/build/800x480/hamclock.wasm -o wasm/build/800x480/hamclock.wasm
   ```
 
-### Windows Installer
+### Microsoft Store Package
 
-`wasm/windows/build_installer.sh` packs `wasm/dist/` into a setup wizard,
-`wasm/build/HamClock-Setup-<version>.exe`. It needs `makensis` (`sudo apt install nsis`) and downloads
-the pinned Python installer from python.org, checking its SHA-256:
+`wasm\windows\build_msix.ps1` packs `wasm/dist/` with the launcher, Python and tkinter into
+`wasm\build\HamClock-<version>.msix`, so users don't need Python. It runs on Windows and needs Python 3
+with tkinter, `pip install pyinstaller==6.22.3` and the Windows SDK:
 
-```sh
-wasm/build_all.sh && wasm/windows/build_installer.sh
+```powershell
+wasm\windows\build_msix.ps1 -Version 4.35.0
 ```
 
-The wizard installs for the current user, with no administrator rights, and puts a HamClock shortcut
-that opens `launcher.py` on the desktop. If Python 3.14 with tkinter isn't there already, it runs the
-python.org installer it carries. Uninstalling HamClock leaves Python and the launcher's settings.
+The package isn't signed: the Microsoft Store signs it when it's published, so Windows won't install it
+directly. To try the app without installing it, run `wasm\build\msix\HamClock\HamClock.exe`.
+`RELEASE.md` covers the package for the Store.
 
 ### Run from Source Build
 
@@ -293,7 +286,8 @@ stay 800x480 and only the framebuffer, fonts and maps scale.
 
 ### Emscripten versions
 
-6.0.3 is the tested version. 3.1.51 and 5.0.7 also work. Avoid 6.0.1 and 6.0.2: they hand the
+6.0.3 is the tested version, and the only one `build_all.sh` accepts. 3.1.51 and 5.0.7 also work with
+CMake directly. Avoid 6.0.1 and 6.0.2: they hand the
 browser request bodies as views onto shared memory, which browsers refuse to send, so the TCP
 relay's writes fail. Versions after 6.0.3 need an LLVM newer than the current release, so they
 weren't linked here. From 7.0, libc++ stops including some headers indirectly, which
