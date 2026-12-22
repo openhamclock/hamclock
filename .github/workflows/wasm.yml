@@ -14,6 +14,10 @@ on:
       - 'wasm/**'
       - '.github/workflows/wasm.yml'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Build the Microsoft Store package with this version, e.g. 4.35.0 (blank: only test)'
+        default: ''
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -37,7 +41,18 @@ jobs:
           version: '6.0.3'
 
       - name: Build
-        run: wasm/build_all.sh 800x480
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -z "$VERSION" ]; then
+            wasm/build_all.sh 800x480
+          elif [[ "$VERSION" =~ ^[1-9][0-9]*\.[0-9]+\.[0-9]+$ ]]; then
+            sed -i 's/\(hc_version = "\)[^"]\+\(".*\)/\1'"${VERSION%.*}"'\2/' ESPHamClock/version.cpp
+            wasm/build_all.sh
+          else
+            echo "version must look like 4.35.0" >&2
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -45,8 +60,8 @@ jobs:
           path: wasm/dist
           retention-days: 7
 
-  # Checks that the Microsoft Store package still builds and its server starts; release.yml makes the
-  # one to submit.
+  # Checks that the Microsoft Store package still builds and its server starts. Started by hand with a
+  # version, it makes one to submit, as release.yml does for stable releases.
   msix:
     name: Windows package
     needs: wasm
@@ -67,9 +82,28 @@ jobs:
 
       - name: Build package
         shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          MSIX_IDENTITY: ${{ vars.MSIX_IDENTITY }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_NAME }}
+          MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}
         run: |
           pip install pyinstaller==6.22.3
-          wasm\windows\build_msix.ps1 -Version 1.0.0
+          if ($env:VERSION) {
+            if (-not $env:MSIX_IDENTITY) { throw 'Set the MSIX_* variables first: see RELEASE.md' }
+            wasm\windows\build_msix.ps1 -Version $env:VERSION -Identity $env:MSIX_IDENTITY `
+              -Publisher $env:MSIX_PUBLISHER -PublisherName $env:MSIX_PUBLISHER_NAME -DisplayName $env:MSIX_DISPLAY_NAME
+          } else {
+            wasm\windows\build_msix.ps1 -Version 1.0.0
+          }
 
       - name: Test its server
         run: python wasm\windows\test_app.py wasm\build\msix\HamClock\HamClock.exe 800x480
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.version != '' }}
+        with:
+          name: HamClock-msix
+          path: wasm/build/*.msix
+          if-no-files-found: error
