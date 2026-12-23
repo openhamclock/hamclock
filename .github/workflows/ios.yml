@@ -235,7 +235,7 @@ jobs:
 
       # Unsigned on purpose: signing here makes Xcode create a new Apple Development certificate on every
       # run until Apple's limit blocks uploads. The export below signs with Apple's cloud-managed
-      # distribution certificate. This works because the app has no entitlements.
+      # distribution certificate. Entitlements are added below by local signing.
       - name: Archive (unsigned; the next step signs it)
         run: |
           set -o pipefail
@@ -246,6 +246,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             2>&1 | tee archive.log | grep -E "error:|BUILD|ARCHIVE|\*\*" | tail -n 100
+          # The export keeps the entitlements it finds signed in, and the watch app and its complication share
+          # an app group. Sign those two locally (no certificate needed), inner one first.
+          watch=$(find "$RUNNER_TEMP/HamClock.xcarchive" -name HamClockWatch.app -type d)
+          codesign -f -s - --entitlements ios/Watch/Widgets/HamClockWatchWidgets.entitlements \
+            "$watch/PlugIns/HamClockWatchWidgets.appex"
+          codesign -f -s - --entitlements ios/Watch/App/HamClockWatch.entitlements "$watch"
+          codesign -d --entitlements - "$watch" 2>&1 | grep -q "group.$HC_BUNDLE_ID" \
+            || { echo "::error::the watch app lost its app group"; exit 1; }
 
       - name: Export and upload to App Store Connect
         run: |
