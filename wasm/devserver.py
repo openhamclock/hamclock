@@ -48,6 +48,12 @@ request is queued; HamClock collects it from its own threads with a long poll to
 it with its unchanged server code, and returns the reply with /rest/reply, which goes back to
 whoever asked. /rest/info tells the page the port. Requests get 503 while no HamClock page is open.
 
+HamClock's upload pages (adif.html, parks.html, antennas.html) and the commands they use are also
+passed to HamClock from this server's own address, so the page can show them in its overlay; a
+page from another port can't load there, because this page requires COEP of every frame. The
+launcher asks for one by writing "open adif.html" to this server's input; the page gets it as an
+"open" event on /events.
+
 Listens on 127.0.0.1 only unless --bind says otherwise. Browsers only run the page from
 localhost or over HTTPS anyway, so other machines can't use a plain-HTTP server like this one.
 """
@@ -233,6 +239,29 @@ def build_id():
 # pages connected to /events, and set once this server is stopping
 events_lock = threading.Lock()
 events_open = 0
+
+# HamClock's pages the page shows in its overlay when asked (the launcher's buttons), and the paths
+# they and the commands they use are passed to HamClock on (see hamclock_page)
+OPEN_PAGES = ('adif.html', 'parks.html', 'antennas.html')
+HAMCLOCK_PAGE_PATHS = OPEN_PAGES + ('get_adif.txt', 'set_adif', 'get_parks.txt', 'set_parks',
+                                    'get_antennas.txt', 'list_antennas.txt', 'set_antennas')
+open_seq = 0                            # counts requests to show a page, under events_lock
+open_page = ''
+
+def ask_to_open(page):
+    """ask open HamClock tabs to show one of HamClock's pages in their overlay"""
+    global open_seq, open_page
+    if page not in OPEN_PAGES:
+        sys.stderr.write(f'OPEN: {page!r} is not one of {", ".join(OPEN_PAGES)}\n')
+        return
+    with events_lock:
+        open_seq += 1
+        open_page = page
+        n = events_open
+    if n:
+        sys.stderr.write(f'OPEN: asked the HamClock tab to show {page}\n')
+    else:
+        sys.stderr.write(f'OPEN: no HamClock tab open to show {page}\n')   # the launcher opens one
 stopping = threading.Event()
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -247,7 +276,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def log_request(self, code='-', size='-'):
         # the TCP, REST, PAGE and HC lines say more, and polls would fill the log every 20 seconds
-        quiet = self.path.startswith(('/tcp/', '/rest/')) or self.path in ('/events', '/log')
+        quiet = self.path.startswith(('/tcp/', '/rest/')) or self.path in ('/events', '/log') or \
+            self.is_hamclock_page()
         if not (quiet and str(code).startswith('2')):
             super().log_request(code, size)
 
@@ -269,11 +299,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.tcp('GET')
         if self.path.startswith('/rest/'):
             return self.rest_page('GET')
+        if self.is_hamclock_page():
+            return self.hamclock_page('GET')
         return super().do_GET()
 
     def do_POST(self):
         if self.path.startswith('/rest/'):
             return self.rest_page('POST')
+        if self.is_hamclock_page():
+            return self.hamclock_page('POST')
         if self.path.startswith('/ohb/'):
             return self.backend(self.path[len('/ohb'):], post=True)
         if self.path.startswith('/tcp/'):
@@ -394,6 +428,46 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except OSError:
             return True
 
+    def is_hamclock_page(self):
+        return urllib.parse.urlsplit(self.path).path.lstrip('/') in HAMCLOCK_PAGE_PATHS
+
+    def hamclock_page(self, method):
+        """HamClock's own upload pages, and the commands they use, from this page's own address, so
+        the page can show them in its overlay: this page requires every frame in it to send COEP,
+        and only from the same address does a frame get it. Same checks as the proxies, except
+        X-HamClock-Proxy, which a frame can't send."""
+        n = min(int(self.headers.get('Content-Length') or 0), REST_MAX_BODY)
+        body = self.rfile.read(n) if method == 'POST' else b''
+        if self.headers.get('Host', '') not in OUR_HOSTS:
+            return self.text(403, f'Host {self.headers.get("Host")!r} is not this server')
+        if self.headers.get('Origin') and self.headers['Origin'] != 'http://' + self.headers['Host']:
+            return self.text(403, 'cross-origin request')
+        if self.headers.get('Sec-Fetch-Site', 'same-origin') not in ('same-origin', 'none'):
+            return self.text(403, 'cross-site request')
+        if not args.rest_port:
+            return self.text(503, "HamClock's RESTful API is off (see --rest-port)")
+        req = f'{method} {self.path} HTTP/1.0\r\nHost: localhost\r\n'
+        if self.headers.get('Content-Type'):
+            req += f'Content-Type: {self.headers["Content-Type"]}\r\n'
+        req += f'Content-Length: {len(body)}\r\n\r\n'
+        reply, err = rest_exchange(req.encode('latin-1') + body, f'{method} {self.path} (page)')
+        if err:
+            return self.text(*err)
+        head, _, data = reply.partition(b'\r\n\r\n')
+        lines = head.decode('latin-1').split('\r\n')
+        try:
+            status = int(lines[0].split(' ', 2)[1])
+        except (IndexError, ValueError):
+            return self.text(502, 'HamClock sent a reply this server could not read')
+        self.send_response(status)
+        for line in lines[1:]:
+            k, _, v = line.partition(':')
+            if k.strip().lower() in ('content-type', 'last-modified'):
+                self.send_header(k.strip(), v.strip())
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()                      # adds COOP and COEP, as for this page's own files
+        self.wfile.write(data)
+
     def not_our_page(self):
         """why this request may not use the proxies, or None if it comes from our page"""
         if not self.headers.get('X-HamClock-Proxy'):
@@ -467,7 +541,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(b'retry: 2000\n: hello\n\n')      # reconnect every 2 s when lost
             self.wfile.write(f'event: config\ndata: {config}\n\n'.encode())
             last = time.time()
+            with events_lock:
+                told_open = open_seq                    # only pages asked for from now on
             while not stopping.wait(1):
+                with events_lock:
+                    seq, page = open_seq, open_page
+                if seq != told_open:                    # the launcher asked to show one of HamClock's pages
+                    told_open = seq
+                    self.wfile.write(f'event: open\ndata: {page}\n\n'.encode())
                 # pages never send on this connection, so anything readable is the tab hanging up
                 if select.select([self.connection], [], [], 0)[0] and \
                         not self.connection.recv(1, socket.MSG_PEEK):
@@ -610,11 +691,40 @@ rest_next_id = 0
 rest_seen = 0                           # when HamClock last polled /rest/next
 rest_waiting = [0]                      # its polls waiting now
 
+def rest_exchange(req, first):
+    """hand one request to HamClock and wait for its reply: (reply, None), or (None, (status, why))"""
+    global rest_next_id
+    with rest_cv:
+        # HamClock polls again as soon as it answers, so a running one is nearly always waiting
+        if not rest_waiting[0] and time.time() - rest_seen > 3:
+            return None, (503, "HamClock isn't running: open it in a browser tab")
+        rest_next_id += 1
+        rid = rest_next_id
+        p = rest_pending[rid] = {'req': req, 'reply': None, 'done': threading.Event()}
+        rest_queue.append(rid)
+        rest_cv.notify_all()
+    t0 = time.time()
+    p['done'].wait(REST_WAIT)
+    with rest_cv:
+        rest_pending.pop(rid, None)
+        if rid in rest_queue:
+            rest_queue.remove(rid)
+    reply = p['reply']
+    if reply is None:
+        sys.stderr.write(f'REST: {first} -> no reply from HamClock\n')
+        return None, (504, 'HamClock did not reply')
+    if not reply:
+        sys.stderr.write(f'REST: {first} -> empty reply\n')
+        return None, (502, 'HamClock closed the connection without replying')
+    status = reply[:40].split(b' ', 2)[1:2]
+    sys.stderr.write(f'REST: {first} -> {status[0].decode("latin-1") if status else "?"}, '
+                     f'{len(reply)} bytes, {time.time() - t0:.2f} s\n')
+    return reply, None
+
 class RestHandler(socketserver.StreamRequestHandler):
     """one connection to the RESTful port: pass the request to HamClock and its reply back"""
 
     def handle(self):
-        global rest_next_id
         self.connection.settimeout(30)
         try:
             head = b''
@@ -647,32 +757,9 @@ class RestHandler(socketserver.StreamRequestHandler):
                 body += chunk
         except (OSError, ValueError):
             return
-        with rest_cv:
-            # HamClock polls again as soon as it answers, so a running one is nearly always waiting
-            if not rest_waiting[0] and time.time() - rest_seen > 3:
-                return self.answer(503, "HamClock isn't running: open it in a browser tab")
-            rest_next_id += 1
-            rid = rest_next_id
-            p = rest_pending[rid] = {'req': head + b'\r\n\r\n' + body[:n], 'reply': None,
-                                     'done': threading.Event()}
-            rest_queue.append(rid)
-            rest_cv.notify_all()
-        t0 = time.time()
-        p['done'].wait(REST_WAIT)
-        with rest_cv:
-            rest_pending.pop(rid, None)
-            if rid in rest_queue:
-                rest_queue.remove(rid)
-        reply = p['reply']
-        if reply is None:
-            sys.stderr.write(f'REST: {first} -> no reply from HamClock\n')
-            return self.answer(504, 'HamClock did not reply')
-        if not reply:
-            sys.stderr.write(f'REST: {first} -> empty reply\n')
-            return self.answer(502, 'HamClock closed the connection without replying')
-        status = reply[:40].split(b' ', 2)[1:2]
-        sys.stderr.write(f'REST: {first} -> {status[0].decode("latin-1") if status else "?"}, '
-                         f'{len(reply)} bytes, {time.time() - t0:.2f} s\n')
+        reply, err = rest_exchange(head + b'\r\n\r\n' + body[:n], first)
+        if err:
+            return self.answer(*err)
         try:
             self.connection.sendall(reply)
         except OSError:
@@ -722,9 +809,12 @@ for sig in ('SIGTERM', 'SIGHUP'):           # a signal from a launcher, or the t
 if args.exit_on_stdin_close:
     # a launcher stops us by closing our input: works the same on every system, and if the launcher
     # dies, so do we, instead of keeping the port busy
+    # it may also ask the HamClock tab to show one of HamClock's pages, with a line "open adif.html"
     def watch_stdin():
-        while sys.stdin.buffer.read(4096):
-            pass
+        for line in sys.stdin.buffer:
+            cmd, _, rest = line.decode('utf-8', 'replace').strip().partition(' ')
+            if cmd == 'open':
+                ask_to_open(rest.strip())
         server.shutdown()
     threading.Thread(target=watch_stdin, daemon=True).start()
 print(f'HamClock: http://localhost:{args.port}/   (listening on {args.bind}:{args.port})', flush=True)
