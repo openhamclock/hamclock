@@ -50,6 +50,8 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', 'ESPHamClock', 'test'))
 from hctest import Frame, PANE_X0      # noqa: E402  HamClock's own REST test, in this repository
 
 results = []                            # (name, PASS | FAIL | SKIP)
+last_dx_change = 0.0                    # when this last moved DX: HamClock then shows DX's weather for
+DX_WX_SECS = 21                         # 20 s in one pane, which ignores taps meanwhile (DXPATH_LINGER)
 
 
 def report(name, outcome, note=''):
@@ -140,6 +142,35 @@ def borrow_pane(choice, avoid=()):
     return p, now.get(p)
 
 
+def dx_weather_pane():
+    """the pane HamClock shows DX's weather in for 20 s after DX moves, ignoring taps there meanwhile:
+    the one with DX_Wx in its rotation, else pane 1; none if DX_Wx is already showing"""
+    now = panes()
+    if any(ch[:1] == ['DX_Wx'] for ch in now.values()):
+        return None
+    return next((p for p, ch in now.items() if p and 'DX_Wx' in ch), 1)
+
+
+def pane_box(frame, p):
+    """pane p's list or contents, below its title, in the capture's own pixels"""
+    sx, sy = frame.w / 800, frame.h / 480
+    return (int((PANE_X0[p] + 2) * sx), int(47 * sy), int((PANE_X0[p] + 150) * sx), int(146 * sy))
+
+
+def wait_drawn(p, secs):
+    """wait until pane p has something in it and has stopped changing"""
+    t0 = time.time()
+    while time.time() - t0 < secs:
+        a = capture()
+        box = pane_box(a, p)
+        time.sleep(1.5)
+        b = capture()
+        filled = a.nonblack(box) / ((box[2] - box[0]) * (box[3] - box[1]))
+        if filled > 0.03 and changed(a, b, box) < 0.02:
+            return True
+    return False
+
+
 def put_back_pane(p, original):
     if original and original != ['off']:
         code, body = rest(f'/set_pane?Pane{p}={",".join(original)}')
@@ -209,15 +240,15 @@ def check_ptt():
 
 
 def check_spot(on, dx0):
-    """returns the pane it tapped, if any: HamClock shows DX's weather there for a while after, and
-    meanwhile that pane doesn't take taps, whatever it shows"""
+    """tap the first On the Air spot: both radios should tune to it. Returns the pane it used"""
     code, txt = rest('/get_ontheair.txt')
     if code != 200:
         report('spot click', 'SKIP', f'no On the Air spots from the backend yet ({txt.strip()})')
         return None
+    global last_dx_change
     p, orig = borrow_pane('On_The_Air')
     try:
-        time.sleep(4)
+        drawn = wait_drawn(p, 20)
         spots = []                                  # (kHz, mode) as get_ontheair.txt lists them
         for line in rest_ok('/get_ontheair.txt').splitlines()[1:]:
             f = line.split()
@@ -225,8 +256,28 @@ def check_spot(on, dx0):
                 spots.append((float(f[0]), f[3] if len(f) >= 10 else ''))
             except (ValueError, IndexError):
                 pass
-        ctl(clear='rig,flrig')
-        rest_ok(f'/set_touch?x={PANE_X0[p] + 60}&y=52')        # the first spot in the list
+        dx_before = latlng('/get_dx.txt', 'DX')
+
+        def dx_moved():
+            d = latlng('/get_dx.txt', 'DX')
+            return d and dx_before and (abs(d[0] - dx_before[0]) > 0.01 or abs(d[1] - dx_before[1]) > 0.01)
+        moved = False
+        for attempt in (1, 2):                      # a tap HamClock missed gets one more try
+            ctl(clear='rig,flrig')
+            seen = capture()
+            rest_ok(f'/set_touch?x={PANE_X0[p] + 60}&y=52')     # the first spot in the list
+            if wait_for(dx_moved, 5):
+                moved = True
+                last_dx_change = time.time()
+                break
+            time.sleep(3)
+        if not moved:
+            pic = os.path.abspath('standins_check-spot.png')
+            seen.save_png(pic)
+            report('spot click', 'FAIL', "tapped the first spot in On the Air twice, but DX didn't move, so the "
+                   f"tap didn't land on a spot{'' if drawn else ' (the list never settled)'}. What the screen "
+                   f'showed as it tapped (pane {p}): {pic}')
+            return p
 
         def tuned(s):
             return ((not on['rig'] or '+\\get_freq' in s['rig']['cmds']) and
@@ -240,8 +291,8 @@ def check_spot(on, dx0):
             match = [m for k, m in spots if abs(k - hz / 1000) < 0.6]
             if not check(f'spot click: {name} tuned to the spot', got and match,
                          f'{name} is at {hz} Hz, which is none of the spots' if got else
-                         "no tuning commands arrived: is Setup's Radio: set to Control?",
-                         f'{hz / 1000:.1f} kHz'):
+                         "the tap landed (DX moved), but no tuning commands arrived: is Setup's Radio: "
+                         'set to Control?', f'{hz / 1000:.1f} kHz'):
                 continue
             want = {rig_mode(m, hz, dev == 'rig') for m in match} - {None}
             if want:
@@ -252,12 +303,20 @@ def check_spot(on, dx0):
         put_back_pane(p, orig)
         if dx0:
             rest(f'/set_newdx?lat={dx0[0]}&lng={dx0[1]}')
+            last_dx_change = time.time()
     return p
 
 
-def check_rotator(avoid=(), connected_before=False):
-    p, orig = borrow_pane('Rotator', avoid=avoid)
+def check_rotator(connected_before=False):
+    wxp = dx_weather_pane()
+    p, orig = borrow_pane('Rotator', avoid=(wxp,) if wxp else ())
     try:
+        # for 20 s after DX moves, HamClock shows DX's weather in that pane instead, ignoring taps there
+        # and closing a rotator connection meanwhile
+        left = DX_WX_SECS - (time.time() - last_dx_change)
+        if p == wxp and left > 0:
+            print(f'      waiting {left:.0f} s: for 20 s after DX moves, HamClock shows its weather in pane {p}')
+            time.sleep(left + 3)
         if not wait_for(lambda: ctl('rot')['connections'], 15):
             report('rotctld', 'SKIP', "HamClock didn't connect within 15 s of showing the Rotator pane. Setup "
                    'page 3: rotctld? Yes, port 4533, host localhost')
@@ -387,11 +446,10 @@ def main():
     print('waiting for HamClock to connect ...\n', flush=True)
     try:
         on = check_radios()
-        tapped = None
         if on['rig'] or on['flrig']:
             check_ptt()
-            tapped = check_spot(on, dx0)
-        check_rotator(avoid=(tapped,) if tapped else (), connected_before=rot_before)
+            check_spot(on, dx0)
+        check_rotator(connected_before=rot_before)
         if de0:
             check_gpsd(de0, args.gps_wait, args.gps_follow)
     except RuntimeError as e:
