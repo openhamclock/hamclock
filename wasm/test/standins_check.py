@@ -122,7 +122,8 @@ def latlng(path, prefix):
 
 def panes():
     """{pane: [current choice, then the others it rotates through]}"""
-    return {int(n): ch.split() for n, ch in re.findall(r'^Pane(\d)\s+(.*)$', rest_ok('/get_config.txt'), re.M)}
+    return {int(n): ch.split(' rotating in ')[0].split()       # "... rotating in 12 seconds" ends a rotating pane
+            for n, ch in re.findall(r'^Pane(\d)\s+(.*)$', rest_ok('/get_config.txt'), re.M)}
 
 
 def borrow_pane(choice, avoid=()):
@@ -254,7 +255,7 @@ def check_spot(on, dx0):
     return p
 
 
-def check_rotator(avoid=()):
+def check_rotator(avoid=(), connected_before=False):
     p, orig = borrow_pane('Rotator', avoid=avoid)
     try:
         if not wait_for(lambda: ctl('rot')['connections'], 15):
@@ -263,8 +264,12 @@ def check_rotator(avoid=()):
             return
         cmds = wait_for(lambda: (lambda c: c if all(k in c for k in ('+\\get_info', '+\\get_pos', '+\\dump_caps'))
                                  else None)(ctl('rot')['cmds']), 10)
-        check('rotctld: HamClock connected and asks get_info, get_pos, dump_caps', bool(cmds),
-              f"only {sorted(set(ctl('rot')['cmds']))[:4]}")
+        if cmds or not connected_before:
+            check('rotctld: HamClock connected and asks get_info, get_pos, dump_caps', bool(cmds),
+                  f"only {sorted(set(ctl('rot')['cmds']))[:4]}")
+        else:                   # it connected before this ran; get_info and dump_caps come only then
+            check('rotctld: HamClock connected (before this check) and polls the position',
+                  wait_for(lambda: '+\\get_pos' in ctl('rot')['cmds'], 5), 'no get_pos polls within 5 s')
 
         def hc_az():
             m = re.match(r'(stopped|active), (auto|manual) @ (-?[\d.]+)', config_line('Rotator'))
@@ -377,7 +382,8 @@ def main():
         threading.Thread(target=lambda: [None for _ in standins.stdout], daemon=True).start()   # drain
     if de0:
         ctl(gps_lat=de0[0], gps_lon=de0[1])
-    ctl(clear=1, ptt=0)
+    ctl(ptt=0)
+    rot_before = ctl('rot')['connections'] > 0
     print('waiting for HamClock to connect ...\n', flush=True)
     try:
         on = check_radios()
@@ -385,7 +391,7 @@ def main():
         if on['rig'] or on['flrig']:
             check_ptt()
             tapped = check_spot(on, dx0)
-        check_rotator(avoid=(tapped,) if tapped else ())
+        check_rotator(avoid=(tapped,) if tapped else (), connected_before=rot_before)
         if de0:
             check_gpsd(de0, args.gps_wait, args.gps_follow)
     except RuntimeError as e:
