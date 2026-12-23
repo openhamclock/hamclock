@@ -39,7 +39,9 @@ WHAT IT CHANGES, AND PUTS BACK
   - It borrows a pane for On the Air and one for Rotator if they aren't showing, and puts the
     panes back as they were.
   - Tapping an On the Air spot tunes the (stand-in) radios and moves DX to the spot; DX is put
-    back. If On the Air's "show bio" option is on, the tap also opens the spot's QRZ page.
+    back. If On the Air's "show bio" option is on, the tap also opens the spot's QRZ page. If the
+    DX box was showing a satellite, it shows DX afterwards: choose the satellite again to get it
+    back.
   - It keys the stand-in radio for a few seconds (ON THE AIR), turns the stand-in rotator, and
     leaves the Rotator pane stopped.
 """
@@ -265,7 +267,9 @@ def check_spot(on, dx0):
         for attempt in (1, 2):                      # a tap HamClock missed gets one more try
             ctl(clear='rig,flrig')
             seen = capture()
-            rest_ok(f'/set_touch?x={PANE_X0[p] + 60}&y=52')     # the first spot in the list
+            # the first spot's frequency: a tap on a callsign too long for its column shows it in
+            # full as a tooltip instead of engaging the spot, so leave the callsign column alone
+            rest_ok(f'/set_touch?x={PANE_X0[p] + 15}&y=52')
             if wait_for(dx_moved, 5):
                 moved = True
                 last_dx_change = time.time()
