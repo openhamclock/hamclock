@@ -25,8 +25,11 @@ HamClock's threads) require, plus five same-origin routes for the page:
 /tcp/...    a relay for the TCP connections browsers can't make: HamAlert, DX clusters and
             APRS-IS. The page opens a connection with POST /tcp/open, writes with POST /tcp/send,
             and one GET /tcp/poll at a time collects what has arrived on all its connections.
-            Connections go to public addresses on port 23 or 1024 and up; --tcp-allow adds others,
-            such as rigctld on this machine. Same page-only checks as /xhttp. Connections close
+            Connections go to public addresses on port 23 or 1024 and up, and to this computer
+            and your own network only on the usual ports of rigctld (4532), rotctld (4533), flrig
+            (12345) and gpsd (2947), as set in HamClock's Setup; --tcp-allow adds others, such as
+            one of those on another port, or a DX cluster node on your network. Same page-only
+            checks as /xhttp. Connections close
             when the page stops polling for a minute (it was closed or reloaded). Only host, port,
             byte counts and why a connection ended are logged, never what was sent, so logins
             and passwords stay out of the log.
@@ -97,6 +100,9 @@ OUR_HOSTS = {f'{n}:{args.port}' for n in ('localhost', '127.0.0.1', '[::1]')} | 
 if args.port == 80:
     OUR_HOSTS |= {'localhost', '127.0.0.1', '[::1]'}
 TCP_ALLOW = {a.lower() for a in args.tcp_allow}
+# rigctld, rotctld, flrig, gpsd: reached on this computer and the local network on these ports
+LOCAL_DEVICE_PORTS = {4532: 'rigctld', 4533: 'rotctld', 12345: 'flrig', 2947: 'gpsd'}
+CGNAT = ipaddress.ip_network('100.64.0.0/10')   # also local: carrier-grade NAT, VPNs such as Tailscale
 TCP_UPSTREAM = {k.lower(): v for k, v in (u.split('=', 1) for u in args.tcp_upstream)}
 
 
@@ -201,6 +207,34 @@ def tcp_reaper():
                 del tcp_seen[s]
 
 
+def is_local(ip):
+    """this computer or the local network, as far as a device such as rigctld can be"""
+    return ip.is_loopback or (ip.is_private and not ip.is_link_local and not ip.is_unspecified) \
+        or (ip.version == 4 and ip in CGNAT)
+
+
+def how_to_allow(key):
+    return (f"add {key} in the launcher's HamClock > Local Devices" if args.launcher
+            else f'run devserver.py with --tcp-allow {key}')
+
+
+refusals = {}                       # host:port -> [when last logged, refused since]
+refusals_lock = threading.Lock()
+
+
+def log_refusal(key, why):
+    """HamClock retries a refused device every few seconds: say so once a minute, not every time"""
+    now = time.time()
+    with refusals_lock:
+        last, n = refusals.get(key, (0, 0))
+        if now - last < 60:
+            refusals[key] = (last, n + 1)
+            return
+        refusals[key] = (now, 0)
+    more = f' (refused {n} more times since)' if n else ''
+    sys.stderr.write(f'TCP refused {key}: {why}{more}\n')
+
+
 def tcp_destination(host, port):
     """return ((family, sockaddr), None) where host:port may go, else (None, why)"""
     key = f'{host}:{port}'
@@ -209,18 +243,29 @@ def tcp_destination(host, port):
         return (socket.AF_INET6 if ':' in a else socket.AF_INET, (a.strip('[]'), int(p))), None
     if not re.fullmatch(r'[a-z0-9.-]{1,253}|\[[0-9a-f:.]+\]', host) or not 0 < port < 65536:
         return None, 'bad host or port'
-    allowed = key in TCP_ALLOW
-    if port < 1024 and port != 23 and not allowed:
-        return None, f'port {port} is not allowed (see --tcp-allow)'
     try:
         infos = socket.getaddrinfo(host.strip('[]'), port, type=socket.SOCK_STREAM)
     except OSError:
         return None, f'{host} not found'
+    local_seen = False
     for fam, _, _, _, sa in infos:
-        # connect to the address checked here, so DNS can't switch it to a private one later
-        if allowed or ipaddress.ip_address(sa[0].split('%')[0]).is_global:
+        # connect to the address checked here, so DNS can't switch it to another one later
+        ip = ipaddress.ip_address(sa[0].split('%')[0])
+        if key in TCP_ALLOW or f'{ip}:{port}' in TCP_ALLOW or f'[{ip}]:{port}' in TCP_ALLOW:
             return (fam, sa), None
-    return None, f'{host} is a private or local address (see --tcp-allow)'
+        if ip.is_global and (port >= 1024 or port == 23):
+            return (fam, sa), None
+        if is_local(ip):
+            local_seen = True
+            if port in LOCAL_DEVICE_PORTS:
+                return (fam, sa), None
+    if local_seen:
+        return None, (f'{key} is on this computer or your network, where HamClock reaches only '
+                      'rigctld, rotctld, flrig and gpsd on their usual ports (4532, 4533, 12345, '
+                      f'2947); to allow it, {how_to_allow(key)}')
+    if port < 1024 and port != 23:
+        return None, f'port {port} is not allowed; to allow it, {how_to_allow(key)}'
+    return None, f'{key} is not a public address; to allow it, {how_to_allow(key)}'
 
 
 if not args.no_tcp:
@@ -597,7 +642,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             dest, why = tcp_destination(host, port) if n < TCP_MAX_PER_PAGE \
                 else (None, f'more than {TCP_MAX_PER_PAGE} connections')
             if not dest:
-                sys.stderr.write(f'TCP refused {host}:{port}: {why}\n')
+                log_refusal(f'{host}:{port}', why)
                 return self.text(403, why)
             try:
                 sock = socket.socket(dest[0], socket.SOCK_STREAM)
