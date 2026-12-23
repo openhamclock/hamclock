@@ -95,6 +95,7 @@ const DEFAULT_EVENTS = '/events';
 // All overridable in the URL: ?b=host:port  ?backend=/ohb|/|https://host  ?xhttp=/xhttp|(empty)
 //                              ?tcp=/tcp|(empty)  ?rest=/rest|(empty)  ?events=/events|(empty)
 //                              ?args=extra+hamclock+args
+//                              ?open=adif.html|parks.html|antennas.html  (show it once HamClock runs)
 const params = new URLSearchParams(location.search);
 const BACKEND_HOST = params.get('b') || DEFAULT_BACKEND_HOST;
 let BACKEND_BASE = params.get('backend') || DEFAULT_BACKEND_BASE;
@@ -105,6 +106,13 @@ const TCP_BASE = (params.has('tcp') ? params.get('tcp') : DEFAULT_TCP_BASE).repl
 const REST_BASE = (params.has('rest') ? params.get('rest') : DEFAULT_REST_BASE).replace(/\/+$/, '');
 const EVENTS = params.has('events') ? params.get('events') : DEFAULT_EVENTS;
 const APPDIR = '/home/web_user/.hamclock';
+// HamClock's own pages this page shows in its overlay when the launcher asks (see showHamClockPage)
+const HAMCLOCK_PAGES = { 'adif.html': 'ADIF log', 'parks.html': 'Hunted parks', 'antennas.html': 'Antennas' };
+const OPEN_PAGE = params.get('open');
+if (OPEN_PAGE) {                         // once only: not again on a reload
+  params.delete('open');
+  history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : ''));
+}
 
 // restarts: HamClock asks for one with -K (skip the startup countdown) and/or -0 (restore default
 // settings), as it would re-run itself natively. Those are carried across the reload in
@@ -168,6 +176,7 @@ var Module = {
       setTimeout(saveFS, 2500);                // persist first-run .mac_address and initial config early
       setInterval(saveFS, 30000);
       addEventListener('pagehide', () => saveFS());
+      if (OPEN_PAGE) showHamClockPage(OPEN_PAGE);
     });
   },
 };
@@ -380,6 +389,18 @@ function showEmbed(url) {
   clearTimeout(embedNoteTimer);
   embedNoteTimer = setTimeout(() => { $('embed-note').style.display = 'block'; }, 4000);
 }
+// HamClock's own upload pages, in the same overlay. devserver.py passes them, and the commands
+// they use, to HamClock from this page's address: a frame from the RESTful port itself wouldn't
+// load here, as this page requires COEP of every frame (see devserver.py).
+function showHamClockPage(page) {
+  if (!Object.prototype.hasOwnProperty.call(HAMCLOCK_PAGES, page)) return;
+  $('embed-title').textContent = 'HamClock: ' + HAMCLOCK_PAGES[page];
+  clearTimeout(embedNoteTimer);
+  $('embed-note').style.display = 'none';
+  $('embed-frame').src = '/' + page;
+  $('embed-overlay').style.display = 'flex';
+  $('embed-close').focus();
+}
 function hideEmbed() {
   $('embed-overlay').style.display = 'none';
   $('embed-frame').src = 'about:blank';             // stop it running in the background
@@ -485,6 +506,7 @@ function watchServer() {
       }
       build = c.build || build;
     });
+    es.addEventListener('open', (e) => showHamClockPage(e.data));   // from the launcher's buttons
     es.addEventListener('stopped', () => {
       stopped = true;
       showNotice('stopped');

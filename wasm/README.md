@@ -80,7 +80,8 @@ reach a host on your own network, `--no-tcp` to turn the relay off, and `--rest-
 HamClock's RESTful API, the commands and pages other programs and scripts use (such as
 `get_de.txt`, `set_newdx`, `get_capture.bmp`, and the ADIF, parks and antennas upload pages), is at
 http://localhost:8080/ while the HamClock tab is open, as it is on the other ports; the launcher's
-**RESTful API** box has buttons that open the ADIF log, hunted parks and antennas pages. It's for this
+**RESTful API** box has buttons that show the ADIF log, hunted parks and antennas pages over the
+clock in the HamClock tab, opening the tab first if it isn't open. It's for this
 computer only unless the launcher's **Allow other computers on my network** (or `--rest-bind
 0.0.0.0`) opens it up; HamClock's API has no password. With no HamClock tab open it answers that
 HamClock isn't running. If another program, such as a native HamClock, already uses 8080, choose
@@ -258,6 +259,16 @@ and passes it as `-e`, else `-e -1` as before.
 browser, hands a request only to a poll that is still connected (a tab closed mid-poll would
 otherwise lose it), and answers 503 at once when no HamClock is polling. Dave's
 `ESPHamClock/test/hctest.py` runs against the browser build through this API unchanged.
+
+The launcher's page buttons show HamClock's upload pages in the page's overlay, the one HamClock's
+"embed" links use. A page from the RESTful port itself can't be framed there in every browser: the
+HamClock page sends COEP, which requires every frame to send it too. So `devserver.py` also passes
+those three pages and the seven commands they call (`get_adif.txt`, `set_adif`, `get_parks.txt`,
+`set_parks`, `get_antennas.txt`, `list_antennas.txt`, `set_antennas`) to HamClock from the page's
+own address, adding COEP like its own files, with the proxies' Host, Origin and Sec-Fetch-Site
+checks. The launcher writes `open adif.html` to `devserver.py`'s input, and the page gets it as an
+`open` event on `/events`; with no tab open, `devserver.py` says so and the launcher opens one with
+`?open=adif.html`, which shows the page once HamClock runs.
 
 ### TCP relay
 

@@ -49,6 +49,7 @@ PROBLEM_LINE = re.compile(r'refused|failed|error|Traceback|Can not listen|Is ano
 REST_ON_LINE = re.compile(r"^HamClock's RESTful API: (http://\S+)\s+\(listening on (\S+)\)")
 REST_OFF_LINE = re.compile(r'^RESTful API off: (.*)')
 REST_IDLE = 'Scripts and other programs reach HamClock here while its browser tab is open.'
+OPEN_NO_TAB = re.compile(r'^OPEN: no HamClock tab open to show (\S+)$')
 REST_PAGES = [('ADIF log', 'adif.html'), ('Hunted parks', 'parks.html'), ('Antennas', 'antennas.html')]
 
 
@@ -311,9 +312,16 @@ class Launcher:
         except ValueError:
             return 0
 
+    # show one of HamClock's pages in the HamClock tab's overlay: devserver.py passes the request on,
+    # and says if no tab is open, when handle_line() opens one that shows it once HamClock runs
     def open_rest_page(self, page):
-        if self.rest_url:
-            webbrowser.open(self.rest_url + page)
+        if not (self.proc and self.state == 'running'):
+            return
+        try:
+            self.proc.stdin.write(f'open {page}\n')
+            self.proc.stdin.flush()
+        except OSError:
+            pass
 
     def copy_rest_address(self):
         if self.rest_url:
@@ -450,6 +458,9 @@ class Launcher:
         if not line and self.state != 'running':
             return
         self.add_line(line)
+        m = OPEN_NO_TAB.match(line)
+        if m and self.url:
+            webbrowser.open(f'{self.url}&open={m.group(1)}')
         m = REST_ON_LINE.match(line)
         if m:
             self.rest_url = m.group(1)
