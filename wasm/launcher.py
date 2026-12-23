@@ -48,9 +48,10 @@ PROBLEM_LINE = re.compile(r'refused|failed|error|Traceback|Can not listen|Is ano
                           r'RESTful API off', re.I)
 REST_ON_LINE = re.compile(r"^HamClock's RESTful API: (http://\S+)\s+\(listening on (\S+)\)")
 REST_OFF_LINE = re.compile(r'^RESTful API off: (.*)')
-REST_IDLE = 'Scripts and other programs reach HamClock here while its browser tab is open.'
+REST_IDLE = 'Its address shows here and in the status line while HamClock runs.'
 OPEN_NO_TAB = re.compile(r'^OPEN: no HamClock tab open to show (\S+)$')
-REST_PAGES = [('ADIF log', 'adif.html'), ('Hunted parks', 'parks.html'), ('Antennas', 'antennas.html')]
+REST_PAGES = [('ADIF Log…', 'adif.html'), ('Hunted Parks…', 'parks.html'), ('Antennas…', 'antennas.html')]
+REST_SETTINGS = 'REST Server Settings…'
 
 
 def find_builds():
@@ -99,7 +100,7 @@ class Launcher:
         self.quitting = False
 
         root.title(APP)
-        root.minsize(640, 680)
+        root.minsize(640, 540)
         root.protocol('WM_DELETE_WINDOW', self.quit)
         self.build_menu()
         self.build_window()
@@ -153,6 +154,15 @@ class Launcher:
                           command=lambda: self.edit('<<SelectAll>>'))
         bar.add_cascade(label='Edit', menu=editm, underline=0)
 
+        # HamClock: its own upload pages, as the other ports' settings link to them, and the RESTful
+        # API they come through
+        self.hcmenu = tk.Menu(bar, tearoff=False)
+        for label, page in REST_PAGES:
+            self.hcmenu.add_command(label=label, command=lambda page=page: self.open_rest_page(page))
+        self.hcmenu.add_separator()
+        self.hcmenu.add_command(label=REST_SETTINGS, command=self.rest_settings)
+        bar.add_cascade(label='HamClock', menu=self.hcmenu, underline=0)
+
         helpm = tk.Menu(bar, tearoff=False)
         helpm.add_command(label='README on GitHub', command=lambda: webbrowser.open(README))
         helpm.add_command(label='About ' + APP, command=self.about)
@@ -160,9 +170,9 @@ class Launcher:
         self.root.config(menu=bar)
 
     def edit(self, request):
-        """an Edit menu item: the Host:Port box if it's being typed in, otherwise the output"""
+        """an Edit menu item: the box being typed in, such as Host:Port, otherwise the output"""
         w = self.root.focus_get()
-        if w is not self.custom:
+        if not isinstance(w, (ttk.Entry, tk.Entry)):
             w = self.text
             if request in ('<<Cut>>', '<<Paste>>'):
                 return                  # the output is read-only
@@ -210,41 +220,19 @@ class Launcher:
             self.hint_on()
 
         # RESTful API: HamClock's own web server (the commands and pages other programs use, port
-        # 8080 natively). A page can't listen on a port, so devserver.py takes it for HamClock.
-        rest = ttk.LabelFrame(main, text='RESTful API', padding=(10, 6))
-        rest.grid(row=2, column=0, sticky='ew', pady=(10, 0))
-        rest.columnconfigure(4, weight=1)
+        # 8080 natively). A page can't listen on a port, so devserver.py takes it for HamClock. Its
+        # settings are in a window from the HamClock menu, its address in the status line.
         self.rest_on = tk.BooleanVar(value=self.settings.get('rest_on', True))
-        self.rest_on_btn = ttk.Checkbutton(rest, text='On, port', variable=self.rest_on,
-                                           command=self.update_controls)
-        self.rest_on_btn.grid(row=0, column=0, sticky='w')
-        self.rest_port = ttk.Entry(rest, width=6)
-        self.rest_port.insert(0, str(self.settings.get('rest_port', 8080)))
-        self.rest_port.grid(row=0, column=1, sticky='w', padx=(4, 14))
+        self.rest_port = tk.StringVar(value=str(self.settings.get('rest_port', 8080)))
         self.rest_lan = tk.BooleanVar(value=self.settings.get('rest_lan', False))
-        self.rest_lan_btn = ttk.Checkbutton(rest, text='Allow other computers on my network',
-                                            variable=self.rest_lan)
-        self.rest_lan_btn.grid(row=0, column=2, columnspan=3, sticky='w')
-        self.rest_label = ttk.Label(rest, anchor='w', foreground='gray', wraplength=470,
-                                    text=REST_IDLE)
-        self.rest_label.grid(row=1, column=0, columnspan=4, sticky='ew', pady=(4, 0))
-        self.rest_copy = ttk.Button(rest, text='Copy address', command=self.copy_rest_address)
-        self.rest_copy.grid(row=1, column=4, sticky='e', pady=(4, 0))
         self.rest_url = ''
-
-        # HamClock's own upload pages, as the other ports' settings link to them
-        pages = ttk.Frame(rest)
-        pages.grid(row=2, column=0, columnspan=5, sticky='w', pady=(6, 0))
-        ttk.Label(pages, text='Open:').grid(row=0, column=0, padx=(0, 6))
-        self.rest_pages = []
-        for i, (label, page) in enumerate(REST_PAGES):
-            b = ttk.Button(pages, text=label, command=lambda page=page: self.open_rest_page(page))
-            b.grid(row=0, column=i + 1, padx=(0, 4))
-            self.rest_pages.append(b)
+        self.rest_open = False                  # listening for other computers too
+        self.rest_note = (REST_IDLE, False)     # for the settings window: text, is it a problem
+        self.rest_win = None
 
         # buttons
         btns = ttk.Frame(main)
-        btns.grid(row=3, column=0, pady=12)
+        btns.grid(row=2, column=0, pady=12)
         self.start_btn = ttk.Button(btns, text='Start HamClock', command=self.start)
         self.stop_btn = ttk.Button(btns, text='Stop HamClock', command=self.stop)
         self.open_btn = ttk.Button(btns, text='Open in Browser', command=self.open_browser)
@@ -252,13 +240,14 @@ class Launcher:
         for i, b in enumerate((self.start_btn, self.stop_btn, self.open_btn, self.clear_btn)):
             b.grid(row=0, column=i, padx=4)
 
-        self.status = ttk.Label(main, text='Status: Ready', anchor='w')
-        self.status.grid(row=4, column=0, sticky='ew')
+        self.status = ttk.Label(main, text='Status: Ready', anchor='w', justify='left')
+        self.status.grid(row=3, column=0, sticky='ew')
+        self.status.bind('<Configure>', lambda e: self.status.configure(wraplength=e.width))
 
         # output
         out = ttk.LabelFrame(main, text='HamClock Output', padding=(10, 6))
-        out.grid(row=5, column=0, sticky='nsew', pady=(10, 0))
-        main.rowconfigure(5, weight=1)
+        out.grid(row=4, column=0, sticky='nsew', pady=(10, 0))
+        main.rowconfigure(4, weight=1)
         out.columnconfigure(0, weight=1)
         out.rowconfigure(0, weight=1)
         self.text = ScrolledText(out, height=14, wrap='word', font='TkFixedFont',
@@ -298,13 +287,19 @@ class Launcher:
         self.start_btn.state(['!disabled'] if idle and self.builds else ['disabled'])
         self.stop_btn.state(['!disabled'] if self.state in ('starting', 'running') else ['disabled'])
         self.open_btn.state(['!disabled'] if self.state == 'running' else ['disabled'])
-        self.rest_on_btn.state(['!disabled'] if idle else ['disabled'])
-        rest_ok = idle and self.rest_on.get()
-        self.rest_port.state(['!disabled'] if rest_ok else ['disabled'])
-        self.rest_lan_btn.state(['!disabled'] if rest_ok else ['disabled'])
-        self.rest_copy.state(['!disabled'] if self.rest_url else ['disabled'])
-        for b in self.rest_pages:
-            b.state(['!disabled'] if self.rest_url and self.state == 'running' else ['disabled'])
+        for i in range(len(REST_PAGES)):
+            self.hcmenu.entryconfigure(i, state='normal' if self.state == 'running' else 'disabled')
+        w = self.rest_win
+        if w:
+            w.on_btn.state(['!disabled'] if idle else ['disabled'])
+            rest_ok = idle and self.rest_on.get()
+            w.port.state(['!disabled'] if rest_ok else ['disabled'])
+            w.lan_btn.state(['!disabled'] if rest_ok else ['disabled'])
+            w.copy.state(['!disabled'] if self.rest_url else ['disabled'])
+            text, problem = self.rest_note
+            w.note.configure(text=text, foreground='#d32f2f' if problem else 'gray')
+            w.hint.configure(text='Changes take effect the next time HamClock starts.' if idle else
+                             'Stop HamClock to change these.')
 
     def rest_port_value(self):
         try:
@@ -312,10 +307,73 @@ class Launcher:
         except ValueError:
             return 0
 
+    def rest_settings(self):
+        """HamClock > REST Server Settings: one small window, brought to the front if already open"""
+        if self.rest_win:
+            self.rest_win.deiconify()
+            self.rest_win.lift()
+            self.rest_win.focus_set()
+            return
+        w = self.rest_win = tk.Toplevel(self.root)
+        w.withdraw()                    # placed over the launcher's middle before it shows
+        w.title('REST Server Settings')
+        w.transient(self.root)
+        w.resizable(False, False)
+        f = ttk.Frame(w, padding=14)
+        f.pack(fill='both', expand=True)
+        f.columnconfigure(2, weight=1)
+        ttk.Label(f, wraplength=460, justify='left', text=
+                  "HamClock's RESTful API: the commands and pages scripts and other programs use, "
+                  "as on HamClock's other ports. It answers while the HamClock tab is open.").grid(
+                  row=0, column=0, columnspan=3, sticky='w', pady=(0, 10))
+        w.on_btn = ttk.Checkbutton(f, text='On, port', variable=self.rest_on,
+                                   command=self.update_controls)
+        w.on_btn.grid(row=1, column=0, sticky='w')
+        w.port = ttk.Entry(f, width=6, textvariable=self.rest_port)
+        w.port.grid(row=1, column=1, sticky='w', padx=(4, 0))
+        w.lan_btn = ttk.Checkbutton(f, text='Allow other computers on my network',
+                                    variable=self.rest_lan)
+        w.lan_btn.grid(row=2, column=0, columnspan=3, sticky='w', pady=(6, 0))
+        w.note = ttk.Label(f, anchor='w', justify='left', wraplength=340)
+        w.note.grid(row=3, column=0, columnspan=3, sticky='w', pady=(10, 0))
+        w.copy = ttk.Button(f, text='Copy address', command=self.copy_rest_address)
+        w.copy.grid(row=3, column=2, sticky='e', pady=(10, 0))
+        w.hint = ttk.Label(f, anchor='w', foreground='gray')
+        w.hint.grid(row=4, column=0, columnspan=3, sticky='w', pady=(10, 0))
+        ttk.Button(f, text='Close', command=self.close_rest_settings).grid(
+            row=5, column=2, sticky='e', pady=(12, 0))
+        w.protocol('WM_DELETE_WINDOW', self.close_rest_settings)
+        w.bind('<Escape>', lambda e: self.close_rest_settings())
+        self.update_controls()
+        w.update_idletasks()
+        r = self.root
+        x = r.winfo_rootx() + (r.winfo_width() - w.winfo_reqwidth()) // 2
+        y = r.winfo_rooty() + (r.winfo_height() - w.winfo_reqheight()) // 2
+        x = max(0, min(x, r.winfo_screenwidth() - w.winfo_reqwidth()))     # kept on screen
+        y = max(0, min(y, r.winfo_screenheight() - w.winfo_reqheight()))
+        w.geometry(f'+{x}+{y}')
+        w.deiconify()
+        w.focus_set()
+
+    def close_rest_settings(self):
+        if self.rest_win:
+            self.rest_win.destroy()
+            self.rest_win = None
+            self.save_settings()
+
     # show one of HamClock's pages in the HamClock tab's overlay: devserver.py passes the request on,
     # and says if no tab is open, when handle_line() opens one that shows it once HamClock runs
     def open_rest_page(self, page):
         if not (self.proc and self.state == 'running'):
+            return
+        if not self.rest_url:
+            if self.rest_on.get() and self.rest_note[1]:    # on, but it couldn't start
+                why, fix = self.rest_note[0], 'Choose another port'
+            else:
+                why, fix = 'The REST server is off.', 'Turn it on'
+            messagebox.showinfo(APP, f'{why}\n\nHamClock\'s pages come through its REST server. {fix} '
+                                'in HamClock > REST Server Settings, then stop and start HamClock.',
+                                parent=self.root)
             return
         try:
             self.proc.stdin.write(f'open {page}\n')
@@ -330,8 +388,10 @@ class Launcher:
             self.say(f'Copied {self.rest_url}')
 
     def show_rest(self, text, problem=False):
-        self.rest_label.configure(text=text, foreground='#d32f2f' if problem else 'gray')
+        self.rest_note = (text, problem)
         self.update_controls()
+        if self.state == 'running':
+            self.running_status()
 
     def set_status(self, s):
         self.status.configure(text='Status: ' + s)
@@ -339,7 +399,9 @@ class Launcher:
     def running_status(self):
         tabs = (f'{self.tabs} browser tab open' if self.tabs == 1 else
                 f'{self.tabs} browser tabs open' if self.tabs else 'no browser tab open')
-        self.set_status(f'Running {self.size.get()} at http://localhost:{self.port}/, '
+        rest = (f'REST at {self.rest_url}' + (' (open to your network)' if self.rest_open else '')
+                if self.rest_url else 'REST off')
+        self.set_status(f'Running {self.size.get()} at http://localhost:{self.port}/, {rest}, '
                         f'backend {self.hostport}; {tabs}')
 
     # ---- output ---------------------------------------------------------------------------------
@@ -403,8 +465,9 @@ class Launcher:
             return
         rest_port = self.rest_port_value()
         if self.rest_on.get() and not (0 < rest_port < 65536 and rest_port != self.port):
-            messagebox.showerror(APP, f'Enter a RESTful port from 1 to 65535, other than {self.port}, '
-                                 'for example 8080', parent=self.root)
+            messagebox.showerror(APP, 'In HamClock > REST Server Settings, enter a port from 1 to '
+                                 f'65535, other than {self.port}, for example 8080', parent=self.root)
+            self.rest_settings()
             return
         self.hostport = hostport.strip()
         self.save_settings()
@@ -464,6 +527,7 @@ class Launcher:
         m = REST_ON_LINE.match(line)
         if m:
             self.rest_url = m.group(1)
+            self.rest_open = m.group(2).startswith('0.0.0.0')
             where = ('other computers use this computer\'s address with the same port'
                      if m.group(2).startswith('0.0.0.0') else 'this computer only')
             self.show_rest(f'{self.rest_url}  ({where}; answers while the HamClock tab is open)')
