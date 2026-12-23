@@ -52,6 +52,13 @@ REST_IDLE = 'Its address shows here and in the status line while HamClock runs.'
 OPEN_NO_TAB = re.compile(r'^OPEN: no HamClock tab open to show (\S+)$')
 REST_PAGES = [('ADIF Log…', 'adif.html'), ('Hunted Parks…', 'parks.html'), ('Antennas…', 'antennas.html')]
 REST_SETTINGS = 'REST Server Settings…'
+LOCAL_DEVICES = 'Local Devices…'
+KEEP_AWAKE = 'Keep Screen On'
+LOCAL_INTRO = ("HamClock reaches rigctld, rotctld, flrig and gpsd on this computer or your network by "
+               "itself, on their usual ports (4532, 4533, 12345 and 2947): just set them up in "
+               "HamClock's Setup. Add anything else on this computer or your network here, one "
+               "host:port per line, as you entered it in Setup: one of those on another port, or a "
+               "DX cluster node, for example.")
 
 
 def find_builds():
@@ -127,7 +134,8 @@ class Launcher:
         self.settings.update(size=self.size.get(), backend=self.backend.get(),
                              custom=self.custom_value(), show_requests=self.show_requests.get(),
                              port=self.port, rest_on=self.rest_on.get(),
-                             rest_port=self.rest_port_value(), rest_lan=self.rest_lan.get())
+                             rest_port=self.rest_port_value(), rest_lan=self.rest_lan.get(),
+                             local_devices=self.devices, keep_awake=self.keep_awake.get())
         try:
             os.makedirs(os.path.dirname(settings_path()), exist_ok=True)
             with open(settings_path(), 'w') as f:
@@ -161,6 +169,12 @@ class Launcher:
             self.hcmenu.add_command(label=label, command=lambda page=page: self.open_rest_page(page))
         self.hcmenu.add_separator()
         self.hcmenu.add_command(label=REST_SETTINGS, command=self.rest_settings)
+        self.hcmenu.add_command(label=LOCAL_DEVICES, command=self.local_devices)
+        # the tab asks the browser to keep the screen on while it shows: on unless turned off
+        self.hcmenu.add_separator()
+        self.keep_awake = tk.BooleanVar(value=self.settings.get('keep_awake', True))
+        self.hcmenu.add_checkbutton(label=KEEP_AWAKE, variable=self.keep_awake,
+                                    command=self.toggle_keep_awake)
         bar.add_cascade(label='HamClock', menu=self.hcmenu, underline=0)
 
         helpm = tk.Menu(bar, tearoff=False)
@@ -172,7 +186,7 @@ class Launcher:
     def edit(self, request):
         """an Edit menu item: the box being typed in, such as Host:Port, otherwise the output"""
         w = self.root.focus_get()
-        if not isinstance(w, (ttk.Entry, tk.Entry)):
+        if w is self.text or not isinstance(w, (ttk.Entry, tk.Entry, tk.Text)):
             w = self.text
             if request in ('<<Cut>>', '<<Paste>>'):
                 return                  # the output is read-only
@@ -229,6 +243,9 @@ class Launcher:
         self.rest_open = False                  # listening for other computers too
         self.rest_note = (REST_IDLE, False)     # for the settings window: text, is it a problem
         self.rest_win = None
+        # other devices on this computer or the local network the relay may reach (--tcp-allow)
+        self.devices = [d for d in self.settings.get('local_devices', []) if valid_hostport(d)]
+        self.dev_win = None
 
         # buttons
         btns = ttk.Frame(main)
@@ -300,6 +317,12 @@ class Launcher:
             w.note.configure(text=text, foreground='#d32f2f' if problem else 'gray')
             w.hint.configure(text='Changes take effect the next time HamClock starts.' if idle else
                              'Stop HamClock to change these.')
+        w = self.dev_win
+        if w:
+            w.box.configure(state='normal' if idle else 'disabled',
+                            foreground=w.box_fg if idle else 'gray')
+            w.hint.configure(text='Changes take effect the next time HamClock starts.' if idle else
+                             'Stop HamClock to change these.')
 
     def rest_port_value(self):
         try:
@@ -345,15 +368,71 @@ class Launcher:
         w.protocol('WM_DELETE_WINDOW', self.close_rest_settings)
         w.bind('<Escape>', lambda e: self.close_rest_settings())
         self.update_controls()
+        self.show_centred(w)
+
+    def show_centred(self, w):
+        """show a window built withdrawn, over the middle of the launcher and on screen"""
         w.update_idletasks()
         r = self.root
         x = r.winfo_rootx() + (r.winfo_width() - w.winfo_reqwidth()) // 2
         y = r.winfo_rooty() + (r.winfo_height() - w.winfo_reqheight()) // 2
-        x = max(0, min(x, r.winfo_screenwidth() - w.winfo_reqwidth()))     # kept on screen
+        x = max(0, min(x, r.winfo_screenwidth() - w.winfo_reqwidth()))
         y = max(0, min(y, r.winfo_screenheight() - w.winfo_reqheight()))
         w.geometry(f'+{x}+{y}')
         w.deiconify()
         w.focus_set()
+
+    def local_devices(self):
+        """HamClock > Local Devices: host:port entries the relay may reach on this computer or the
+        local network beyond the usual rigctld, rotctld, flrig and gpsd ports; --tcp-allow"""
+        if self.dev_win:
+            self.dev_win.deiconify()
+            self.dev_win.lift()
+            self.dev_win.focus_set()
+            return
+        w = self.dev_win = tk.Toplevel(self.root)
+        w.withdraw()
+        w.title('Local Devices')
+        w.transient(self.root)
+        w.resizable(False, False)
+        f = ttk.Frame(w, padding=14)
+        f.pack(fill='both', expand=True)
+        f.columnconfigure(0, weight=1)
+        ttk.Label(f, wraplength=460, justify='left', text=LOCAL_INTRO).grid(
+            row=0, column=0, columnspan=2, sticky='w', pady=(0, 10))
+        w.box = tk.Text(f, width=40, height=5, wrap='none', font='TkFixedFont', undo=True,
+                        borderwidth=1, relief='solid')
+        w.box.grid(row=1, column=0, columnspan=2, sticky='w')
+        w.box.insert('1.0', '\n'.join(self.devices))
+        w.box_fg = w.box.cget('foreground')     # the system's, which follows dark mode
+        ttk.Label(f, foreground='gray', text='For example:  shack-pi.local:4532   or   '
+                  '192.168.1.20:7300').grid(row=2, column=0, columnspan=2, sticky='w', pady=(4, 0))
+        w.hint = ttk.Label(f, anchor='w', foreground='gray')
+        w.hint.grid(row=3, column=0, sticky='w', pady=(10, 0))
+        ttk.Button(f, text='Close', command=self.close_local_devices).grid(
+            row=4, column=1, sticky='e', pady=(12, 0))
+        w.protocol('WM_DELETE_WINDOW', self.close_local_devices)
+        w.bind('<Escape>', lambda e: self.close_local_devices())
+        self.update_controls()
+        self.show_centred(w)
+        w.box.focus_set()
+
+    def close_local_devices(self):
+        w = self.dev_win
+        if not w:
+            return
+        if self.state == 'stopped':
+            entries = [e for e in re.split(r'[\s,]+', w.box.get('1.0', 'end')) if e]
+            bad = [e for e in entries if not valid_hostport(e)]
+            if bad:
+                messagebox.showerror(APP, 'Enter each device as host:port, for example '
+                                     'shack-pi.local:4532. Not understood: ' + ', '.join(bad),
+                                     parent=w)
+                return
+            self.devices = list(dict.fromkeys(e.lower() for e in entries))
+        w.destroy()
+        self.dev_win = None
+        self.save_settings()
 
     def close_rest_settings(self):
         if self.rest_win:
@@ -380,6 +459,16 @@ class Launcher:
             self.proc.stdin.flush()
         except OSError:
             pass
+
+    def toggle_keep_awake(self):
+        """HamClock > Keep Screen On: saved, and passed on at once if HamClock is running"""
+        self.save_settings()
+        if self.proc and self.state in ('starting', 'running'):
+            try:
+                self.proc.stdin.write(f"awake {'on' if self.keep_awake.get() else 'off'}\n")
+                self.proc.stdin.flush()
+            except OSError:
+                pass
 
     def copy_rest_address(self):
         if self.rest_url:
@@ -480,6 +569,10 @@ class Launcher:
                '--rest-port', str(rest_port if self.rest_on.get() else 0)]
         if self.rest_on.get() and self.rest_lan.get():
             cmd += ['--rest-bind', '0.0.0.0']
+        for d in self.devices:
+            cmd += ['--tcp-allow', d]
+        if self.keep_awake.get():
+            cmd += ['--keep-screen-on']
         env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1')
         flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
         self.say(f'Starting HamClock {self.size.get()} with backend {self.hostport}')

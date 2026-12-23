@@ -25,8 +25,11 @@ HamClock's threads) require, plus five same-origin routes for the page:
 /tcp/...    a relay for the TCP connections browsers can't make: HamAlert, DX clusters and
             APRS-IS. The page opens a connection with POST /tcp/open, writes with POST /tcp/send,
             and one GET /tcp/poll at a time collects what has arrived on all its connections.
-            Connections go to public addresses on port 23 or 1024 and up; --tcp-allow adds others,
-            such as rigctld on this machine. Same page-only checks as /xhttp. Connections close
+            Connections go to public addresses on port 23 or 1024 and up, and to this computer
+            and your own network only on the usual ports of rigctld (4532), rotctld (4533), flrig
+            (12345) and gpsd (2947), as set in HamClock's Setup; --tcp-allow adds others, such as
+            one of those on another port, or a DX cluster node on your network. Same page-only
+            checks as /xhttp. Connections close
             when the page stops polling for a minute (it was closed or reloaded). Only host, port,
             byte counts and why a connection ended are logged, never what was sent, so logins
             and passwords stay out of the log.
@@ -85,6 +88,8 @@ ap.add_argument('--show-hamclock-log', action='store_true',
                 help="print HamClock's own output, sent by the page, prefixed HC:")
 ap.add_argument('--exit-on-stdin-close', action='store_true',
                 help='stop cleanly when standard input closes (for a launcher running this)')
+ap.add_argument('--keep-screen-on', action='store_true',
+                help="ask the HamClock tab to keep the screen on while it's showing (Screen Wake Lock)")
 ap.add_argument('--launcher', action='store_true',
                 help='started by launcher.py: tell the page, so its notices say to restart from there')
 args = ap.parse_args()
@@ -97,6 +102,9 @@ OUR_HOSTS = {f'{n}:{args.port}' for n in ('localhost', '127.0.0.1', '[::1]')} | 
 if args.port == 80:
     OUR_HOSTS |= {'localhost', '127.0.0.1', '[::1]'}
 TCP_ALLOW = {a.lower() for a in args.tcp_allow}
+# rigctld, rotctld, flrig, gpsd: reached on this computer and the local network on these ports
+LOCAL_DEVICE_PORTS = {4532: 'rigctld', 4533: 'rotctld', 12345: 'flrig', 2947: 'gpsd'}
+CGNAT = ipaddress.ip_network('100.64.0.0/10')   # also local: carrier-grade NAT, VPNs such as Tailscale
 TCP_UPSTREAM = {k.lower(): v for k, v in (u.split('=', 1) for u in args.tcp_upstream)}
 
 
@@ -191,14 +199,50 @@ def tcp_reaper():
     while True:
         time.sleep(10)
         now = time.time()
+        gone = {}
         with tcp_cond:
             for c in list(tcp_conns.values()):
                 if now - tcp_seen.get(c.sid, c.t0) > TCP_PAGE_GONE:
                     c.finish('closed: page went away')
                     del tcp_conns[c.id]
+                    gone.setdefault(c.sid, []).append(c.name)
             active_sids = {c.sid for c in tcp_conns.values()}
             for s in [k for k, ts in tcp_seen.items() if now - ts > TCP_PAGE_GONE and k not in active_sids]:
                 del tcp_seen[s]
+        for hosts in gone.values():
+            # a closed tab, or one the browser paused (hidden, or the computer slept): if paused,
+            # HamClock reconnects when it's back, and its first sends on the old ones get 410s
+            sys.stderr.write(f'TCP: a HamClock tab stopped polling for {TCP_PAGE_GONE} s (closed, or '
+                             f'paused by the browser), so its connections are closed: '
+                             f'{", ".join(hosts)}\n')
+
+
+def is_local(ip):
+    """this computer or the local network, as far as a device such as rigctld can be"""
+    return ip.is_loopback or (ip.is_private and not ip.is_link_local and not ip.is_unspecified) \
+        or (ip.version == 4 and ip in CGNAT)
+
+
+def how_to_allow(key):
+    return (f"add {key} in the launcher's HamClock > Local Devices" if args.launcher
+            else f'run devserver.py with --tcp-allow {key}')
+
+
+refusals = {}                       # host:port -> [when last logged, refused since]
+refusals_lock = threading.Lock()
+
+
+def log_refusal(key, why):
+    """HamClock retries a refused device every few seconds: say so once a minute, not every time"""
+    now = time.time()
+    with refusals_lock:
+        last, n = refusals.get(key, (0, 0))
+        if now - last < 60:
+            refusals[key] = (last, n + 1)
+            return
+        refusals[key] = (now, 0)
+    more = f' (refused {n} more times since)' if n else ''
+    sys.stderr.write(f'TCP refused {key}: {why}{more}\n')
 
 
 def tcp_destination(host, port):
@@ -209,18 +253,29 @@ def tcp_destination(host, port):
         return (socket.AF_INET6 if ':' in a else socket.AF_INET, (a.strip('[]'), int(p))), None
     if not re.fullmatch(r'[a-z0-9.-]{1,253}|\[[0-9a-f:.]+\]', host) or not 0 < port < 65536:
         return None, 'bad host or port'
-    allowed = key in TCP_ALLOW
-    if port < 1024 and port != 23 and not allowed:
-        return None, f'port {port} is not allowed (see --tcp-allow)'
     try:
         infos = socket.getaddrinfo(host.strip('[]'), port, type=socket.SOCK_STREAM)
     except OSError:
         return None, f'{host} not found'
+    local_seen = False
     for fam, _, _, _, sa in infos:
-        # connect to the address checked here, so DNS can't switch it to a private one later
-        if allowed or ipaddress.ip_address(sa[0].split('%')[0]).is_global:
+        # connect to the address checked here, so DNS can't switch it to another one later
+        ip = ipaddress.ip_address(sa[0].split('%')[0])
+        if key in TCP_ALLOW or f'{ip}:{port}' in TCP_ALLOW or f'[{ip}]:{port}' in TCP_ALLOW:
             return (fam, sa), None
-    return None, f'{host} is a private or local address (see --tcp-allow)'
+        if ip.is_global and (port >= 1024 or port == 23):
+            return (fam, sa), None
+        if is_local(ip):
+            local_seen = True
+            if port in LOCAL_DEVICE_PORTS:
+                return (fam, sa), None
+    if local_seen:
+        return None, (f'{key} is on this computer or your network, where HamClock reaches only '
+                      'rigctld, rotctld, flrig and gpsd on their usual ports (4532, 4533, 12345, '
+                      f'2947); to allow it, {how_to_allow(key)}')
+    if port < 1024 and port != 23:
+        return None, f'port {port} is not allowed; to allow it, {how_to_allow(key)}'
+    return None, f'{key} is not a public address; to allow it, {how_to_allow(key)}'
 
 
 if not args.no_tcp:
@@ -247,6 +302,19 @@ HAMCLOCK_PAGE_PATHS = OPEN_PAGES + ('get_adif.txt', 'set_adif', 'get_parks.txt',
                                     'get_antennas.txt', 'list_antennas.txt', 'set_antennas')
 open_seq = 0                            # counts requests to show a page, under events_lock
 open_page = ''
+keep_awake = args.keep_screen_on        # tell pages to keep the screen on; the launcher can change it
+awake_seq = 0                           # counts changes, under events_lock
+
+
+def set_keep_awake(on):
+    global keep_awake, awake_seq
+    with events_lock:
+        keep_awake = on
+        awake_seq += 1
+        n = events_open
+    print(f"AWAKE: {'keeping' if on else 'not keeping'} the screen on"
+          + ('' if n else ' (from when a HamClock tab opens)'), flush=True)
+
 
 def ask_to_open(page):
     """ask open HamClock tabs to show one of HamClock's pages in their overlay"""
@@ -278,7 +346,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # the TCP, REST, PAGE and HC lines say more, and polls would fill the log every 20 seconds
         quiet = self.path.startswith(('/tcp/', '/rest/')) or self.path in ('/events', '/log') or \
             self.is_hamclock_page()
-        if not (quiet and str(code).startswith('2')):
+        # 410 on /tcp/: a connection already closed, such as after the browser paused the tab;
+        # the TCP lines say so, and HamClock reconnects
+        if not (quiet and (str(code).startswith('2') or (str(code) == '410' and self.path.startswith('/tcp/')))):
             super().log_request(code, size)
 
     def guess_type(self, path):
@@ -519,8 +589,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         body = self.rfile.read(n)
         if self.not_our_page():
             return self.text(403, 'not from the HamClock page')
-        if args.show_hamclock_log:
-            for line in body.decode('utf-8', 'replace').splitlines():
+        for line in body.decode('utf-8', 'replace').splitlines():
+            if line.startswith('PAGE: '):           # the page's own notes, always
+                sys.stderr.write(line + '\n')
+            elif args.show_hamclock_log:
                 sys.stderr.write(f'HC: {line}\n')
         self.send_response(204)
         self.end_headers()
@@ -535,20 +607,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             events_open += 1
             n = events_open
         sys.stderr.write(f'PAGE connected ({n} open)\n')
+        def config():
+            c = json.dumps({'log': args.show_hamclock_log, 'build': build_id(),
+                            'launcher': args.launcher, 'awake': keep_awake})
+            self.wfile.write(f'event: config\ndata: {c}\n\n'.encode())
         try:
-            config = json.dumps({'log': args.show_hamclock_log, 'build': build_id(),
-                                 'launcher': args.launcher})
             self.wfile.write(b'retry: 2000\n: hello\n\n')      # reconnect every 2 s when lost
-            self.wfile.write(f'event: config\ndata: {config}\n\n'.encode())
-            last = time.time()
             with events_lock:
                 told_open = open_seq                    # only pages asked for from now on
+                told_awake = awake_seq
+            config()
+            last = time.time()
             while not stopping.wait(1):
                 with events_lock:
-                    seq, page = open_seq, open_page
+                    seq, page, aseq = open_seq, open_page, awake_seq
                 if seq != told_open:                    # the launcher asked to show one of HamClock's pages
                     told_open = seq
                     self.wfile.write(f'event: open\ndata: {page}\n\n'.encode())
+                if aseq != told_awake:                  # Keep Screen On changed in the launcher
+                    told_awake = aseq
+                    config()
                 # pages never send on this connection, so anything readable is the tab hanging up
                 if select.select([self.connection], [], [], 0)[0] and \
                         not self.connection.recv(1, socket.MSG_PEEK):
@@ -597,7 +675,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             dest, why = tcp_destination(host, port) if n < TCP_MAX_PER_PAGE \
                 else (None, f'more than {TCP_MAX_PER_PAGE} connections')
             if not dest:
-                sys.stderr.write(f'TCP refused {host}:{port}: {why}\n')
+                log_refusal(f'{host}:{port}', why)
                 return self.text(403, why)
             try:
                 sock = socket.socket(dest[0], socket.SOCK_STREAM)
@@ -809,12 +887,15 @@ for sig in ('SIGTERM', 'SIGHUP'):           # a signal from a launcher, or the t
 if args.exit_on_stdin_close:
     # a launcher stops us by closing our input: works the same on every system, and if the launcher
     # dies, so do we, instead of keeping the port busy
-    # it may also ask the HamClock tab to show one of HamClock's pages, with a line "open adif.html"
+    # it may also ask the HamClock tab to show one of HamClock's pages, with a line "open adif.html",
+    # and turn Keep Screen On on or off, with "awake on" or "awake off"
     def watch_stdin():
         for line in sys.stdin.buffer:
             cmd, _, rest = line.decode('utf-8', 'replace').strip().partition(' ')
             if cmd == 'open':
                 ask_to_open(rest.strip())
+            elif cmd == 'awake':
+                set_keep_awake(rest.strip() == 'on')
         server.shutdown()
     threading.Thread(target=watch_stdin, daemon=True).start()
 print(f'HamClock: http://localhost:{args.port}/   (listening on {args.bind}:{args.port})', flush=True)

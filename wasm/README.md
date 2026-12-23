@@ -33,9 +33,12 @@ that isn't set up for development, or keeping it in a tab next to other work all
   clusters, APRS-IS). It also takes HamClock's RESTful API port (8080) for HamClock. It listens on
   127.0.0.1 only, unless told otherwise.
 - `launcher.py`: an optional window (Python with tkinter) to choose a size and a backend, start
-  and stop HamClock, and see its output. Its HamClock menu opens HamClock's upload pages and the
-  RESTful API's settings.
+  and stop HamClock, and see its output. Its HamClock menu opens HamClock's upload pages, the
+  RESTful API's and local devices' settings, and Keep Screen On.
 - `windows/`: the Microsoft Store package: its manifest, icons, build script and test.
+- `test/standins.py`: stand-ins for rigctld, rotctld, flrig and gpsd, to try HamClock's rig,
+  rotator and GPS links without the hardware (any HamClock, not only this build), and
+  `test/standins_check.py`, which checks each link against them through the RESTful API.
 - `build/`: build output, ignored by git.
 
 ## Download and Run
@@ -75,8 +78,8 @@ python3 1600x960/devserver.py --backend-url http://myserver.example.com:80
 ```
 
 `python3 devserver.py --help` lists its options, such as `--port`, `--tcp-allow` to let the relay
-reach a host on your own network, `--no-tcp` to turn the relay off, and `--rest-port` and
-`--rest-bind` for the RESTful API.
+reach another `host:port` on your own computer or network, `--no-tcp` to turn the relay off,
+`--rest-port` and `--rest-bind` for the RESTful API, and `--keep-screen-on`.
 
 HamClock's RESTful API, the commands and pages other programs and scripts use (such as
 `get_de.txt`, `set_newdx`, `get_capture.bmp`, and the ADIF, parks and antennas upload pages), is at
@@ -89,9 +92,31 @@ password. With no HamClock tab open it answers that HamClock isn't running. If a
 such as a native HamClock, already uses 8080, choose another port in REST Server Settings or with
 `--rest-port`.
 
+Rig control (rigctld or flrig), a rotator (rotctld) and a GPS (gpsd) are set up in HamClock's Setup,
+as on the other ports: clicking a spot tunes the radio, the Rotator pane turns the antenna, and gpsd
+sets DE's location. `devserver.py` reaches them on this computer or your network on their usual
+ports (4532, 4533, 12345 and 2947). For one on another port, or anything else on your network such
+as a DX cluster node, add its `host:port`, as entered in Setup, in the launcher's **HamClock** menu,
+**Local Devices** (or with `--tcp-allow`); the launcher's output says so when the relay refuses one.
+To try them without a radio, rotator or GPS, `python3 wasm/test/standins.py` stands in for all four
+and shows what HamClock sends them; `--help` has examples, such as keying the radio.
+`python3 wasm/test/standins_check.py` checks each link against them, PASS or FAIL, through the
+RESTful API, and puts your panes back afterwards; the top of the file says what to set in Setup.
+
 Settings are kept in the browser (IndexedDB), per browser and per address, so they survive
 reloads and restarts. HamClock runs in one tab at a time: a second tab waits until the first is
 closed.
+
+Browsers pause tabs that are hidden, and everything stops while the computer sleeps; HamClock
+included. It catches up by itself when it's back: the clock is right at once, the panes refresh,
+and rig, rotator and cluster connections reconnect (you may see "PTT query failed" briefly). The
+launcher's output says how long it was paused. While paused, HamClock doesn't follow a satellite
+with the rotator, sound alarms, or answer the RESTful API. For a HamClock display, give it its own
+window rather than a background tab. The launcher's **Keep Screen On**, in its **HamClock** menu and
+on unless you untick it, stops the screen saver and display sleep while the HamClock tab shows,
+which is often what lets the browser pause it (Chrome, Edge, Safari 16.4 and later, Firefox 126 and
+later). It can be changed while HamClock runs; without the launcher, use `--keep-screen-on` or open
+the page with `?awake=1`.
 
 ## Build from Source
 
@@ -290,9 +315,12 @@ however many panes are open, and reads wait on a condition variable with the usu
 panes' login code works unchanged. When a connection ends, or the server goes away, reads see it
 just as they would see a socket close, and the panes reconnect on their own schedules.
 
-`devserver.py` applies the same page-only checks as for HTTPS, and connects only to public
-addresses on port 23 or 1024 and up (`--tcp-allow HOST:PORT` permits others, such as rigctld on
-`localhost:4532`). It allows 8 connections per page, closes a page's connections when it hasn't
+`devserver.py` applies the same page-only checks as for HTTPS. It connects to public addresses on
+port 23 or 1024 and up, and to this computer and the local network (private addresses, and
+100.64.0.0/10 for VPNs such as Tailscale) only on rigctld's, rotctld's, flrig's and gpsd's usual
+ports, so the relay can't be used to reach other things on your network. `--tcp-allow HOST:PORT`,
+which the launcher's Local Devices sets, permits others, matched by name or by address. A refused
+address is logged once a minute, not at each of HamClock's retries. It allows 8 connections per page, closes a page's connections when it hasn't
 polled for 60 s, and logs connections but never their data, so logins stay out of the log.
 
 WebSockets were the obvious alternative, but a WebSocket's messages arrive on its thread's event
@@ -318,6 +346,16 @@ a program that blocks, and needs nothing beyond Python's standard library.
   different build is served when it returns, the tab saves its settings and reloads.
 - **HamClock's output:** everything HamClock prints reaches the browser console. When the launcher
   asks for it, the page also sends it to `devserver.py`, which shows it in the launcher's window.
+  The page's own notes, such as how long the browser paused it, always go there, marked `PAGE:`.
+- **Paused tabs:** the page ticks every 5 seconds and notes a gap of more than 90 seconds (hidden
+  tabs' timers may run only once a minute without being paused). `devserver.py` closes the relay
+  connections of a page that hasn't polled for 60 seconds, saying so once, and doesn't log the 410
+  replies HamClock's first sends on them get when it wakes.
+- **Keep Screen On:** a Screen Wake Lock, asked for when the server's settings on `/events` say so
+  (the launcher changes them while running, through `devserver.py`'s standard input) or the URL has
+  `?awake=1`. Browsers drop the lock whenever the tab is hidden, so the page takes it again each
+  time it shows, and if the browser refuses it, tries again on the next click. Browsers offer it
+  only at localhost or https.
 - **Platform details:** WiFi always reads as connected, the time comes from the browser's clock
   rather than NTP, and the status line shows "Web browser" in place of an IP address.
 
@@ -344,12 +382,15 @@ weren't linked here. From 7.0, libc++ stops including some headers indirectly, w
 - **No UDP,** so the DX Cluster pane's WSJT-X and other UDP spot sources don't work.
 - **No Live Web:** a page can't listen on ports. The RESTful API works through `devserver.py`
   (see above), but Live Web, which uses its own WebSocket server, doesn't.
-- **No hardware:** I2C/GPIO sensors aren't available.
+- **No hardware:** I2C/GPIO sensors, a serial (NMEA) GPS and the KX3's GPIO link aren't available;
+  a GPS works through gpsd.
+- **gpsd gives the location, not the time:** the build's `NO_NTP` setting makes HamClock always take
+  the time from the computer's clock, so Setup's "use gpsd for time" has no effect.
 - **No system controls:** upgrade, Reboot/Shutdown computer and Restart/Exit/Factory reset
   HamClock are left out of the menus. Reload the page to restart; clear the site's data to reset.
   Restarts HamClock makes itself, such as restoring a saved configuration, work.
-- **Local devices through the relay are untested:** rigctld, rotctld, flrig and gpsd usually run on
-  your own computer or network, which the relay only reaches with `--tcp-allow`.
+- **Hidden tabs pause:** see Run above. Keep Screen On helps a HamClock display, but a tab hidden
+  behind others can still be paused.
 - **Safari** may report that a pop-up was blocked when HamClock opens a link. Clicking the
   address bar again opens the page.
 
