@@ -225,7 +225,7 @@ def check_spot(on, dx0):
                 spots.append((float(f[0]), f[3] if len(f) >= 10 else ''))
             except (ValueError, IndexError):
                 pass
-        ctl(clear=1)
+        ctl(clear='rig,flrig')
         rest_ok(f'/set_touch?x={PANE_X0[p] + 60}&y=52')        # the first spot in the list
 
         def tuned(s):
@@ -288,12 +288,12 @@ def check_rotator(avoid=(), connected_before=False):
             # the arrows: release Stop (HamClock then sends the rotator to its last target), let it
             # get there, then the big clockwise arrow moves the target 20 degrees on
             x0 = PANE_X0[p]
-            ctl(clear=1)
+            ctl(clear='rot')
             if st[0] == 'stopped':
                 rest_ok(f'/set_touch?x={x0 + 44}&y=135')
             aim = wait_for(set_pos_az, 4) or ctl('rot')['az']
             wait_for(lambda: abs(ctl('rot')['az'] - aim) < 0.1, 40)
-            ctl(clear=1)
+            ctl(clear='rot')
             rest_ok(f'/set_touch?x={x0 + 115}&y=74')
             want = (aim + 20) % 360
             got = wait_for(set_pos_az, 6)

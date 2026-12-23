@@ -36,7 +36,8 @@ THE CONTROL PORT (4599, for you, not HamClock)
     curl -X POST 'localhost:4599/set?gps_offset=3600'        GPS time an hour ahead of the computer
     curl -X POST 'localhost:4599/set?vfo=1'                  answer as rigctld started with --vfo;
                                                              HamClock sees it when it next connects
-    curl -X POST 'localhost:4599/set?clear=1'                forget the recent commands
+    curl -X POST 'localhost:4599/set?clear=1'                forget the recent commands (clear=rig,flrig:
+                                                             only those stand-ins')
 
   Watch it change (macOS: brew install watch):
     watch -n1 "curl -s localhost:4599/rig"
@@ -69,7 +70,7 @@ CHECKING IT ALL AT ONCE
         starts these stand-ins and checks each of HamClock's links through its RESTful API, putting
         your panes back afterwards; see the top of that file for what to set in Setup.
 """
-import argparse, json, re, socketserver, sys, threading, time
+import argparse, json, re, socketserver, sys, threading, time, urllib.parse
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -271,7 +272,8 @@ SETTABLE = {
     'rot_az': 'rotator azimuth, degrees', 'rot_el': 'rotator elevation, degrees',
     'gps_lat': 'GPS latitude, degrees north', 'gps_lon': 'GPS longitude, degrees east',
     'gps_offset': 'GPS time minus the computer\'s, seconds',
-    'vfo': '1 to answer as rigctld --vfo, 0 not', 'clear': '1 to forget the recent commands',
+    'vfo': '1 to answer as rigctld --vfo, 0 not',
+    'clear': "1 to forget all the recent commands, or some stand-ins' as rig,flrig,rot,gpsd",
 }
 
 
@@ -298,7 +300,7 @@ class Control(BaseHTTPRequestHandler):
                 self.reply({'error': f'no {dev!r}: try /, /rig, /flrig, /rot or /gpsd'}, 404)
 
     def do_POST(self):
-        q = dict(p.split('=', 1) for p in self.path.partition('?')[2].split('&') if '=' in p)
+        q = dict(urllib.parse.parse_qsl(self.path.partition('?')[2]))
         unknown = [k for k in q if k not in SETTABLE]
         if self.path.split('?')[0] != '/set' or unknown or not q:
             self.reply({'error': f'unknown: {", ".join(unknown)}' if unknown else 'POST /set?name=value',
@@ -307,12 +309,17 @@ class Control(BaseHTTPRequestHandler):
         v, bad = {}, []                         # check every value before changing anything
         for k in q:
             try:
-                v[k] = (q[k].upper() if k == 'mode' else int(float(q[k])) if k in ('ptt', 'freq', 'vfo', 'clear')
-                        else float(q[k]))
+                if k == 'clear':
+                    v[k] = list(state) if q[k] in ('1', 'all') else q[k].split(',')
+                    if not set(v[k]) <= set(state):
+                        raise ValueError
+                else:
+                    v[k] = (q[k].upper() if k == 'mode' else int(float(q[k])) if k in ('ptt', 'freq', 'vfo')
+                            else float(q[k]))
             except ValueError:
                 bad.append(f'{k}={q[k]}')
         if bad:
-            self.reply({'error': 'not a number: ' + ', '.join(bad), 'can set': SETTABLE}, 400)
+            self.reply({'error': 'not understood: ' + ', '.join(bad), 'can set': SETTABLE}, 400)
             return
         with lock:
             for k, dev, sk in (('ptt', 'rig', 'ptt'), ('ptt', 'flrig', 'ptt'), ('freq', 'rig', 'freq'),
@@ -325,9 +332,8 @@ class Control(BaseHTTPRequestHandler):
                 state['rot']['target'] = None           # moved by hand: stop going where HamClock said
             if 'vfo' in v:
                 state['rig']['vfo_opt'] = v['vfo'] == 1
-            if v.get('clear') == 1:
-                for d in state.values():
-                    d['cmds'] = []
+            for d in v.get('clear', []):
+                state[d]['cmds'] = []
         print(f'{time.strftime("%H:%M:%S")} set   {q}', flush=True)
         self.reply({'ok': True, 'set': q})
 
