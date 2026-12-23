@@ -36,6 +36,8 @@ that isn't set up for development, or keeping it in a tab next to other work all
   and stop HamClock, and see its output. Its HamClock menu opens HamClock's upload pages and the
   RESTful API's settings.
 - `windows/`: the Microsoft Store package: its manifest, icons, build script and test.
+- `test/standins.py`: stand-ins for rigctld, rotctld, flrig and gpsd, to try HamClock's rig,
+  rotator and GPS links without the hardware (any HamClock, not only this build).
 - `build/`: build output, ignored by git.
 
 ## Download and Run
@@ -95,6 +97,8 @@ sets DE's location. `devserver.py` reaches them on this computer or your network
 ports (4532, 4533, 12345 and 2947). For one on another port, or anything else on your network such
 as a DX cluster node, add its `host:port`, as entered in Setup, in the launcher's **HamClock** menu,
 **Local Devices** (or with `--tcp-allow`); the launcher's output says so when the relay refuses one.
+To try them without a radio, rotator or GPS, `python3 wasm/test/standins.py` stands in for all four
+and shows what HamClock sends them; `--help` has examples, such as keying the radio.
 
 Settings are kept in the browser (IndexedDB), per browser and per address, so they survive
 reloads and restarts. HamClock runs in one tab at a time: a second tab waits until the first is
