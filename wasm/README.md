@@ -37,7 +37,8 @@ that isn't set up for development, or keeping it in a tab next to other work all
   RESTful API's settings.
 - `windows/`: the Microsoft Store package: its manifest, icons, build script and test.
 - `test/standins.py`: stand-ins for rigctld, rotctld, flrig and gpsd, to try HamClock's rig,
-  rotator and GPS links without the hardware (any HamClock, not only this build).
+  rotator and GPS links without the hardware (any HamClock, not only this build), and
+  `test/standins_check.py`, which checks each link against them through the RESTful API.
 - `build/`: build output, ignored by git.
 
 ## Download and Run
@@ -99,6 +100,8 @@ as a DX cluster node, add its `host:port`, as entered in Setup, in the launcher'
 **Local Devices** (or with `--tcp-allow`); the launcher's output says so when the relay refuses one.
 To try them without a radio, rotator or GPS, `python3 wasm/test/standins.py` stands in for all four
 and shows what HamClock sends them; `--help` has examples, such as keying the radio.
+`python3 wasm/test/standins_check.py` checks each link against them, PASS or FAIL, through the
+RESTful API, and puts your panes back afterwards; the top of the file says what to set in Setup.
 
 Settings are kept in the browser (IndexedDB), per browser and per address, so they survive
 reloads and restarts. HamClock runs in one tab at a time: a second tab waits until the first is

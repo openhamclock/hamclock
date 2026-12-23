@@ -58,6 +58,16 @@ MORE WAYS TO RUN IT
 
     python3 standins.py --no-flrig --no-gpsd
         only some of them, for example when the real flrig is already running on 12345.
+
+    python3 standins.py --gps 41.26,-95.94
+        start the GPS somewhere else than Chicago, such as where DE already is, so HamClock's DE
+        doesn't move when it follows gpsd.
+
+CHECKING IT ALL AT ONCE
+
+    python3 standins_check.py
+        starts these stand-ins and checks each of HamClock's links through its RESTful API, putting
+        your panes back afterwards; see the top of that file for what to set in Setup.
 """
 import argparse, json, re, socketserver, sys, threading, time
 from datetime import datetime, timezone
@@ -344,10 +354,17 @@ def main():
     ap.add_argument('--control', type=int, default=4599, metavar='PORT', help='control port (default 4599)')
     for opt, name in (('rig', 'rigctld'), ('rot', 'rotctld'), ('flrig', 'flrig'), ('gpsd', 'gpsd')):
         ap.add_argument(f'--no-{opt}', action='store_true', help=f'leave out the {name} stand-in')
+    ap.add_argument('--gps', metavar='LAT,LON', help='where the GPS starts (default 41.8781,-87.6298, Chicago)')
     ap.add_argument('--show-polls', action='store_true', help="also print HamClock's PTT and position polls")
     ap.add_argument('--log', metavar='FILE', help='append each command to FILE as a line of JSON')
     args = ap.parse_args()
     logf = open(args.log, 'a') if args.log else None
+    if args.gps:
+        try:
+            lat, lon = (float(v) for v in args.gps.split(','))
+        except ValueError:
+            sys.exit('--gps wants LAT,LON in degrees, such as 41.26,-95.94')
+        state['gpsd']['lat'], state['gpsd']['lon'] = lat, lon
 
     want = [('rigctld', 'rig', args.rig, TS, Rigctld, args.no_rig),
             ('rotctld', 'rot', args.rot, TS, Rotctld, args.no_rot),
