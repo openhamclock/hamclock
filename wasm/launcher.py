@@ -53,6 +53,7 @@ OPEN_NO_TAB = re.compile(r'^OPEN: no HamClock tab open to show (\S+)$')
 REST_PAGES = [('ADIF Log…', 'adif.html'), ('Hunted Parks…', 'parks.html'), ('Antennas…', 'antennas.html')]
 REST_SETTINGS = 'REST Server Settings…'
 LOCAL_DEVICES = 'Local Devices…'
+KEEP_AWAKE = 'Keep Screen On'
 LOCAL_INTRO = ("HamClock reaches rigctld, rotctld, flrig and gpsd on this computer or your network by "
                "itself, on their usual ports (4532, 4533, 12345 and 2947): just set them up in "
                "HamClock's Setup. Add anything else on this computer or your network here, one "
@@ -134,7 +135,7 @@ class Launcher:
                              custom=self.custom_value(), show_requests=self.show_requests.get(),
                              port=self.port, rest_on=self.rest_on.get(),
                              rest_port=self.rest_port_value(), rest_lan=self.rest_lan.get(),
-                             local_devices=self.devices)
+                             local_devices=self.devices, keep_awake=self.keep_awake.get())
         try:
             os.makedirs(os.path.dirname(settings_path()), exist_ok=True)
             with open(settings_path(), 'w') as f:
@@ -169,6 +170,11 @@ class Launcher:
         self.hcmenu.add_separator()
         self.hcmenu.add_command(label=REST_SETTINGS, command=self.rest_settings)
         self.hcmenu.add_command(label=LOCAL_DEVICES, command=self.local_devices)
+        # the tab asks the browser to keep the screen on while it shows: on unless turned off
+        self.hcmenu.add_separator()
+        self.keep_awake = tk.BooleanVar(value=self.settings.get('keep_awake', True))
+        self.hcmenu.add_checkbutton(label=KEEP_AWAKE, variable=self.keep_awake,
+                                    command=self.toggle_keep_awake)
         bar.add_cascade(label='HamClock', menu=self.hcmenu, underline=0)
 
         helpm = tk.Menu(bar, tearoff=False)
@@ -454,6 +460,16 @@ class Launcher:
         except OSError:
             pass
 
+    def toggle_keep_awake(self):
+        """HamClock > Keep Screen On: saved, and passed on at once if HamClock is running"""
+        self.save_settings()
+        if self.proc and self.state in ('starting', 'running'):
+            try:
+                self.proc.stdin.write(f"awake {'on' if self.keep_awake.get() else 'off'}\n")
+                self.proc.stdin.flush()
+            except OSError:
+                pass
+
     def copy_rest_address(self):
         if self.rest_url:
             self.root.clipboard_clear()
@@ -555,6 +571,8 @@ class Launcher:
             cmd += ['--rest-bind', '0.0.0.0']
         for d in self.devices:
             cmd += ['--tcp-allow', d]
+        if self.keep_awake.get():
+            cmd += ['--keep-screen-on']
         env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1')
         flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
         self.say(f'Starting HamClock {self.size.get()} with backend {self.hostport}')

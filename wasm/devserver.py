@@ -88,6 +88,8 @@ ap.add_argument('--show-hamclock-log', action='store_true',
                 help="print HamClock's own output, sent by the page, prefixed HC:")
 ap.add_argument('--exit-on-stdin-close', action='store_true',
                 help='stop cleanly when standard input closes (for a launcher running this)')
+ap.add_argument('--keep-screen-on', action='store_true',
+                help="ask the HamClock tab to keep the screen on while it's showing (Screen Wake Lock)")
 ap.add_argument('--launcher', action='store_true',
                 help='started by launcher.py: tell the page, so its notices say to restart from there')
 args = ap.parse_args()
@@ -197,14 +199,22 @@ def tcp_reaper():
     while True:
         time.sleep(10)
         now = time.time()
+        gone = {}
         with tcp_cond:
             for c in list(tcp_conns.values()):
                 if now - tcp_seen.get(c.sid, c.t0) > TCP_PAGE_GONE:
                     c.finish('closed: page went away')
                     del tcp_conns[c.id]
+                    gone.setdefault(c.sid, []).append(c.name)
             active_sids = {c.sid for c in tcp_conns.values()}
             for s in [k for k, ts in tcp_seen.items() if now - ts > TCP_PAGE_GONE and k not in active_sids]:
                 del tcp_seen[s]
+        for hosts in gone.values():
+            # a closed tab, or one the browser paused (hidden, or the computer slept): if paused,
+            # HamClock reconnects when it's back, and its first sends on the old ones get 410s
+            sys.stderr.write(f'TCP: a HamClock tab stopped polling for {TCP_PAGE_GONE} s (closed, or '
+                             f'paused by the browser), so its connections are closed: '
+                             f'{", ".join(hosts)}\n')
 
 
 def is_local(ip):
@@ -292,6 +302,19 @@ HAMCLOCK_PAGE_PATHS = OPEN_PAGES + ('get_adif.txt', 'set_adif', 'get_parks.txt',
                                     'get_antennas.txt', 'list_antennas.txt', 'set_antennas')
 open_seq = 0                            # counts requests to show a page, under events_lock
 open_page = ''
+keep_awake = args.keep_screen_on        # tell pages to keep the screen on; the launcher can change it
+awake_seq = 0                           # counts changes, under events_lock
+
+
+def set_keep_awake(on):
+    global keep_awake, awake_seq
+    with events_lock:
+        keep_awake = on
+        awake_seq += 1
+        n = events_open
+    print(f"AWAKE: {'keeping' if on else 'not keeping'} the screen on"
+          + ('' if n else ' (from when a HamClock tab opens)'), flush=True)
+
 
 def ask_to_open(page):
     """ask open HamClock tabs to show one of HamClock's pages in their overlay"""
@@ -323,7 +346,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # the TCP, REST, PAGE and HC lines say more, and polls would fill the log every 20 seconds
         quiet = self.path.startswith(('/tcp/', '/rest/')) or self.path in ('/events', '/log') or \
             self.is_hamclock_page()
-        if not (quiet and str(code).startswith('2')):
+        # 410 on /tcp/: a connection already closed, such as after the browser paused the tab;
+        # the TCP lines say so, and HamClock reconnects
+        if not (quiet and (str(code).startswith('2') or (str(code) == '410' and self.path.startswith('/tcp/')))):
             super().log_request(code, size)
 
     def guess_type(self, path):
@@ -564,8 +589,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         body = self.rfile.read(n)
         if self.not_our_page():
             return self.text(403, 'not from the HamClock page')
-        if args.show_hamclock_log:
-            for line in body.decode('utf-8', 'replace').splitlines():
+        for line in body.decode('utf-8', 'replace').splitlines():
+            if line.startswith('PAGE: '):           # the page's own notes, always
+                sys.stderr.write(line + '\n')
+            elif args.show_hamclock_log:
                 sys.stderr.write(f'HC: {line}\n')
         self.send_response(204)
         self.end_headers()
@@ -580,20 +607,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             events_open += 1
             n = events_open
         sys.stderr.write(f'PAGE connected ({n} open)\n')
+        def config():
+            c = json.dumps({'log': args.show_hamclock_log, 'build': build_id(),
+                            'launcher': args.launcher, 'awake': keep_awake})
+            self.wfile.write(f'event: config\ndata: {c}\n\n'.encode())
         try:
-            config = json.dumps({'log': args.show_hamclock_log, 'build': build_id(),
-                                 'launcher': args.launcher})
             self.wfile.write(b'retry: 2000\n: hello\n\n')      # reconnect every 2 s when lost
-            self.wfile.write(f'event: config\ndata: {config}\n\n'.encode())
-            last = time.time()
             with events_lock:
                 told_open = open_seq                    # only pages asked for from now on
+                told_awake = awake_seq
+            config()
+            last = time.time()
             while not stopping.wait(1):
                 with events_lock:
-                    seq, page = open_seq, open_page
+                    seq, page, aseq = open_seq, open_page, awake_seq
                 if seq != told_open:                    # the launcher asked to show one of HamClock's pages
                     told_open = seq
                     self.wfile.write(f'event: open\ndata: {page}\n\n'.encode())
+                if aseq != told_awake:                  # Keep Screen On changed in the launcher
+                    told_awake = aseq
+                    config()
                 # pages never send on this connection, so anything readable is the tab hanging up
                 if select.select([self.connection], [], [], 0)[0] and \
                         not self.connection.recv(1, socket.MSG_PEEK):
@@ -854,12 +887,15 @@ for sig in ('SIGTERM', 'SIGHUP'):           # a signal from a launcher, or the t
 if args.exit_on_stdin_close:
     # a launcher stops us by closing our input: works the same on every system, and if the launcher
     # dies, so do we, instead of keeping the port busy
-    # it may also ask the HamClock tab to show one of HamClock's pages, with a line "open adif.html"
+    # it may also ask the HamClock tab to show one of HamClock's pages, with a line "open adif.html",
+    # and turn Keep Screen On on or off, with "awake on" or "awake off"
     def watch_stdin():
         for line in sys.stdin.buffer:
             cmd, _, rest = line.decode('utf-8', 'replace').strip().partition(' ')
             if cmd == 'open':
                 ask_to_open(rest.strip())
+            elif cmd == 'awake':
+                set_keep_awake(rest.strip() == 'on')
         server.shutdown()
     threading.Thread(target=watch_stdin, daemon=True).start()
 print(f'HamClock: http://localhost:{args.port}/   (listening on {args.bind}:{args.port})', flush=True)
