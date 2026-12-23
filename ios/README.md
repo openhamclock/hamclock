@@ -28,12 +28,15 @@ What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
 - iOS forbids `system()`, `popen()`, `fork()` and `exec*()`; they fail cleanly (`Engine/hc_ios_prefix.h`).
 - HTTPS goes through `URLSession` instead of `curl` (`platform_connect_http`).
 - Links open in Safari; paste reads the iOS clipboard.
+- Pinched in, one finger moves the view instead of reaching HamClock (`test/pinch_pan_test.py`).
 - HamClock's servers (ports 8081, 8082 and 8080, or others if those are taken) can be reached from this
   device only, until you turn LAN access on; then from private addresses on your own network too
   (`Engine/hc_ios_sockets.cpp`). They stop while the app is in the background. When the app returns and
   the server is gone, it restarts HamClock.
 - The device's location becomes HamClock's DE each time the app opens, if you allow it.
 - No self-upgrade and no reboot or shutdown menu items (App Store rules). HamClock's Restart and Exit work.
+- "Big dialogs?" in Setup starts as Yes.
+- The log and settings are never sent to the backend: no Post diagnostics (`NO_POST_DIAGS`).
 - The screen stays on while the app is open. iOS pauses the app in the background.
 
 ## Apple Watch
@@ -153,5 +156,5 @@ xcodegen generate && open HamClock.xcodeproj
 - Apple Watch: never run on a real watch, nor uploaded. The `testflight` job archives unsigned, which leaves out
   the app group, so the complication would only say "Open HamClock".
 - Not yet run on a real device: expect a round or two of fixes after the first TestFlight build.
-- Before an App Store release: the privacy details there must say that location is sent to the backend
-  server for weather (`wx.cpp`).
+- Before an App Store release: App Privacy in App Store Connect must list the same data as
+  `HamClock/PrivacyInfo.xcprivacy`.

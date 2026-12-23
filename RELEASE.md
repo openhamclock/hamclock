@@ -91,7 +91,7 @@ gh workflow run
 | `push_amazon_appstore` | choice (`true`, `false`) | `true` | When `true`, uploads the Android APK and Vega OS package (`.vpkg`) to the Amazon Appstore. |
 | `build_vega` | choice (`true`, `false`) | `true` | When `true`, builds the Vega OS (Fire TV) package (`.vpkg`) and attaches it to the GitHub release. A Vega build failure doesn't stop the release. |
 | `build_vega_aarch64` | choice (`false`, `true`) | `false` | When `true`, also builds the Vega aarch64 package. No arm64 Vega device is known, so only armv7 is built by default. Both arches can share one build number, so aarch64 can be added later. |
-| `build_wasm` | choice (`true`, `false`) | `true` | When `true`, builds and strips all four WebAssembly browser sizes and attaches `hamclock-wasm-<tag>.zip` to the GitHub release. A Wasm build failure doesn't stop the release. |
+| `build_wasm` | choice (`true`, `false`) | `true` | When `true`, builds and strips all four WebAssembly browser sizes and attaches `hamclock-wasm-<tag>.zip` to the GitHub release. Stable tags also get a Microsoft Store package, if its variables are set (section 3). A Wasm build failure doesn't stop the release. |
 | `amazon_submit_for_review` | choice (`false`, `true`, `auto`) | `false` | When `false`, the upload is left as a draft upcoming version (`--skip-commit`), so DRM can be set in the console before submitting by hand. `true` submits directly for review. `auto` submits stable tags directly for review and leaves beta tags as a draft for Live App Testing (LAT). |
 
 ### Monitoring the Workflow
@@ -190,6 +190,29 @@ The release workflow requires secrets for Android code signing and Docker Hub pu
 | `AMAZON_APPSTORE_CLIENT_SECRET` | Amazon Upload | Client Secret from the Amazon Appstore API Access Security Profile. |
 | `AMAZON_APPSTORE_APP_ID` | Amazon Upload | App ID of the application in the Amazon Developer Console. |
 
+### Microsoft Store Variables
+
+The Store package is built only when these repository **variables** (not secrets) are set. Copy the values
+exactly from Partner Center, under the app's **Product identity** page:
+
+| Variable | Partner Center value |
+|---|---|
+| `MSIX_IDENTITY` | Package/Identity/Name |
+| `MSIX_PUBLISHER` | Package/Identity/Publisher (`CN=...`) |
+| `MSIX_PUBLISHER_NAME` | Package/Properties/PublisherDisplayName |
+| `MSIX_DISPLAY_NAME` | The app name reserved in the Store |
+
+```bash
+gh variable set MSIX_IDENTITY --body "<value>"
+```
+
+To make the package without a release, run the **Build Wasm** workflow by hand with a version; it saves the
+same `HamClock-msix` artifact:
+
+```bash
+gh workflow run wasm.yml -f version=4.35.0
+```
+
 ### Inspecting and Managing Secrets via CLI
 
 ```bash
@@ -207,7 +230,7 @@ base64 -w 0 path/to/release.keystore | gh secret set ANDROID_KEYSTORE_BASE64
 
 ## 4. Pipeline Jobs & Artifacts
 
-The release workflow executes two jobs sequentially: `release` followed by `docker` (ensuring Docker images are only built and pushed if the release succeeds).
+The release workflow runs `release`, then `docker` and `msix` (ensuring Docker images are only built and pushed if the release succeeds).
 
 ### Job 1: `release`
 
@@ -258,6 +281,7 @@ The release workflow executes two jobs sequentially: `release` followed by `dock
      - `dist/org.openhamclock*.apk`
      - `dist/org.openhamclock*.aab`
      - `dist/org.openhamclock.hamclock-$TAG-vega-armv7.vpkg` (and `-vega-aarch64.vpkg` if built)
+     - `dist/hamclock-wasm-$TAG.zip` (unless `build_wasm=false`)
 
 ### Job 2: `docker` *(Optional - enabled by default)*
 
@@ -266,6 +290,11 @@ The release workflow executes two jobs sequentially: `release` followed by `dock
 1. Sets up Docker Buildx and QEMU.
 2. Logs in to Docker Hub using `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
 3. Runs `./docker/build-image.sh -m` to build and push multi-platform images (`linux/amd64`, `linux/arm64`) tagged as `komacke/hamclock:$TAG` (and `latest` for stable releases).
+
+### Job 3: `msix` *(Stable tags, once the Store variables are set)*
+
+Packs the WebAssembly build, its launcher and Python into `HamClock-<version>.msix` on a Windows runner and keeps
+it as the workflow artifact `HamClock-msix`. It isn't a release asset because it's unsigned until the Store signs it.
 
 ---
 
@@ -284,6 +313,7 @@ The release workflow executes two jobs sequentially: `release` followed by `dock
   - **If Beta:** Open App $\rightarrow$ **Live App Testing** $\rightarrow$ **Start a new test** $\rightarrow$ **Copy from upcoming version** $\rightarrow$ select testers and start test.
   - **If Stable:** The upload is a draft by default: set DRM on the upcoming version, then submit it for review to become the Current Version. (With `amazon_submit_for_review=true` or `auto`, verify it shows as "Submitted for review".)
 - [ ] **Vega OS (Fire TV):** Check that the release has `org.openhamclock.hamclock-<tag>-vega-armv7.vpkg` (a failed Vega build doesn't fail the run). Submit it manually in the Amazon Developer Console (Vega app `org.openhamclock.hamclock`). The build number (git commit count) must be higher than the last submitted one.
+- [ ] **Microsoft Store (stable only):** Download the `HamClock-msix` artifact from the workflow run and unzip it. In [Partner Center](https://partner.microsoft.com/dashboard), start an update of the app, upload the `.msix` and submit it. The Store signs it.
 
 ---
 

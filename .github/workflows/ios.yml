@@ -157,6 +157,10 @@ jobs:
               echo "$device $way: drawn $got wide"
               [ "$got" = $want ] || { echo "::error::expected $want"; exit 1; }
               xcrun simctl io "$udid" screenshot "$device-$way.png"
+              # the lock menu, as a big dialog
+              curl -fsS "http://127.0.0.1:8080/set_touch?x=222&y=126"
+              sleep 5
+              xcrun simctl io "$udid" screenshot "$device-$way-menu.png"
               xcrun simctl terminate "$udid" "$HC_BUNDLE_ID"
             done
             if [ "$device" = iPhone ]; then

@@ -2,6 +2,8 @@
  * - HTTP/HTTPS over Emscripten's synchronous Fetch API (legal because HamClock runs in a Web
  *   Worker under -sPROXY_TO_PTHREAD).
  * - Other TCP ports via the page server's HTTP/long-poll TCP relay (HC_TCP_BASE).
+ * - The server side of a RESTful request collected by WiFiServer_wasm.cpp: reads give the request,
+ *   writes collect the reply, and stop() sends it back.
  */
 
 #include <atomic>
@@ -22,6 +24,7 @@
 #include <emscripten/fetch.h>
 
 #include "WiFiClient.h"
+#include "rest_wasm.h"
 
 struct WiFiClient::Impl {
     bool isHttp = false;                    // virtual HTTP connection
@@ -37,6 +40,10 @@ struct WiFiClient::Impl {
     // other ports: a TCP connection through the page server's relay, if it has one
     int relayId = 0;                        // the relay's connection id, 0 if none
     unsigned relayGen = 0;                  // which use of that id is ours
+
+    // a RESTful request: resp holds the request, req collects the reply
+    int restId = 0;                         // the request's id, 0 if not one
+    bool replied = false;                   // reply sent (copies of this client share it)
 };
 
 static std::atomic<int> wasm_next_fd{100000}; // fake fds for virtual connections, never passed to libc
@@ -492,6 +499,21 @@ void WiFiClient::relayStop()
 
 bool WiFiClient::wasmConnectCommand (const char *command)
 {
+    // WiFiServer_wasm.cpp attaching this client to a RESTful request
+    if (strncmp (command, REST_CONNECT_PREFIX, strlen(REST_CONNECT_PREFIX)) == 0) {
+        stop();
+        auto impl = std::make_shared<Impl>();
+        impl->restId = atoi (command + strlen(REST_CONNECT_PREFIX));
+        std::string req;
+        if (impl->restId <= 0 || !restTakeRequest (impl->restId, req))
+            return (false);
+        impl->resp.assign (req.begin(), req.end());
+        m_impl = impl;
+        socket = wasm_next_fd++;
+        n_peek = next_peek = 0;
+        return (true);
+    }
+
     // no processes in a browser: take the URL and any -A user agent and -H headers (eg an API
     // key) from the curl command and fetch it directly. curl prints only the body, so deliver
     // it without headers.
@@ -573,6 +595,17 @@ bool WiFiClient::wasmStop()
 {
     if (!m_impl)
         return (false);
+    if (m_impl->restId) {
+        if (!m_impl->replied) {
+            m_impl->replied = true;
+            restSendReply (m_impl->restId, m_impl->req);
+        }
+        m_impl.reset();
+        socket = -1;
+        n_peek = 0;
+        next_peek = 0;
+        return (true);
+    }
     if (m_impl->relayId) {
         relayStop();
         m_impl.reset();
@@ -595,6 +628,21 @@ bool WiFiClient::wasmAvailable (int pending_ms, int *avail_out)
 {
     if (!m_impl)
         return (false);
+    if (m_impl->restId) {
+        // the whole request arrived at once: what's left, else nothing more for now. unlike EOF on
+        // a socket, don't stop: the connection stays open for the reply
+        *avail_out = 0;
+        if (m_impl->resp_pos < m_impl->resp.size()) {
+            size_t avail = m_impl->resp.size() - m_impl->resp_pos;
+            int n = avail > sizeof(peek) ? (int)sizeof(peek) : (int)avail;
+            memcpy (peek, m_impl->resp.data() + m_impl->resp_pos, n);
+            m_impl->resp_pos += n;
+            n_peek = n;
+            next_peek = 0;
+            *avail_out = 1;
+        }
+        return (true);
+    }
     if (m_impl->relayId) {
         *avail_out = relayAvailable (pending_ms);
         return (true);
@@ -626,6 +674,11 @@ bool WiFiClient::wasmWrite (const uint8_t *buf, int n, int *written_out)
 {
     if (!m_impl)
         return (false);
+    if (m_impl->restId) {
+        m_impl->req.append ((const char *) buf, n);
+        *written_out = n;
+        return (true);
+    }
     if (m_impl->relayId) {
         std::string resp;
         int status = relayRequest ("POST", "send", "id=" + std::to_string (m_impl->relayId), buf, n, &resp);

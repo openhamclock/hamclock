@@ -4791,6 +4791,7 @@ static bool doWiFiUpdate (WiFiClient &client, char *unused_line, size_t line_len
 #endif
 }
 
+#if !defined(NO_POST_DIAGS)
 /* post diagnostics file
  */
 static bool doWiFiPostDiags (WiFiClient &client, char *unused_line, size_t line_len)
@@ -4808,6 +4809,7 @@ static bool doWiFiPostDiags (WiFiClient &client, char *unused_line, size_t line_
 
     return (true);
 }
+#endif
 
 /* set locked mode on or off
  */
@@ -5266,7 +5268,9 @@ static const CmdTble command_table[] = {
     { "set_touch?",         setWiFiTouch,          "x=X&y=Y" },
     { "set_voacap?",        setWiFiVOACAP,         "band=X&power=W&tz=DE|UTC&mode=X&map=X&TOA=X" },
     { "exit ",              doWiFiExit,            "exit HamClock" },
+#if !defined(NO_POST_DIAGS)
     { "postDiags ",         doWiFiPostDiags,       "post diagnostic logs and configuration settings" },
+#endif
     { "restart ",           doWiFiReboot,          "restart HamClock" },
     { "updateVersion ",     doWiFiUpdate,          "update to latest version"},
 

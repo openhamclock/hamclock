@@ -73,6 +73,16 @@ class HamClockViewController: UIViewController, WKNavigationDelegate, WKUIDelega
         document.body.style.backgroundColor = '#000';
         document.body.style.margin = '0';
         document.body.style.padding = '0';
+
+        // the live page keeps one-finger touches for HamClock (touch-action: pinch-zoom), so once pinched in
+        // the view could not move: then let one finger move it. Touches that move the view are not taps.
+        (function () {
+            var vv = window.visualViewport, cvs = document.getElementById('hamclock-cvs');
+            if (!vv || !cvs) return;
+            function fit() { cvs.style.touchAction = vv.scale > 1.01 ? 'pan-x pan-y pinch-zoom' : 'pinch-zoom'; }
+            vv.addEventListener('resize', fit);
+            fit();
+        })();
         """
         let script = WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
         config.userContentController.addUserScript(script)
