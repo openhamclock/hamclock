@@ -81,6 +81,10 @@
 //                         takes on its own port (HamClock can't listen on one in a browser):
 //     '/rest'             as devserver.py provides (--rest-port); off if the server has none
 //     ''                  no RESTful API
+//   DEFAULT_UDP_BASE      where HamClock has this page's server listen for the DX Cluster pane's
+//                         UDP spots (WSJT-X, JTDX, loggers), as a page can't open a UDP socket:
+//     '/udp'              as devserver.py provides
+//     ''                  none: UDP spots don't arrive
 //   DEFAULT_EVENTS        a Server-Sent Events stream from this page's server, used only to tell
 //                         when the server has stopped:
 //     '/events'           as devserver.py provides; turns itself off if the server has none
@@ -90,12 +94,16 @@ const DEFAULT_BACKEND_BASE = '/ohb';
 const DEFAULT_XHTTP_BASE = '/xhttp';
 const DEFAULT_TCP_BASE = '/tcp';
 const DEFAULT_REST_BASE = '/rest';
+const DEFAULT_UDP_BASE = '/udp';
 const DEFAULT_EVENTS = '/events';
 
 // All overridable in the URL: ?b=host:port  ?backend=/ohb|/|https://host  ?xhttp=/xhttp|(empty)
-//                              ?tcp=/tcp|(empty)  ?rest=/rest|(empty)  ?events=/events|(empty)
+//                              ?tcp=/tcp|(empty)  ?rest=/rest|(empty)  ?udp=/udp|(empty)
+//                              ?events=/events|(empty)
 //                              ?args=extra+hamclock+args
 //                              ?open=adif.html|parks.html|antennas.html  (show it once HamClock runs)
+//                              ?awake=1  (keep the screen on while this tab shows, as the launcher's
+//                                         Keep Screen On does through the server)
 const params = new URLSearchParams(location.search);
 const BACKEND_HOST = params.get('b') || DEFAULT_BACKEND_HOST;
 let BACKEND_BASE = params.get('backend') || DEFAULT_BACKEND_BASE;
@@ -104,6 +112,7 @@ BACKEND_BASE = BACKEND_BASE.replace(/\/+$/, '');
 const XHTTP_BASE = (params.has('xhttp') ? params.get('xhttp') : DEFAULT_XHTTP_BASE).replace(/\/+$/, '');
 const TCP_BASE = (params.has('tcp') ? params.get('tcp') : DEFAULT_TCP_BASE).replace(/\/+$/, '');
 const REST_BASE = (params.has('rest') ? params.get('rest') : DEFAULT_REST_BASE).replace(/\/+$/, '');
+const UDP_BASE = (params.has('udp') ? params.get('udp') : DEFAULT_UDP_BASE).replace(/\/+$/, '');
 const EVENTS = params.has('events') ? params.get('events') : DEFAULT_EVENTS;
 const APPDIR = '/home/web_user/.hamclock';
 // HamClock's own pages this page shows in its overlay when the launcher asks (see showHamClockPage)
@@ -140,6 +149,7 @@ var Module = {
     if (XHTTP_BASE) Module.ENV.HC_XHTTP_BASE = XHTTP_BASE;
     if (TCP_BASE) Module.ENV.HC_TCP_BASE = TCP_BASE;
     if (REST_BASE) Module.ENV.HC_REST_BASE = REST_BASE;
+    Module.ENV.HC_UDP_BASE = UDP_BASE || '-';     // '-': none, so devserver.py isn't asked
   }],
   onRuntimeInitialized: () => {
     // persist ~/.hamclock (settings "EEPROM", cached maps) in IndexedDB
@@ -454,24 +464,100 @@ function hideNotice() { $('notice').style.display = 'none'; }
 // a second so it appears alongside the server's own log. While the server is away, keep the most
 // recent lines and send them when it's back.
 const LOG_KEEP = 500;
+// The page's own notes ("PAGE: ...", such as that the browser paused the tab) go the same way,
+// whether or not the server wants HamClock's output, as long as it has /events and /log.
 let logOn = null;                 // null until the server says; false: don't keep anything
-let logLines = [], logSending = false;
+let serverLogs = false;           // the server has said hello on /events, so it takes /log
+let logLines = [], noteLines = [], logSending = false;
 function hcLog(t) {
   if (logOn === false) return;
   logLines.push(t);
   if (logLines.length > LOG_KEEP) logLines.splice(0, logLines.length - LOG_KEEP);
 }
+function pageNote(t) {
+  console.log(t);
+  noteLines.push('PAGE: ' + t);
+  if (noteLines.length > 50) noteLines.splice(0, noteLines.length - 50);
+}
 setInterval(() => {
-  if (!logOn || logSending || !logLines.length) return;
-  const batch = logLines;
-  logLines = [];
+  if (!serverLogs || logSending || !(noteLines.length || (logOn && logLines.length))) return;
+  const notes = noteLines, lines = logOn ? logLines : [];
+  noteLines = [];
+  if (logOn) logLines = [];
   logSending = true;
-  fetch('/log', { method: 'POST', body: batch.join('\n'),
+  fetch('/log', { method: 'POST', body: notes.concat(lines).join('\n'),
                   headers: { 'X-HamClock-Proxy': '1', 'Content-Type': 'text/plain' } })
     .then((r) => { if (!r.ok) throw new Error(r.status); })
-    .catch(() => { logLines = batch.concat(logLines).slice(-LOG_KEEP); })
+    .catch(() => {
+      noteLines = notes.concat(noteLines).slice(-50);
+      if (logOn) logLines = lines.concat(logLines).slice(-LOG_KEEP);
+    })
     .finally(() => { logSending = false; });
 }, 1000);
+
+// ---- paused by the browser --------------------------------------------------------------------
+// A browser may freeze a hidden tab, and everything stops while the computer sleeps: HamClock's
+// threads included. HamClock catches up by itself when it's back, and devserver.py closes the
+// relay connections of a page that stops polling, so the panes reconnect. Say how long it was, so
+// a gap in the output, and "PTT query failed" and the like just after, make sense. Hidden tabs'
+// timers can be held to one a minute without a freeze, so only longer gaps count.
+let lastTick = Date.now();
+function checkPaused() {
+  const now = Date.now(), gap = now - lastTick;
+  lastTick = now;
+  if (!running || gap < 90000) return;
+  const m = Math.round(gap / 60000);
+  const how = gap < 120000 ? `${Math.round(gap / 1000)} s` : m < 120 ? `${m} min`
+            : `${Math.floor(m / 60)} h ${m % 60} min`;
+  pageNote(`the browser paused this HamClock tab for ${how} (it was hidden, or the computer slept); ` +
+           'HamClock is catching up');
+}
+setInterval(checkPaused, 5000);
+document.addEventListener('resume', checkPaused);              // Chrome, after freezing a tab
+document.addEventListener('visibilitychange', () => { checkPaused(); updateWakeLock(); });
+
+// ---- keep the screen on -----------------------------------------------------------------------
+// For a HamClock display: a Screen Wake Lock stops the screen saver and display sleep while this
+// tab shows, which is often what lets the browser pause it. Browsers drop the lock whenever the
+// tab is hidden, so take it again each time it shows. Wanted through the launcher's Keep Screen
+// On (the server says so on /events) or ?awake=1. Only at localhost or https.
+let keepAwake = params.get('awake') === '1', wakeLock = null, wakeAsking = false;
+let wakeSaid = '', wakeRetryOnTap = false;
+function wakeNote(t) {
+  if (t !== wakeSaid) pageNote(t);
+  wakeSaid = t;
+}
+async function updateWakeLock() {
+  if (!keepAwake) {
+    if (wakeLock) {
+      wakeLock.release().catch(() => {});
+      wakeLock = null;
+      wakeNote('no longer keeping the screen on');
+    }
+    return;
+  }
+  if (wakeLock || wakeAsking || document.visibilityState !== 'visible') return;
+  if (!window.isSecureContext)
+    return wakeNote(`can't keep the screen on: browsers allow that only for a page at localhost ` +
+                    `or https, and this one is at ${location.host}`);
+  if (!navigator.wakeLock)
+    return wakeNote(`can't keep the screen on: this browser doesn't offer it`);
+  wakeAsking = true;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+    wakeRetryOnTap = false;
+    wakeNote('keeping the screen on while this tab is showing');
+  } catch (e) {
+    wakeRetryOnTap = true;                 // some browsers want a click or key on the page first
+    wakeNote(`the browser didn't keep the screen on (${e.name}); trying again on the next click`);
+  } finally {
+    wakeAsking = false;
+  }
+  if (!keepAwake && wakeLock) updateWakeLock();             // turned off while asking
+}
+for (const ev of ['pointerdown', 'keydown'])
+  window.addEventListener(ev, () => { if (wakeRetryOnTap) updateWakeLock(); }, true);
 
 // ---- watch this page's server ---------------------------------------------------------------
 // The server sends "stopped" before it exits on purpose; a dropped connection without it means
@@ -496,9 +582,14 @@ function watchServer() {
     es.addEventListener('config', (e) => {
       let c = {};
       try { c = JSON.parse(e.data); } catch (err) {}
+      serverLogs = true;
       logOn = !!c.log;
-      startedBy = c.launcher ? 'launcher' : 'terminal';
       if (!logOn) logLines = [];
+      if ('awake' in c && params.get('awake') !== '1') {    // the launcher's Keep Screen On
+        keepAwake = !!c.awake;
+        updateWakeLock();
+      }
+      startedBy = c.launcher ? 'launcher' : 'terminal';
       if (c.build && build && c.build !== build) {
         console.log('the server has a different HamClock build: reloading');
         if (running) Module.FS.syncfs(false, () => location.reload());
@@ -542,6 +633,7 @@ function startHamClock() {
   script.src = 'hamclock.js';
   document.body.appendChild(script);
   watchServer();
+  updateWakeLock();
   return new Promise(() => {});                           // hold the lock for the page's life
 }
 if (navigator.locks) {
