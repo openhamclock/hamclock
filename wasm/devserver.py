@@ -34,6 +34,16 @@ HamClock's threads) require, plus five same-origin routes for the page:
             byte counts and why a connection ended are logged, never what was sent, so logins
             and passwords stay out of the log.
 
+/udp/...    UDP for HamClock's DX Cluster pane, which can listen for spots that WSJT-X, JTDX and
+            some loggers send as UDP packets, on a port or a multicast group, as set in its Setup
+            (Cluster? Yes, UDP? Yes). The page opens a socket with POST /udp/open (port, and group
+            for multicast), collects what arrives with GET /udp/next (a long poll; each packet
+            comes as a 4-byte length, the sender's IPv4 address, then the packet) and closes it
+            with POST /udp/close. A plain port takes packets from this computer only unless
+            --udp-lan (the launcher's Local Devices); a multicast group is joined for the whole
+            network, as natively. Same page-only checks as /tcp/; sockets close when the page
+            stops polling for a minute. Packets are never logged.
+
 /events     a Server-Sent Events stream each open page keeps connected, so the page can tell
             when this server has stopped and say so. On Ctrl-C or SIGTERM the server sends each
             page a "stopped" event before it exits; if it vanishes without one, the page notices
@@ -60,8 +70,9 @@ launcher asks for one by writing "open adif.html" to this server's input; the pa
 Listens on 127.0.0.1 only unless --bind says otherwise. Browsers only run the page from
 localhost or over HTTPS anyway, so other machines can't use a plain-HTTP server like this one.
 """
-import argparse, http.server, ipaddress, json, os, re, select, signal, socket, socketserver, sys, \
-    threading, time, urllib.parse, urllib.request, urllib.error
+import argparse, errno, http.client, http.server, ipaddress, json, os, re, select, signal, socket, socketserver, \
+    struct, sys, threading, time, urllib.parse, urllib.request, urllib.error
+from collections import deque
 
 ap = argparse.ArgumentParser(description='HamClock WebAssembly development server')
 ap.add_argument('--port', type=int, default=8000)
@@ -78,6 +89,9 @@ ap.add_argument('--allow-host', action='append', default=[], metavar='NAME:PORT'
 ap.add_argument('--tcp-allow', action='append', default=[], metavar='HOST:PORT',
                 help='also let /tcp/ reach HOST:PORT, even a private address or port under 1024')
 ap.add_argument('--no-tcp', action='store_true', help='turn the /tcp/ relay off')
+ap.add_argument('--no-udp', action='store_true', help="turn /udp/ off (the DX Cluster pane's UDP spots)")
+ap.add_argument('--udp-lan', action='store_true',
+                help='take UDP spots on a plain port from other computers too, not only this one')
 ap.add_argument('--tcp-upstream', action='append', default=[], metavar='HOST:PORT=ADDR:PORT',
                 help='connect /tcp/ requests for HOST:PORT to ADDR:PORT instead (testing)')
 ap.add_argument('--rest-port', type=int, default=8080, metavar='PORT',
@@ -117,14 +131,59 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
             req.full_url, code, f'redirect to {newurl} blocked', headers, fp)
 
 
+def _create_connection_v4(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+    """socket.create_connection, but over IPv4 first: as usual (IPv6 included) if the host has no
+    IPv4 address or none answers within 5 s. Native HamClock reaches its backend over IPv4 only, and
+    keeps the address the backend saw (its Remote_Addr reply header, shown as Public IP) in 16
+    characters, which an IPv6 address doesn't fit."""
+    host, port = address[:2]
+    t = timeout if isinstance(timeout, (int, float)) else socket.getdefaulttimeout()
+    try:
+        ips = [a[4][0] for a in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)]
+    except socket.gaierror:
+        ips = []
+    for ip in dict.fromkeys(ips):
+        try:
+            sock = socket.create_connection((ip, port), min(t or 5, 5), source_address)
+            sock.settimeout(t)
+            return sock
+        except OSError:
+            pass
+    return socket.create_connection(address, timeout, source_address)
+
+
+class _HTTPv4(http.client.HTTPConnection):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self._create_connection = _create_connection_v4
+
+
+class _HTTPSv4(http.client.HTTPSConnection):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self._create_connection = _create_connection_v4
+
+
+class _HTTPv4Handler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_HTTPv4, req)
+
+
+class _HTTPSv4Handler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_HTTPSv4, req, context=self._context)
+
+
 _OPENER = urllib.request.build_opener(_NoRedirect)
+_OPENER_V4 = urllib.request.build_opener(_NoRedirect, _HTTPv4Handler, _HTTPSv4Handler)
 
 
-def fetch(url, headers, data=None):
-    """GET/POST url without following redirects; upstream HTTP errors are passed through."""
+def fetch(url, headers, data=None, ipv4=False):
+    """GET/POST url without following redirects; upstream HTTP errors are passed through.
+    ipv4: connect over IPv4 when the host has an IPv4 address (for HamClock's backend)."""
     try:
         req = urllib.request.Request(url, data=data, headers=headers)
-        with _OPENER.open(req, timeout=30) as r:
+        with (_OPENER_V4 if ipv4 else _OPENER).open(req, timeout=30) as r:
             return r.status, r.headers, r.read(MAX_FETCH_BYTES)
     except urllib.error.HTTPError as e:
         return e.code, e.headers, e.read(MAX_FETCH_BYTES) if e.fp else b''
@@ -245,6 +304,142 @@ def log_refusal(key, why):
     sys.stderr.write(f'TCP refused {key}: {why}{more}\n')
 
 
+UDP_PAGE_GONE = 60                  # seconds without a poll before a page's UDP sockets close
+UDP_MAX_QUEUE = 500                 # packets kept for a page that's slow to collect them
+UDP_MAX_PER_PAGE = 4
+udp_cond = threading.Condition()
+udp_socks = {}                      # id -> UDPSock
+udp_next_id = 1
+
+
+class UDPSock:
+    """one UDP socket listening for a page: packets queue here until the page's next /udp/next"""
+    def __init__(self, id_, sid, sock, name):
+        self.id, self.sid, self.sock, self.name = id_, sid, sock, name
+        self.queue = deque()
+        self.done = False
+        self.polling = 0                # /udp/next requests waiting now
+        self.seen = time.time()         # when the page last asked
+        self.n_in = self.dropped = 0
+        self.first_from = None
+
+    def reader(self):
+        self.sock.settimeout(1)         # to notice close() even where shutdown() doesn't wake recvfrom
+        while True:
+            try:
+                data, src = self.sock.recvfrom(65535)
+            except socket.timeout:
+                if self.done:
+                    return
+                continue
+            except OSError:
+                break
+            with udp_cond:
+                if self.done:
+                    return
+                if self.first_from is None:
+                    self.first_from = src[0]
+                    sys.stderr.write(f'UDP #{self.id} {self.name}: first packet, from {src[0]}\n')
+                if len(self.queue) >= UDP_MAX_QUEUE:
+                    self.queue.popleft()
+                    self.dropped += 1
+                self.queue.append((src[0], data))
+                self.n_in += 1
+                udp_cond.notify_all()
+        with udp_cond:
+            self.close('closed')
+
+    def close(self, why):
+        """close and log once; caller holds udp_cond"""
+        if self.done:
+            return
+        self.done = True
+        # shutdown() first: on Linux, close() alone can leave the socket open, still taking the
+        # port's packets, until the reader's recvfrom() returns (macOS releases it at once)
+        for f in (lambda: self.sock.shutdown(socket.SHUT_RDWR), self.sock.close):
+            try:
+                f()
+            except OSError:
+                pass
+        udp_socks.pop(self.id, None)
+        udp_cond.notify_all()
+        dropped = f', {self.dropped} dropped as the page fell behind' if self.dropped else ''
+        sys.stderr.write(f'UDP #{self.id} {self.name} {why} ({self.n_in} packets{dropped})\n')
+
+
+def udp_open(sid, port, group):
+    """open a socket for a page: (UDPSock, None) or (None, (status, why))"""
+    global udp_next_id
+    if not 1024 <= port <= 65535:
+        return None, (403, f'UDP port {port} is not allowed: use 1024 to 65535')
+    if group:
+        try:
+            if not ipaddress.IPv4Address(group).is_multicast:
+                raise ValueError
+        except ValueError:
+            return None, (400, f'{group} is not a multicast group (224.0.0.0 to 239.255.255.255)')
+    with udp_cond:
+        mine = [u for u in udp_socks.values() if u.sid == sid]
+        for u in mine:
+            if u.name.endswith(f':{port}') or u.name == f'port {port}':
+                u.close('closed: opened again')         # HamClock reopening without closing first
+        if len([u for u in udp_socks.values() if u.sid == sid]) >= UDP_MAX_PER_PAGE:
+            return None, (429, f'more than {UDP_MAX_PER_PAGE} UDP sockets')
+        # a page that went away (reloaded, closed) may still hold the port: let the new one have it
+        for u in list(udp_socks.values()):
+            if u.sid != sid and (u.name.endswith(f':{port}') or u.name == f'port {port}') \
+                    and not u.polling and time.time() - u.seen > 3:
+                u.close('closed: a newer HamClock tab took it over')
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        if hasattr(socket, 'SO_REUSEPORT'):             # as native HamClock does
+            try:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+            except OSError:
+                pass
+        if group:
+            # shared with any other program listening to the same group, the point of multicast
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind((group, port))                   # as native HamClock does
+            except OSError:
+                s.bind(('', port))                      # where binding to a group isn't allowed
+            s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP,
+                         struct.pack('4s4s', socket.inet_aton(group), socket.inet_aton('0.0.0.0')))
+            name, where = f'multicast {group}:{port}', 'your network'
+        else:
+            s.bind(('0.0.0.0' if args.udp_lan else '127.0.0.1', port))
+            name = f'port {port}'
+            where = 'this computer and your network' if args.udp_lan else 'this computer only'
+    except OSError as e:
+        s.close()
+        if e.errno == errno.EADDRINUSE:
+            why = (f'UDP port {port} is in use by another program (GridTracker, JTAlert, or a native '
+                   'HamClock?); to share WSJT-X with it, have both use a multicast group, such as '
+                   '224.0.0.1, in WSJT-X and in HamClock\'s Setup')
+        else:
+            why = f'UDP {group + ":" if group else "port "}{port}: {e.strerror or e}'
+        sys.stderr.write(why + '\n')
+        return None, (409, why)
+    with udp_cond:
+        u = UDPSock(udp_next_id, sid, s, name)
+        udp_next_id += 1
+        udp_socks[u.id] = u
+    sys.stderr.write(f'UDP #{u.id} {name} open, taking packets from {where}\n')
+    threading.Thread(target=u.reader, daemon=True).start()
+    return u, None
+
+
+def udp_reaper():
+    while True:
+        time.sleep(10)
+        with udp_cond:
+            for u in list(udp_socks.values()):
+                if not u.polling and time.time() - u.seen > UDP_PAGE_GONE:
+                    u.close(f'closed: its HamClock tab stopped polling for {UDP_PAGE_GONE} s (closed, or '
+                            'paused by the browser)')
+
+
 def tcp_destination(host, port):
     """return ((family, sockaddr), None) where host:port may go, else (None, why)"""
     key = f'{host}:{port}'
@@ -280,6 +475,7 @@ def tcp_destination(host, port):
 
 if not args.no_tcp:
     threading.Thread(target=tcp_reaper, daemon=True).start()
+    threading.Thread(target=udp_reaper, daemon=True).start()
 
 
 def build_id():
@@ -344,11 +540,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def log_request(self, code='-', size='-'):
         # the TCP, REST, PAGE and HC lines say more, and polls would fill the log every 20 seconds
-        quiet = self.path.startswith(('/tcp/', '/rest/')) or self.path in ('/events', '/log') or \
+        quiet = self.path.startswith(('/tcp/', '/rest/', '/udp/')) or self.path in ('/events', '/log') or \
             self.is_hamclock_page()
         # 410 on /tcp/: a connection already closed, such as after the browser paused the tab;
         # the TCP lines say so, and HamClock reconnects
-        if not (quiet and (str(code).startswith('2') or (str(code) == '410' and self.path.startswith('/tcp/')))):
+        if not (quiet and (str(code).startswith('2') or (str(code) == '410' and self.path.startswith(('/tcp/', '/udp/'))))):
             super().log_request(code, size)
 
     def guess_type(self, path):
@@ -367,6 +563,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.xhttp(self.path[len('/xhttp/'):])
         if self.path.startswith('/tcp/'):
             return self.tcp('GET')
+        if self.path.startswith('/udp/'):
+            return self.udp('GET')
         if self.path.startswith('/rest/'):
             return self.rest_page('GET')
         if self.is_hamclock_page():
@@ -382,14 +580,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.backend(self.path[len('/ohb'):], post=True)
         if self.path.startswith('/tcp/'):
             return self.tcp('POST')
+        if self.path.startswith('/udp/'):
+            return self.udp('POST')
         if self.path == '/log':
             return self.page_log()
         self.send_error(405)
 
     def reply(self, status, hdrs, data):
         self.send_response(status)
-        # X-2Z-lengths splits the day and night images in each VOACAP map reply
-        for k in ('Content-Type', 'Last-Modified', 'X-2Z-lengths'):
+        # X-2Z-lengths splits the day and night images in each VOACAP map reply; Remote_Addr is
+        # the public address the backend saw (this computer's), which HamClock shows as Public IP
+        for k in ('Content-Type', 'Last-Modified', 'X-2Z-lengths', 'Remote_Addr'):
             if hdrs is not None and hdrs.get(k):
                 self.send_header(k, hdrs[k])
         self.send_header('Content-Length', str(len(data)))
@@ -423,7 +624,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             headers['Content-Type'] = self.headers['Content-Type']
         try:
             self.reply(*fetch((args.backend_url or 'http://ohb.hamclock.app').rstrip('/') + sub,
-                              headers, data=body))
+                              headers, data=body, ipv4=True))
         except Exception as e:
             self.send_error(502, str(e))
 
@@ -644,6 +845,52 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 n = events_open
             if not stopping.is_set():
                 sys.stderr.write(f'PAGE disconnected ({n} open)\n')
+
+    def udp(self, method):
+        url = urllib.parse.urlsplit(self.path)
+        op = url.path[len('/udp/'):]
+        q = dict(urllib.parse.parse_qsl(url.query))
+        sid = q.get('s', '')
+        why = 'UDP is off (--no-udp)' if args.no_udp else self.not_our_page()
+        if not why and not re.fullmatch(r'[0-9a-f]{8,64}', sid):
+            why = 'bad session'
+        if not why and (op, method) not in (('open', 'POST'), ('close', 'POST'), ('next', 'GET')):
+            why = f'no {method} /udp/{op}'
+        if why:
+            sys.stderr.write(f'UDP refused /udp/{op}: {why}\n')
+            return self.text(403, why)
+        if method == 'POST':
+            self.rfile.read(min(int(self.headers.get('Content-Length') or 0), 65536))
+        try:
+            port, uid = int(q.get('port') or 0), int(q.get('id') or 0)
+            wait = min(max(int(q.get('wait') or 20000), 0), 30000) / 1000
+        except ValueError:
+            return self.text(400, 'bad port, id or wait')
+
+        if op == 'open':
+            u, err = udp_open(sid, port, q.get('group', ''))
+            return self.text(err[0], err[1]) if err else self.text(200, 'OK', str(u.id).encode())
+
+        with udp_cond:
+            u = udp_socks.get(uid)
+            if not u or u.sid != sid:
+                return self.text(410, 'no such UDP socket')
+            if op == 'close':
+                u.close('closed')
+                return self.text(200, 'OK')
+            u.polling += 1
+            u.seen = time.time()
+            end = time.time() + wait
+            while not u.queue and not u.done and not stopping.is_set() and time.time() < end:
+                udp_cond.wait(end - time.time())
+            u.polling -= 1
+            u.seen = time.time()
+            got, done = list(u.queue), u.done
+            u.queue.clear()
+        if got:
+            body = b''.join(struct.pack('>I', len(d)) + socket.inet_aton(ip) + d for ip, d in got)
+            return self.text(200, 'OK', body)
+        return self.text(410, 'closed') if done else self.text(204, '')
 
     def tcp(self, method):
         global tcp_next_id

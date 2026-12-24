@@ -135,7 +135,8 @@ class Launcher:
                              custom=self.custom_value(), show_requests=self.show_requests.get(),
                              port=self.port, rest_on=self.rest_on.get(),
                              rest_port=self.rest_port_value(), rest_lan=self.rest_lan.get(),
-                             local_devices=self.devices, keep_awake=self.keep_awake.get())
+                             local_devices=self.devices, udp_lan=self.udp_lan.get(),
+                             keep_awake=self.keep_awake.get())
         try:
             os.makedirs(os.path.dirname(settings_path()), exist_ok=True)
             with open(settings_path(), 'w') as f:
@@ -245,6 +246,8 @@ class Launcher:
         self.rest_win = None
         # other devices on this computer or the local network the relay may reach (--tcp-allow)
         self.devices = [d for d in self.settings.get('local_devices', []) if valid_hostport(d)]
+        # UDP spots (WSJT-X, JTDX, loggers) on a plain port: from this computer only, unless checked
+        self.udp_lan = tk.BooleanVar(value=self.settings.get('udp_lan', False))
         self.dev_win = None
 
         # buttons
@@ -321,6 +324,7 @@ class Launcher:
         if w:
             w.box.configure(state='normal' if idle else 'disabled',
                             foreground=w.box_fg if idle else 'gray')
+            w.udp_btn.state(['!disabled'] if idle else ['disabled'])
             w.hint.configure(text='Changes take effect the next time HamClock starts.' if idle else
                              'Stop HamClock to change these.')
 
@@ -407,10 +411,16 @@ class Launcher:
         w.box_fg = w.box.cget('foreground')     # the system's, which follows dark mode
         ttk.Label(f, foreground='gray', text='For example:  shack-pi.local:4532   or   '
                   '192.168.1.20:7300').grid(row=2, column=0, columnspan=2, sticky='w', pady=(4, 0))
+        w.udp_btn = ttk.Checkbutton(f, text='Accept UDP spots from other computers', variable=self.udp_lan)
+        w.udp_btn.grid(row=3, column=0, columnspan=2, sticky='w', pady=(12, 0))
+        ttk.Label(f, foreground='gray', wraplength=460, justify='left', text=
+                  "For the DX Cluster pane's UDP spots from WSJT-X, JTDX or a logger (Setup: Cluster? Yes, "
+                  'UDP? Yes) on a port: off, only from this computer. A multicast group is always '
+                  'joined for your whole network.').grid(row=4, column=0, columnspan=2, sticky='w', pady=(2, 0))
         w.hint = ttk.Label(f, anchor='w', foreground='gray')
-        w.hint.grid(row=3, column=0, sticky='w', pady=(10, 0))
+        w.hint.grid(row=5, column=0, sticky='w', pady=(10, 0))
         ttk.Button(f, text='Close', command=self.close_local_devices).grid(
-            row=4, column=1, sticky='e', pady=(12, 0))
+            row=6, column=1, sticky='e', pady=(12, 0))
         w.protocol('WM_DELETE_WINDOW', self.close_local_devices)
         w.bind('<Escape>', lambda e: self.close_local_devices())
         self.update_controls()
@@ -571,6 +581,8 @@ class Launcher:
             cmd += ['--rest-bind', '0.0.0.0']
         for d in self.devices:
             cmd += ['--tcp-allow', d]
+        if self.udp_lan.get():
+            cmd += ['--udp-lan']
         if self.keep_awake.get():
             cmd += ['--keep-screen-on']
         env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUNBUFFERED='1')

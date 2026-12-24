@@ -81,6 +81,10 @@
 //                         takes on its own port (HamClock can't listen on one in a browser):
 //     '/rest'             as devserver.py provides (--rest-port); off if the server has none
 //     ''                  no RESTful API
+//   DEFAULT_UDP_BASE      where HamClock has this page's server listen for the DX Cluster pane's
+//                         UDP spots (WSJT-X, JTDX, loggers), as a page can't open a UDP socket:
+//     '/udp'              as devserver.py provides
+//     ''                  none: UDP spots don't arrive
 //   DEFAULT_EVENTS        a Server-Sent Events stream from this page's server, used only to tell
 //                         when the server has stopped:
 //     '/events'           as devserver.py provides; turns itself off if the server has none
@@ -90,10 +94,12 @@ const DEFAULT_BACKEND_BASE = '/ohb';
 const DEFAULT_XHTTP_BASE = '/xhttp';
 const DEFAULT_TCP_BASE = '/tcp';
 const DEFAULT_REST_BASE = '/rest';
+const DEFAULT_UDP_BASE = '/udp';
 const DEFAULT_EVENTS = '/events';
 
 // All overridable in the URL: ?b=host:port  ?backend=/ohb|/|https://host  ?xhttp=/xhttp|(empty)
-//                              ?tcp=/tcp|(empty)  ?rest=/rest|(empty)  ?events=/events|(empty)
+//                              ?tcp=/tcp|(empty)  ?rest=/rest|(empty)  ?udp=/udp|(empty)
+//                              ?events=/events|(empty)
 //                              ?args=extra+hamclock+args
 //                              ?open=adif.html|parks.html|antennas.html  (show it once HamClock runs)
 //                              ?awake=1  (keep the screen on while this tab shows, as the launcher's
@@ -106,6 +112,7 @@ BACKEND_BASE = BACKEND_BASE.replace(/\/+$/, '');
 const XHTTP_BASE = (params.has('xhttp') ? params.get('xhttp') : DEFAULT_XHTTP_BASE).replace(/\/+$/, '');
 const TCP_BASE = (params.has('tcp') ? params.get('tcp') : DEFAULT_TCP_BASE).replace(/\/+$/, '');
 const REST_BASE = (params.has('rest') ? params.get('rest') : DEFAULT_REST_BASE).replace(/\/+$/, '');
+const UDP_BASE = (params.has('udp') ? params.get('udp') : DEFAULT_UDP_BASE).replace(/\/+$/, '');
 const EVENTS = params.has('events') ? params.get('events') : DEFAULT_EVENTS;
 const APPDIR = '/home/web_user/.hamclock';
 // HamClock's own pages this page shows in its overlay when the launcher asks (see showHamClockPage)
@@ -142,6 +149,7 @@ var Module = {
     if (XHTTP_BASE) Module.ENV.HC_XHTTP_BASE = XHTTP_BASE;
     if (TCP_BASE) Module.ENV.HC_TCP_BASE = TCP_BASE;
     if (REST_BASE) Module.ENV.HC_REST_BASE = REST_BASE;
+    Module.ENV.HC_UDP_BASE = UDP_BASE || '-';     // '-': none, so devserver.py isn't asked
   }],
   onRuntimeInitialized: () => {
     // persist ~/.hamclock (settings "EEPROM", cached maps) in IndexedDB
