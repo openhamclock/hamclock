@@ -50,8 +50,9 @@ The watch finds its own location and downloads the orbits from `ohb.hamclock.app
 day old, so it works without the iPhone, and for days without a network. The passes come from HamClock's
 own orbit code, `../ESPHamClock/P13.cpp`; `test/passes_test.cpp` checks them.
 
-The app and the complication share their data through the app group `group.<your bundle ID>`. The TestFlight
-job does not sign for that yet, see "Not done yet".
+The app and the complication share their data through the app group `group.<your bundle ID>`. The archive is
+unsigned, so the `testflight` job signs the two watch parts locally with their entitlements before the export,
+which keeps the app group (see set-up step 3 for what to register with Apple).
 
 ## Set up (no Mac needed, everything works from an iPhone)
 
@@ -82,6 +83,9 @@ another unique name in reverse-domain style, such as `com.yourcall.hamclock`: an
 
 1. <https://developer.apple.com/account> > **Certificates, Identifiers & Profiles** > **Identifiers** > **+** >
    **App IDs** > **App** > Continue. Description `HamClock`, Bundle ID **Explicit** with your name. Register.
+   For the Apple Watch app also register, in the same place: an **App Group** `group.<your bundle ID>`, and two
+   App IDs, `<your bundle ID>.watchkitapp` and `<your bundle ID>.watchkitapp.widgets`, each with **App Groups**
+   ticked and set to that group. They need no app record of their own: the watch app ships inside the iPhone app.
 2. <https://appstoreconnect.apple.com> > **Apps** > **+** > **New App**. Platform **iOS**, name (must be
    unique on the App Store; the OpenHamClock app is `HamClock by OHB Team`, so use something like `HamClock by YourCall`; for
    TestFlight the name is only shown to your testers), language, the bundle ID from step 1, and any SKU
@@ -153,8 +157,8 @@ xcodegen generate && open HamClock.xcodeproj
 
 ## Not done yet
 
-- Apple Watch: never run on a real watch, nor uploaded. The `testflight` job archives unsigned, which leaves out
-  the app group, so the complication would only say "Open HamClock".
+- Apple Watch: in TestFlight (4.35.4) but not yet tried on a real watch, including the complication and the
+  iPhone sending its choices to the watch.
 - Not yet run on a real device: expect a round or two of fixes after the first TestFlight build.
 - Before an App Store release: App Privacy in App Store Connect must list the same data as
   `HamClock/PrivacyInfo.xcprivacy`.

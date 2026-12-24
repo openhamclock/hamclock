@@ -59,6 +59,12 @@ them in its backups. Deleting the app deletes them from the device.
 - To ask about data on the server, or to have diagnostics from an earlier version deleted, open an issue at the address under
   [Contact](#contact). Issues are public, so leave out private details.
 
+## The Apple Watch app
+
+The watch app works out satellite passes on the watch, and its location stays there, except that Live Spots sends
+your 4-character grid square to the data server. It downloads satellite orbits, space weather and On The Air spots
+from the data server over an encrypted connection, and sends no install number.
+
 ## Children in the iPhone and iPad app
 
 The app is a tool for amateur radio operators and is not directed at children.
