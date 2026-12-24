@@ -15,6 +15,7 @@ ios/
   HamClock/                   Swift app: engine controller and its settings, icon, privacy manifest
   HamClock/UI/                main screen (WKWebView) and the settings panel, after Android's and Vega's
   HamClock/Services/          location, Bonjour
+  Watch/                      Apple Watch app and watch face widget: satellites, space weather, spots
   HamClock/Engine/            C++ host: runs hamclock_main() in-process, restarts, servers, HTTPS hand-off.
                               HamClock itself is built once per display size, into the frameworks
                               HCEngine1600, HCEngine2400 and HCEngine3200 (hc_ios_engine.h)
@@ -37,6 +38,21 @@ What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
 - "Big dialogs?" in Setup starts as Yes.
 - The log and settings are never sent to the backend: no Post diagnostics (`NO_POST_DIAGS`).
 - The screen stays on while the app is open. iOS pauses the app in the background.
+
+## Apple Watch
+
+A small app of its own (watchOS 10 or later), not HamClock's screen: a watch can't show that or run the
+engine. It has a satellite scope, like HamClock's, a list of the next passes, space weather, HF band
+conditions, On The Air, Live Spots (PSK Reporter, sent from your grid square in the last half hour), and a
+"Next Pass" complication. The iPhone app's settings panel > **Apple Watch** chooses its satellites and screens.
+
+The watch finds its own location and downloads the orbits from `ohb.hamclock.app` when they are half a
+day old, so it works without the iPhone, and for days without a network. The passes come from HamClock's
+own orbit code, `../ESPHamClock/P13.cpp`; `test/passes_test.cpp` checks them.
+
+The app and the complication share their data through the app group `group.<your bundle ID>`. The archive is
+unsigned, so the `testflight` job signs the two watch parts locally with their entitlements before the export,
+which keeps the app group (see set-up step 3 for what to register with Apple).
 
 ## Set up (no Mac needed, everything works from an iPhone)
 
@@ -67,6 +83,9 @@ another unique name in reverse-domain style, such as `com.yourcall.hamclock`: an
 
 1. <https://developer.apple.com/account> > **Certificates, Identifiers & Profiles** > **Identifiers** > **+** >
    **App IDs** > **App** > Continue. Description `HamClock`, Bundle ID **Explicit** with your name. Register.
+   For the Apple Watch app also register, in the same place: an **App Group** `group.<your bundle ID>`, and two
+   App IDs, `<your bundle ID>.watchkitapp` and `<your bundle ID>.watchkitapp.widgets`, each with **App Groups**
+   ticked and set to that group. They need no app record of their own: the watch app ships inside the iPhone app.
 2. <https://appstoreconnect.apple.com> > **Apps** > **+** > **New App**. Platform **iOS**, name (must be
    unique on the App Store; the OpenHamClock app is `HamClock by OHB Team`, so use something like `HamClock by YourCall`; for
    TestFlight the name is only shown to your testers), language, the bundle ID from step 1, and any SKU
@@ -138,6 +157,8 @@ xcodegen generate && open HamClock.xcodeproj
 
 ## Not done yet
 
+- Apple Watch: in TestFlight (4.35.4) but not yet tried on a real watch, including the complication and the
+  iPhone sending its choices to the watch.
 - Not yet run on a real device: expect a round or two of fixes after the first TestFlight build.
 - Before an App Store release: App Privacy in App Store Connect must list the same data as
   `HamClock/PrivacyInfo.xcprivacy`.

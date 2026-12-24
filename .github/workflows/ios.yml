@@ -42,7 +42,7 @@ jobs:
           major=$(xcodebuild -version | awk '/^Xcode/ {split($2,v,"."); print v[1]}')
           if [ "$major" -lt 26 ]; then
             for x in /Applications/Xcode_26*.app; do
-              [ -d "$x" ] && sudo xcode-select -s "$x" && break
+              [ -d "$x" ] && sudo xcode-select -s "$x"   # ends at the newest; older ones lack a watch simulator
             done
             xcodebuild -version
             major=$(xcodebuild -version | awk '/^Xcode/ {split($2,v,"."); print v[1]}')
@@ -56,12 +56,46 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
+      - name: Satellite passes, space weather and spots
+        run: |
+          clang++ -std=c++17 -Iios/Watch/Shared ios/Watch/Shared/hc_passes.cpp ios/test/passes_test.cpp -o passes_test
+          ./passes_test
+          swiftc -parse-as-library ios/Watch/Shared/WatchSettings.swift ios/Watch/App/{SpaceWeather,Spots}.swift ios/test/watch_data_test.swift -o watch_data_test
+          ./watch_data_test
+
+      # before the long build, to fail early
+      - name: Run the watch app in the simulator
+        timeout-minutes: 25
+        run: |
+          # signed for the simulator only, which needs no account: the app group needs it
+          xcodebuild build -IDEBuildingContinueBuildingAfterErrors=YES \
+            -project ios/HamClock.xcodeproj -scheme HamClockWatch \
+            -configuration Release -destination 'generic/platform=watchOS Simulator' \
+            -derivedDataPath simwatch ARCHS="$(uname -m)" CODE_SIGN_IDENTITY=- \
+            > watch.log 2>&1 || { grep -E "error:|error " watch.log; tail -n 30 watch.log; exit 1; }
+          app=simwatch/Build/Products/Release-watchsimulator/HamClockWatch.app
+          id="$HC_BUNDLE_ID.watchkitapp"
+          for model in "Apple Watch Series 11 (46mm)" "Apple Watch SE 3 (40mm)"; do
+            udid=$(xcrun simctl list devices available | grep -m1 -F "$model" | grep -oE '[0-9A-F-]{36}')
+            [ -n "$udid" ] || { echo "::error::no $model simulator"; xcrun simctl list devices available; exit 1; }
+            ios/test/boot-simulator.sh "$udid"
+            xcrun simctl install "$udid" "$app"
+            xcrun simctl privacy "$udid" grant location "$id"
+            for screen in scope passes spaceWeather bands onTheAir liveSpots; do
+              xcrun simctl launch "$udid" "$id" -latitude 40.7608 -longitude '"-111.8910"' -watch_screens "($screen)"
+              sleep 30
+              xcrun simctl io "$udid" screenshot "watch-${model//[^0-9a-zA-Z]/}-$screen.png"
+              xcrun simctl terminate "$udid" "$id"      # fails if it crashed
+            done
+            xcrun simctl shutdown "$udid"
+          done
+
       - name: Build for iPhone (unsigned)
         run: |
           set -o pipefail
           xcodebuild build -IDEBuildingContinueBuildingAfterErrors=YES \
             -project ios/HamClock.xcodeproj -scheme HamClock \
-            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -configuration Release -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             2>&1 | tee build.log | grep -E "error:|warning: .*(HamClock/|ios/)|BUILD|Compiling|\*\*" | tail -n 200
 
@@ -129,6 +163,13 @@ jobs:
               xcrun simctl io "$udid" screenshot "$device-$way-menu.png"
               xcrun simctl terminate "$udid" "$HC_BUNDLE_ID"
             done
+            if [ "$device" = iPhone ]; then
+              xcrun simctl install "$udid" "$app"         # upright again
+              xcrun simctl launch "$udid" "$HC_BUNDLE_ID" -open_settings YES -open_watch YES
+              sleep 20
+              xcrun simctl io "$udid" screenshot iPhone-watch-page.png
+              xcrun simctl terminate "$udid" "$HC_BUNDLE_ID"
+            fi
             xcrun simctl shutdown "$udid"
           done
 
@@ -140,6 +181,7 @@ jobs:
           path: |
             build.log
             sim.log
+            watch.log
             *.png
 
   testflight:
@@ -173,7 +215,7 @@ jobs:
           major=$(xcodebuild -version | awk '/^Xcode/ {split($2,v,"."); print v[1]}')
           if [ "$major" -lt 26 ]; then
             for x in /Applications/Xcode_26*.app; do
-              [ -d "$x" ] && sudo xcode-select -s "$x" && break
+              [ -d "$x" ] && sudo xcode-select -s "$x"   # ends at the newest; older ones lack a watch simulator
             done
           fi
           xcodebuild -version
@@ -193,7 +235,7 @@ jobs:
 
       # Unsigned on purpose: signing here makes Xcode create a new Apple Development certificate on every
       # run until Apple's limit blocks uploads. The export below signs with Apple's cloud-managed
-      # distribution certificate. This works because the app has no entitlements.
+      # distribution certificate. Entitlements are added below by local signing.
       - name: Archive (unsigned; the next step signs it)
         run: |
           set -o pipefail
@@ -204,6 +246,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             2>&1 | tee archive.log | grep -E "error:|BUILD|ARCHIVE|\*\*" | tail -n 100
+          # The export keeps the entitlements it finds signed in, and the watch app and its complication share
+          # an app group. Sign those two locally (no certificate needed), inner one first.
+          watch=$(find "$RUNNER_TEMP/HamClock.xcarchive" -name HamClockWatch.app -type d)
+          codesign -f -s - --entitlements ios/Watch/Widgets/HamClockWatchWidgets.entitlements \
+            "$watch/PlugIns/HamClockWatchWidgets.appex"
+          codesign -f -s - --entitlements ios/Watch/App/HamClockWatch.entitlements "$watch"
+          codesign -d --entitlements - "$watch" 2>&1 | grep -q "group.$HC_BUNDLE_ID" \
+            || { echo "::error::the watch app lost its app group"; exit 1; }
 
       - name: Export and upload to App Store Connect
         run: |

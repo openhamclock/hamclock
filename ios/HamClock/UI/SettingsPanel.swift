@@ -10,7 +10,7 @@
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 
-private extension Color {
+extension Color {
     /// 0xRRGGBB, as in android/app/src/main/res/values/colors.xml
     init(hex: UInt32, alpha: Double = 1) {
         self.init(.sRGB, red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255,
@@ -25,7 +25,7 @@ private extension Color {
     static let hcDanger = Color(hex: 0xFF5D6C)
 }
 
-private struct PanelButton: ButtonStyle {
+struct PanelButton: ButtonStyle {
     var selected = false
     var compact = false
 
@@ -50,6 +50,8 @@ struct SettingsPanel: View {
 
     @ObservedObject private var engine = EngineController.shared
     @State private var onSettingsPage = false
+    // "-open_watch YES" at launch: for the screenshot in .github/workflows/ios.yml
+    @State private var onWatchPage = UserDefaults.standard.bool(forKey: "open_watch")
 
     var body: some View {
         GeometryReader { space in
@@ -60,6 +62,8 @@ struct SettingsPanel: View {
                     Group {
                         if onSettingsPage {
                             SettingsPage { onSettingsPage = false }
+                        } else if onWatchPage {
+                            WatchPage { onWatchPage = false }
                         } else if wide {
                             HStack(alignment: .top, spacing: 24) {
                                 controls.frame(maxWidth: .infinity)
@@ -114,6 +118,9 @@ struct SettingsPanel: View {
             .buttonStyle(PanelButton(selected: engine.lanAccess))
             .disabled(engine.status == .starting)
             Button("Settings…") { onSettingsPage = true }.buttonStyle(PanelButton())
+            if WatchLink.shared.supported {
+                Button("Apple Watch…") { onWatchPage = true }.buttonStyle(PanelButton())
+            }
             Button("Setup HamClock") {
                 engine.restart(openSetup: true)
                 close()
