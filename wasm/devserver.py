@@ -139,12 +139,12 @@ def _create_connection_v4(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, sourc
     host, port = address[:2]
     t = timeout if isinstance(timeout, (int, float)) else socket.getdefaulttimeout()
     try:
-        ips = [a[4][0] for a in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)]
+        addrs = [a[4][:2] for a in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)]
     except socket.gaierror:
-        ips = []
-    for ip in dict.fromkeys(ips):
+        addrs = []
+    for addr in dict.fromkeys(addrs):
         try:
-            sock = socket.create_connection((ip, port), min(t or 5, 5), source_address)
+            sock = socket.create_connection(addr, min(t or 5, 5), source_address)
             sock.settimeout(t)
             return sock
         except OSError:
