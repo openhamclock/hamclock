@@ -60,6 +60,46 @@ jobs:
           path: wasm/dist
           retention-days: 7
 
+  # The tests in wasm/test against the build just made (wasm/dist/800x480): devserver.py on its own,
+  # then HamClock in headless Chromium, through its RESTful API. Advisory for now: a failure shows
+  # here, with logs and screenshots in the test-results artifact, but doesn't fail the workflow.
+  tests:
+    name: tests (advisory)
+    needs: wasm
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: wasm/test/requirements.txt
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm-dist
+          path: wasm/dist
+
+      - name: Install pytest and Playwright's Chromium
+        run: |
+          pip install -r wasm/test/requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Run tests
+        run: python -m pytest wasm/test --build wasm/dist/800x480 --junitxml=wasm/test/out/junit.xml
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: test-results
+          path: wasm/test/out
+          retention-days: 7
+
   # Checks that the Microsoft Store package still builds and its server starts. Started by hand with a
   # version, it makes one to submit, as release.yml does for stable releases.
   msix:

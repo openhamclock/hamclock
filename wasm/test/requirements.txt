@@ -1,0 +1,3 @@
+# for the tests in wasm/test (see README.md, "Tests"); then: python3 -m playwright install chromium
+pytest==9.1.1
+playwright==1.63.0

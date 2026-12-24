@@ -41,6 +41,8 @@ that isn't set up for development, or keeping it in a tab next to other work all
   rotator and GPS links without the hardware (any HamClock, not only this build), and
   `test/standins_check.py`, which checks each link against them through the RESTful API; and
   `test/udpspots.py`, which sends the DX Cluster pane UDP spots as WSJT-X and loggers do.
+- `test/test_*.py`, `test/conftest.py` and the modules they use: the tests (pytest), which CI runs
+  too; see [Tests](#tests).
 - `build/`: build output, ignored by git.
 
 ## Download and Run
@@ -204,6 +206,51 @@ Or run one size directly:
 ```sh
 python3 wasm/build/800x480/devserver.py
 ```
+
+### Tests
+
+`wasm/test` holds tests for pytest: CI runs them after each build (advisory for now: a failure shows
+in the workflow, with logs and screenshots in its `test-results` artifact, but doesn't fail it), and
+they run the same way on your computer. Once:
+
+```sh
+python3 -m pip install -r wasm/test/requirements.txt
+python3 -m playwright install chromium
+```
+
+Then, from the repo:
+
+```sh
+python3 -m pytest wasm/test                       # everything (about a minute, with a build)
+python3 -m pytest wasm/test -m "not hamclock"     # devserver.py only: a few seconds, no build needed
+python3 -m pytest wasm/test -k menu               # tests whose names match
+python3 -m pytest wasm/test --headed              # watch HamClock in the browser as they run
+```
+
+- **`test_devserver.py`** tests `devserver.py` on its own: the relay's rules and a round trip, the
+  backend proxy (including `Remote_Addr` and IPv4 first), UDP, and the RESTful port. It runs
+  `devserver.py` under `fakenet.py`, which answers name lookups and connections from a table, so
+  nothing leaves the computer.
+- **`test_boot.py`** starts HamClock and checks that it answers, read the settings it was given,
+  drew its screen and asked its backend for data, and that the page had no errors.
+- **`test_hctest.py`** runs part of the pre-existing `ESPHamClock/test/hctest.py`: its smoke test
+  and the menus reached from the screen's fixed places, each opened and closed. Its report is
+  `wasm/test/out/hctest/report.html`. The full suite is `hctest.py`'s own command line.
+
+The HamClock tests share one HamClock, started once (most of the time a run takes): W1AW at FN31 with
+a mock backend (`hctest.py`'s, with a few more countries), on free ports, so they don't disturb a
+HamClock you're running. They talk to it only through its RESTful API, so the same tests run
+against other ports too:
+
+```sh
+python3 -m pytest wasm/test --target native       # a native ESPHamClock/hamclock-web-800x480
+python3 -m pytest wasm/test --target url --url http://pi.local:8080    # a HamClock already running
+python3 -m pytest wasm/test --browser firefox     # the browser build in Firefox or webkit
+```
+
+`hamclock_targets.py` starts a HamClock for any of these, and only `wasm_target.py` knows about
+`devserver.py` and the browser. Tests about the browser build itself are marked `wasm` and are
+skipped for the others. Logs, screenshots of failures and `hctest.py`'s report go to `wasm/test/out`.
 
 ## How it works
 
