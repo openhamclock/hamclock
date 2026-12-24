@@ -19,10 +19,11 @@ that isn't set up for development, or keeping it in a tab next to other work all
 - `wasm_glue.cpp`: the C++ entry points the page calls: the framebuffer, a lock-free input queue
   drained by an input thread, links going out, and restarts (through `hamclock_restart_hook`, as
   Vega does).
-- `WiFiClient_wasm.cpp`, `WiFiServer_wasm.cpp`: HamClock's network connections in the browser:
-  HTTP through the browser's fetch, other TCP through `devserver.py`'s relay, and the RESTful API's
-  requests, which `devserver.py` takes on HamClock's behalf (`WiFiServer_wasm.cpp` is built in place
-  of `ArduinoLib/WiFiServer.cpp`).
+- `WiFiClient_wasm.cpp`, `WiFiServer_wasm.cpp`, `WiFiUdp_wasm.cpp`: HamClock's network
+  connections in the browser: HTTP through the browser's fetch, other TCP through `devserver.py`'s
+  relay, and the RESTful API's requests and the DX Cluster's UDP spots, which `devserver.py` takes
+  on HamClock's behalf (`WiFiServer_wasm.cpp` and `WiFiUdp_wasm.cpp` are built in place of
+  `ArduinoLib/WiFiServer.cpp` and `ArduinoLib/WiFiUdp.cpp`).
 - `CMakeLists.txt`: out-of-tree Emscripten CMake build; reads source lists from `ESPHamClock/`
   Makefiles so they stay in sync.
 - `index.html`: the page: canvas, mouse, touch and keyboard, links, saved settings, and notices
@@ -38,7 +39,8 @@ that isn't set up for development, or keeping it in a tab next to other work all
 - `windows/`: the Microsoft Store package: its manifest, icons, build script and test.
 - `test/standins.py`: stand-ins for rigctld, rotctld, flrig and gpsd, to try HamClock's rig,
   rotator and GPS links without the hardware (any HamClock, not only this build), and
-  `test/standins_check.py`, which checks each link against them through the RESTful API.
+  `test/standins_check.py`, which checks each link against them through the RESTful API; and
+  `test/udpspots.py`, which sends the DX Cluster pane UDP spots as WSJT-X and loggers do.
 - `build/`: build output, ignored by git.
 
 ## Download and Run
@@ -79,7 +81,8 @@ python3 1600x960/devserver.py --backend-url http://myserver.example.com:80
 
 `python3 devserver.py --help` lists its options, such as `--port`, `--tcp-allow` to let the relay
 reach another `host:port` on your own computer or network, `--no-tcp` to turn the relay off,
-`--rest-port` and `--rest-bind` for the RESTful API, and `--keep-screen-on`.
+`--rest-port` and `--rest-bind` for the RESTful API, `--udp-lan` and `--no-udp` for UDP spots, and
+`--keep-screen-on`.
 
 HamClock's RESTful API, the commands and pages other programs and scripts use (such as
 `get_de.txt`, `set_newdx`, `get_capture.bmp`, and the ADIF, parks and antennas upload pages), is at
@@ -103,6 +106,17 @@ and shows what HamClock sends them; `--help` has examples, such as keying the ra
 `python3 wasm/test/standins_check.py` checks each link against them, PASS or FAIL, through the
 RESTful API, and puts your panes back afterwards; the top of the file says what to set in Setup.
 
+The DX Cluster pane can also take spots that WSJT-X, JTDX and some loggers (N1MM, DXLog, Log4OM)
+send as UDP packets, as on the other ports: in Setup, Cluster? Yes and UDP? Yes, with WSJT-X's port
+(2237 by default) and either a host name such as WSJT-X for that port, or a multicast group such as
+224.0.0.1, which several programs can share; WSJT-X's side is Settings, Reporting, UDP Server
+(127.0.0.1 or the group, and the port). `devserver.py` listens for HamClock. On a port it
+takes packets from this computer only, unless **Accept UDP spots from other computers** in the
+launcher's **Local Devices** (or `--udp-lan`); a multicast group is joined for your whole network.
+If another program (GridTracker, JTAlert, a native HamClock) already has the port, the launcher's
+output says so: have both use a multicast group instead. `python3 wasm/test/udpspots.py --de
+YOURCALL GRID` sends test spots without WSJT-X; `--help` has more.
+
 Settings are kept in the browser (IndexedDB), per browser and per address, so they survive
 reloads and restarts. HamClock runs in one tab at a time: a second tab waits until the first is
 closed.
@@ -113,7 +127,7 @@ and rig, rotator and cluster connections reconnect (you may see "PTT query faile
 launcher's output says how long it was paused. While paused, HamClock doesn't follow a satellite
 with the rotator, sound alarms, or answer the RESTful API. For a HamClock display, give it its own
 window rather than a background tab. The launcher's **Keep Screen On**, in its **HamClock** menu and
-on unless you untick it, stops the screen saver and display sleep while the HamClock tab shows,
+on unless you uncheck it, stops the screen saver and display sleep while the HamClock tab shows,
 which is often what lets the browser pause it (Chrome, Edge, Safari 16.4 and later, Firefox 126 and
 later). It can be changed while HamClock runs; without the launcher, use `--keep-screen-on` or open
 the page with `?awake=1`.
@@ -220,7 +234,12 @@ as a synchronous request (allowed because HamClock runs in a worker), to the bac
 `Content-Length` and read through the usual buffer, so the callers' parsing is unchanged. The
 backend protocol is unchanged too. Browsers don't let scripts set `User-Agent`, so it travels as
 `X-HamClock-UA` and `devserver.py` restores it, which keeps the backend's statistics and version
-checks working. A failed request (network error, unreachable host) comes back as a failed read,
+checks working. It connects to the backend over IPv4 first, as native HamClock does (which uses
+only IPv4), and over IPv6 if there's no IPv4 address or it doesn't answer within 5 seconds. On the
+way back it passes the backend's `Remote_Addr` header, the public address it saw (this computer's),
+which HamClock shows as its Public IP; over IPv6 that address would be too long for HamClock's
+16-character field. Its local address, mask, gateway
+and DNS show as 0.0.0.0: a page can't learn them. A failed request (network error, unreachable host) comes back as a failed read,
 and HamClock shows the same messages it does natively.
 
 Two browser quirks needed care. Safari and Firefox report a failed synchronous request twice,
@@ -297,7 +316,7 @@ checks. The launcher writes `open adif.html` to `devserver.py`'s input, and the 
 `open` event on `/events`; with no tab open, `devserver.py` says so and the launcher opens one with
 `?open=adif.html`, which shows the page once HamClock runs.
 
-### TCP relay
+### TCP relay and UDP
 
 The DX Cluster, HamAlert and Nearby APRS panes keep a telnet-style connection open, and rigctld,
 rotctld, flrig and gpsd use short TCP exchanges. Browsers can't open TCP connections, so
@@ -322,6 +341,20 @@ ports, so the relay can't be used to reach other things on your network. `--tcp-
 which the launcher's Local Devices sets, permits others, matched by name or by address. A refused
 address is logged once a minute, not at each of HamClock's retries. It allows 8 connections per page, closes a page's connections when it hasn't
 polled for 60 s, and logs connections but never their data, so logins stay out of the log.
+
+UDP spots work the same way, receive only (`WiFiUdp_wasm.cpp`): `begin(port)` or
+`beginMulticast(group, port)` asks for `POST /udp/open`, a thread per socket collects packets with
+`GET /udp/next?wait=20000` (each as a 4-byte length, the sender's IPv4 address, then the packet,
+untouched, since WSJT-X's are binary) and queues them, so `parsePacket()` and `read()` return at
+once as `dxcluster.cpp` expects, and `stop()` sends `POST /udp/close`. `devserver.py` binds a port
+to 127.0.0.1, or to all addresses with `--udp-lan`; a multicast group it joins on all interfaces,
+sharing the port with other programs in the group, as multicast is for. It keeps up to 500 packets
+for a page that's slow to collect, closes a page's sockets after 60 s without a poll, and hands a
+port held by a tab that went away to a new one. Since HamClock wouldn't notice a UDP socket that
+stopped delivering, the thread opens it again if `devserver.py` closed it, as after the browser
+paused the tab. The sending side is used only for NTP, which the browser build doesn't use
+(`NO_NTP`), so it fails. Opens, failures, closes and each socket's first sender are logged, never
+packets.
 
 WebSockets were the obvious alternative, but a WebSocket's messages arrive on its thread's event
 loop, and HamClock's threads never return to theirs. Long-polling with synchronous requests suits
@@ -379,7 +412,6 @@ weren't linked here. From 7.0, libc++ stops including some headers indirectly, w
 
 ## Known limitations
 
-- **No UDP,** so the DX Cluster pane's WSJT-X and other UDP spot sources don't work.
 - **No Live Web:** a page can't listen on ports. The RESTful API works through `devserver.py`
   (see above), but Live Web, which uses its own WebSocket server, doesn't.
 - **No hardware:** I2C/GPIO sensors, a serial (NMEA) GPS and the KX3's GPIO link aren't available;
@@ -396,8 +428,6 @@ weren't linked here. From 7.0, libc++ stops including some headers indirectly, w
 
 ## Ideas
 
-- **UDP:** a UDP listener in `devserver.py` that queues datagrams for the page, the same way as
-  the TCP relay, would bring WSJT-X spots.
 - **Hosting:** the page could be served by a backend itself, which avoids the local server for
   everything but the relay. A hosted relay would make connections, and carry logins, on every
   user's behalf, so it would need thought.
