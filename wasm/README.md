@@ -386,8 +386,12 @@ port 23 or 1024 and up, and to this computer and the local network (private addr
 100.64.0.0/10 for VPNs such as Tailscale) only on rigctld's, rotctld's, flrig's and gpsd's usual
 ports, so the relay can't be used to reach other things on your network. `--tcp-allow HOST:PORT`,
 which the launcher's Local Devices sets, permits others, matched by name or by address. A refused
-address is logged once a minute, not at each of HamClock's retries. It allows 8 connections per page, closes a page's connections when it hasn't
-polled for 60 s, and logs connections but never their data, so logins stay out of the log.
+address is logged once a minute, not at each of HamClock's retries. It connects only to the
+addresses it checked, never looking the name up again, trying each in turn: `localhost` is often
+`::1` first while a device listens on `127.0.0.1` only. A refused address moves on at once, and its
+10 s connect limit is shared among the addresses. It allows 8 connections per page, closes a page's
+connections when it hasn't polled for 60 s, and logs connections but never their data, so logins
+stay out of the log.
 
 UDP spots work the same way, receive only (`WiFiUdp_wasm.cpp`): `begin(port)` or
 `beginMulticast(group, port)` asks for `POST /udp/open`, a thread per socket collects packets with

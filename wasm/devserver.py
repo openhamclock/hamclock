@@ -440,30 +440,32 @@ def udp_reaper():
                             'paused by the browser)')
 
 
-def tcp_destination(host, port):
-    """return ((family, sockaddr), None) where host:port may go, else (None, why)"""
+def tcp_destinations(host, port):
+    """return ([(family, sockaddr), ...], None): the addresses host:port may go to, in the system's
+    order, else (None, why). The relay connects to these exact addresses, not the name again, so
+    DNS can't switch it to another address after the check."""
     key = f'{host}:{port}'
     if key in TCP_UPSTREAM:
         a, _, p = TCP_UPSTREAM[key].rpartition(':')
-        return (socket.AF_INET6 if ':' in a else socket.AF_INET, (a.strip('[]'), int(p))), None
+        return [(socket.AF_INET6 if ':' in a else socket.AF_INET, (a.strip('[]'), int(p)))], None
     if not re.fullmatch(r'[a-z0-9.-]{1,253}|\[[0-9a-f:.]+\]', host) or not 0 < port < 65536:
         return None, 'bad host or port'
     try:
         infos = socket.getaddrinfo(host.strip('[]'), port, type=socket.SOCK_STREAM)
     except OSError:
         return None, f'{host} not found'
-    local_seen = False
+    local_seen, ok = False, []
     for fam, _, _, _, sa in infos:
-        # connect to the address checked here, so DNS can't switch it to another one later
         ip = ipaddress.ip_address(sa[0].split('%')[0])
-        if key in TCP_ALLOW or f'{ip}:{port}' in TCP_ALLOW or f'[{ip}]:{port}' in TCP_ALLOW:
-            return (fam, sa), None
-        if ip.is_global and (port >= 1024 or port == 23):
-            return (fam, sa), None
-        if is_local(ip):
+        if (key in TCP_ALLOW or f'{ip}:{port}' in TCP_ALLOW or f'[{ip}]:{port}' in TCP_ALLOW
+                or (ip.is_global and (port >= 1024 or port == 23))):
+            ok.append((fam, sa))
+        elif is_local(ip):
             local_seen = True
             if port in LOCAL_DEVICE_PORTS:
-                return (fam, sa), None
+                ok.append((fam, sa))
+    if ok:
+        return list(dict.fromkeys(ok)), None
     if local_seen:
         return None, (f'{key} is on this computer or your network, where HamClock reaches only '
                       'rigctld, rotctld, flrig and gpsd on their usual ports (4532, 4533, 12345, '
@@ -471,6 +473,31 @@ def tcp_destination(host, port):
     if port < 1024 and port != 23:
         return None, f'port {port} is not allowed; to allow it, {how_to_allow(key)}'
     return None, f'{key} is not a public address; to allow it, {how_to_allow(key)}'
+
+
+TCP_CONNECT_TIMEOUT = 10
+
+
+def tcp_connect(dests):
+    """connect to the first of dests that answers, in order: (sock, dest, failures before it), or
+    (None, None, failures). A refused address moves on at once; the 10 s limit is shared, each
+    address getting at most an even share of what's left, so one that doesn't answer leaves time
+    for the next (localhost is often ::1 first, and a device may listen on 127.0.0.1 only)."""
+    deadline, tried = time.monotonic() + TCP_CONNECT_TIMEOUT, []
+    for i, (fam, sa) in enumerate(dests):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        sock = socket.socket(fam, socket.SOCK_STREAM)
+        try:
+            sock.settimeout(left / (len(dests) - i))
+            sock.connect(sa)
+            sock.settimeout(None)
+            return sock, (fam, sa), tried
+        except OSError as e:
+            sock.close()
+            tried.append(f'{sa[0]}: {e.strerror or str(e) or "timed out"}')
+    return None, None, tried
 
 
 if not args.no_tcp:
@@ -919,25 +946,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             with tcp_cond:
                 tcp_seen[sid] = time.time()
                 n = sum(1 for c in tcp_conns.values() if c.sid == sid)
-            dest, why = tcp_destination(host, port) if n < TCP_MAX_PER_PAGE \
+            dests, why = tcp_destinations(host, port) if n < TCP_MAX_PER_PAGE \
                 else (None, f'more than {TCP_MAX_PER_PAGE} connections')
-            if not dest:
+            if not dests:
                 log_refusal(f'{host}:{port}', why)
                 return self.text(403, why)
-            try:
-                sock = socket.socket(dest[0], socket.SOCK_STREAM)
-                sock.settimeout(10)
-                sock.connect(dest[1])
-                sock.settimeout(None)
-            except OSError as e:
-                why = e.strerror or str(e) or 'timed out'
+            sock, dest, tried = tcp_connect(dests)
+            if not sock:
+                why = '; '.join(tried)
                 sys.stderr.write(f'TCP {host}:{port} failed: {why}\n')
-                return self.text(502, why)
+                return self.text(502, tried[-1].split(': ', 1)[-1] if tried else 'no address')
             with tcp_cond:
                 c = TCPConn(tcp_next_id, sid, sock, f'{host}:{port}')
                 tcp_next_id += 1
                 tcp_conns[c.id] = c
             via = f' via {dest[1][0]}:{dest[1][1]}' if f'{host}:{port}' in TCP_UPSTREAM else ''
+            if tried:                       # say which address worked after which failed
+                via += f' at {dest[1][0]} (after {"; ".join(tried)})'
             sys.stderr.write(f'TCP #{c.id} {c.name} open{via}\n')
             threading.Thread(target=c.reader, daemon=True).start()
             return self.text(200, 'OK', str(c.id).encode())

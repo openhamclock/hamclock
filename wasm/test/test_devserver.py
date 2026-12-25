@@ -160,6 +160,48 @@ def test_relay_round_trip(devserver, echo):
     assert call(ds, 'POST', '/tcp/close?s=%s&id=%s' % (SID, cid))[0] == 200
 
 
+def localhost_twice(echo_port, first, silent=False):
+    """localhost resolving to `first` (a stand-in for ::1) before 127.0.0.1, as on Windows, with
+    the device on 127.0.0.1 only"""
+    net = relay_net(echo_port)
+    net['hosts']['localhost'] = {'inet': [['127.0.0.1', None]],
+                                 'any': [['127.0.0.1', first], ['127.0.0.1', None]]}
+    if silent:
+        net['silent'] = ['127.0.0.1:%d' % first]
+    return net
+
+
+def test_relay_tries_the_next_address(devserver, echo):
+    """the first address refuses (nothing on ::1): the relay goes on to 127.0.0.1"""
+    ds = devserver(net=localhost_twice(echo.port, free_port()))
+    status, _, body = tcp_open(ds, 'localhost', 4532)
+    assert status == 200, body
+    call(ds, 'POST', '/tcp/close?s=%s&id=%s' % (SID, body.decode()))
+    assert 'open at 127.0.0.1 (after 127.0.0.1: ' in ds.output()        # the log says what happened
+
+
+def test_relay_shares_its_time_limit(devserver, echo):
+    """the first address never answers: the relay gives it half its 10 s, then tries the next"""
+    ds = devserver(net=localhost_twice(echo.port, free_port(), silent=True))
+    t0 = time.time()
+    status, _, body = tcp_open(ds, 'localhost', 4532)
+    took = time.time() - t0
+    assert status == 200, body
+    assert 4 < took < 8, took
+    call(ds, 'POST', '/tcp/close?s=%s&id=%s' % (SID, body.decode()))
+
+
+def test_relay_reports_the_failure(devserver, echo):
+    """no address answers: 502 with the last error, and a log line naming each"""
+    net = relay_net(echo.port)
+    a, b = free_port(), free_port()
+    net['hosts']['dev.test'] = {'inet': [['127.0.0.1', a]], 'any': [['127.0.0.1', a], ['127.0.0.1', b]]}
+    ds = devserver(net=net)
+    status, _, body = tcp_open(ds, 'dev.test', 4532)
+    assert status == 502 and b'refused' in body.lower(), body
+    assert ds.output().lower().count('refused') >= 2                     # both addresses tried
+
+
 def test_relay_only_for_the_page(devserver, echo):
     ds = devserver(net=relay_net(echo.port))
     path = '/tcp/open?s=%s&host=localhost&port=4532' % SID
