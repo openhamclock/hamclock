@@ -30,6 +30,7 @@ For instructions on building local images, setting up SSH signing keys, and trig
 * [HamClock Standards](https://github.com/openhamclock/hamclock-standards) - specifications source
 * [HamClock Client](https://github.com/openhamclock/hamclock) - reference frontend implementation source
     * available on [Google Play](https://play.google.com/store/apps/details?id=org.openhamclock.hamclock) and the Amazon Appstore (see [Android documentation](./android/README.md))
+    * [Windows](./windows/README.md) - installer for 64-bit Windows 10 and 11
     * runs in a web browser, built with WebAssembly (see [WebAssembly documentation](./wasm/README.md))
     * [Raspberry Pi OS & Debian](./debian/) - pre-built flashable disk images, automated script, and build instructions
     * [Docker](./docker/README.md) - containerized deployment

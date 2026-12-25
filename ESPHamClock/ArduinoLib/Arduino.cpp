@@ -89,11 +89,11 @@ static void initBuildVariables(void)
     #if defined(_T)
         snprintf (build_variables+strlen(build_variables), sizeof(build_variables)-strlen(build_variables), "T=%d ", _T);
     #endif
-    #if defined(_B)
-        snprintf (build_variables+strlen(build_variables), sizeof(build_variables)-strlen(build_variables), "B=%s ", TOSTRING(_B));
+    #if defined(_HC_BACKEND)
+        snprintf (build_variables+strlen(build_variables), sizeof(build_variables)-strlen(build_variables), "B=%s ", TOSTRING(_HC_BACKEND));
     #endif
-    #if defined(_S)
-        snprintf (build_variables+strlen(build_variables), sizeof(build_variables)-strlen(build_variables), "S=%s ", TOSTRING(_S));
+    #if defined(_HC_SOFTWARE)
+        snprintf (build_variables+strlen(build_variables), sizeof(build_variables)-strlen(build_variables), "S=%s ", TOSTRING(_HC_SOFTWARE));
     #endif
     #if defined(_WIFI_NEVER)
         strcat(build_variables, "WIFI_NEVER=1 ");
@@ -459,9 +459,9 @@ static void crackArgs (int ac, char *av[])
         }
     #endif
 // Process B first since it modifies backend_host and software_host for backward compatibility to -b arg
-    #if defined(_B)
+    #if defined(_HC_BACKEND)
         {
-             char *myb = strdup(TOSTRING(_B));
+             char *myb = strdup(TOSTRING(_HC_BACKEND));
              char *myb_colon = strchr (myb, ':');
              if (myb_colon) {
                 *myb_colon = '\0';                  // put EOS after host
@@ -475,9 +475,9 @@ static void crackArgs (int ac, char *av[])
              }
         }
     #endif
-    #if defined(_S)
+    #if defined(_HC_SOFTWARE)
         {
-            char *myb = strdup(TOSTRING(_S));
+            char *myb = strdup(TOSTRING(_HC_SOFTWARE));
         software_host = myb;
             version_https=true;
         }

@@ -81,6 +81,14 @@ on:
           - 'true'
           - 'false'
         default: 'true'
+      build_windows:
+        description: 'Build the Windows installer (HamClock-Setup.exe) and attach it to the release'
+        required: true
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+        default: 'true'
       amazon_submit_for_review:
         description: 'Submit Amazon upload directly for review (default false: leave as draft so DRM can be set in the console; auto: true for stable, false for beta)'
         required: true
@@ -551,6 +559,50 @@ jobs:
           name: HamClock-msix
           path: wasm/build/*.msix
           if-no-files-found: error
+
+  # The Windows installer. It needs a Windows runner, so it is built once the release is out and then
+  # attached to it. A failure here doesn't affect the release; "Re-run failed jobs" tries again.
+  windows:
+    name: Build Windows Installer
+    needs: release
+    if: ${{ github.event.inputs.build_windows != 'false' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows.yml
+    with:
+      tag: ${{ github.event.inputs.tag_name }}
+
+  windows-attach:
+    name: Attach Windows Installer
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: HamClock-Setup
+
+      - name: Attach it and add it to the downloads in the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.inputs.tag_name }}
+        run: |
+          gh release upload "$TAG" "HamClock-Setup.exe#HamClock for Windows (installer)" --clobber
+
+          URL="https://github.com/$GH_REPO/releases/download/$TAG/HamClock-Setup.exe"
+          LINK="- [HamClock-Setup.exe]($URL) — Installer for 64-bit Windows 10 and 11"
+          gh release view "$TAG" --json body --jq .body > notes.md
+          if grep -qF "$URL" notes.md; then
+            exit 0        # there already, from an earlier try
+          fi
+          if grep -q '^### Browser & Windows' notes.md; then
+            awk -v link="$LINK" '{ print } /^### Browser & Windows/ { print link }' notes.md > new.md
+          else
+            awk -v link="$LINK" '{ print } /^## Downloads/ { print "\n### Browser & Windows\n" link }' notes.md > new.md
+          fi
+          gh release edit "$TAG" --notes-file new.md
 
   docker:
     name: Build and Push Docker Image

@@ -1,0 +1,52 @@
+// icon, windows and version of HamClock.exe, see launcher.c
+#include <windows.h>
+#include "resource.h"
+#include "version.h"
+#pragma code_page(65001)
+
+IDI_APP ICON "../wasm/windows/hamclock.ico"
+1 24 "launcher.manifest"
+
+IDD_SETTINGS DIALOGEX 0, 0, 268, 166
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE
+CAPTION "HamClock Settings"
+FONT 9, "Segoe UI"
+{
+  LTEXT "Screen size:", -1, 12, 14, 62, 9
+  COMBOBOX IDC_SCRSIZE, 78, 12, 178, 80, CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL
+  LTEXT "Get data from:", -1, 12, 36, 62, 9
+  COMBOBOX IDC_BACKEND, 78, 34, 178, 80, CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_TABSTOP | WS_VSCROLL
+  LTEXT "Pick a server, or type your own as name:port", -1, 78, 50, 178, 9
+  AUTOCHECKBOX "Start HamClock when I sign in to Windows", IDC_AUTOSTART, 12, 72, 244, 10
+  AUTOCHECKBOX "Keep HamClock running when I close its window", IDC_KEEP, 12, 88, 244, 10
+  LTEXT "", IDC_LAN, 12, 107, 244, 30
+  DEFPUSHBUTTON "Save", IDOK, 150, 145, 50, 14
+  PUSHBUTTON "Cancel", IDCANCEL, 206, 145, 50, 14
+}
+
+IDD_STARTING DIALOGEX 0, 0, 170, 44
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_BORDER | WS_VISIBLE
+EXSTYLE WS_EX_TOOLWINDOW
+FONT 10, "Segoe UI"
+{
+  ICON IDI_APP, -1, 10, 11, 21, 20
+  LTEXT "Starting HamClock...", IDC_MSG, 42, 17, 120, 12
+}
+
+1 VERSIONINFO
+FILEVERSION VERSION_NUMBERS
+PRODUCTVERSION VERSION_NUMBERS
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+{
+  BLOCK "StringFileInfo" { BLOCK "040904b0" {
+    VALUE "FileDescription", "HamClock"
+    VALUE "FileVersion", VERSION
+    VALUE "ProductName", "HamClock"
+    VALUE "ProductVersion", VERSION
+    VALUE "InternalName", "HamClock"
+    VALUE "OriginalFilename", "HamClock.exe"
+    VALUE "LegalCopyright", "MIT License, see the licenses folder"
+  } }
+  BLOCK "VarFileInfo" { VALUE "Translation", 0x409, 1200 }
+}

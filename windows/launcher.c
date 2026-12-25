@@ -1,0 +1,822 @@
+/* HamClock.exe: starts the HamClock engine without a console, shows it in its own window and sits in the
+ * notification area so it can be opened again, changed or quit.
+ *
+ * the engine is the ordinary web-only HamClock, engine\usr\bin\hamclock-web-<size>.exe. its window is
+ * live.html shown by Edge or Chrome as an app, ie, without tabs or an address bar, else in the usual browser.
+ *
+ *   HamClock.exe              start, or show the window if already running
+ *   HamClock.exe --settings   same but open Settings
+ *   HamClock.exe --quit       stop the one that is running, if any, and wait for it (used by the installer)
+ */
+
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <shlwapi.h>
+#include <commctrl.h>
+#include <stdio.h>
+#include <wchar.h>
+#include "resource.h"
+
+#define APP         L"HamClock"
+#define WCLASS      L"HamClockTray"
+#define MUTEX       L"HamClock.OneCopy"
+#define RUN_KEY     L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+#define WM_TRAY     (WM_APP+1)          // from our notification area icon
+#define WM_COMMAND2 (WM_APP+2)          // do IDM_x in wParam
+#define DEF_BACKEND L"ohb.hamclock.app:80"
+#define DEF_SIZE    L"1600x960"
+#define START_TO    60000               // give up if engine is not ready after this long, ms
+#define VIEW_MIN    3000                // window that ends sooner than this was not closed by the user, ms
+
+static const struct { const wchar_t *size, *label; } sizes[] = {
+    {L"800x480",   L"800 x 480"},
+    {L"1600x960",  L"1600 x 960 (recommended)"},
+    {L"2400x1440", L"2400 x 1440"},
+    {L"3200x1920", L"3200 x 1920"},
+};
+#define N_SIZES ((int)(sizeof(sizes)/sizeof(sizes[0])))
+static const wchar_t *backends[] = { DEF_BACKEND, L"hamclock.com:80" };
+
+// how another copy of us asks the one already running to do something
+enum { ASK_OPEN, ASK_SETTINGS, ASK_QUIT, N_ASK };
+static const wchar_t *ask_names[N_ASK] = { L"HamClock.Open", L"HamClock.Settings", L"HamClock.Quit" };
+static HANDLE asks[N_ASK];
+
+static HINSTANCE inst;
+static HWND main_w, start_w, settings_w;
+static UINT taskbar_msg;                // Explorer sends this when it restarts
+static wchar_t prog_dir[MAX_PATH], data_dir[MAX_PATH], ini[MAX_PATH];
+static wchar_t cfg_size[32], cfg_backend[128];
+static BOOL cfg_keep;
+static HANDLE job;                      // holds the engine and anything it starts, NULL when not running
+static HANDLE engine;                   // the engine itself but only if it could not be put in job
+static ULONGLONG engine_t0;             // when started
+static BOOL engine_ready;               // whether its web page has answered
+static int rest_port, live_port, ro_port;
+static HANDLE view;                     // process showing our window, NULL if none or not known
+static DWORD view_pid;
+static ULONGLONG view_t0;
+static BOOL told_keep;
+static BOOL want_view;                  // open the window as soon as we can
+static BOOL view_closed;                // user closed the window while Settings was open
+
+static int say (UINT flags, const wchar_t *fmt, ...)
+{
+    wchar_t m[1024];
+    va_list ap;
+    va_start (ap, fmt);
+    vswprintf (m, 1024, fmt, ap);
+    va_end (ap);
+    return (MessageBoxW (settings_w ? settings_w : NULL, m, APP, flags|MB_SETFOREGROUND));
+}
+
+/***** settings *****/
+
+static void loadSettings (void)
+{
+    GetPrivateProfileStringW (APP, L"Size", DEF_SIZE, cfg_size, 32, ini);
+    GetPrivateProfileStringW (APP, L"Backend", DEF_BACKEND, cfg_backend, 128, ini);
+    cfg_keep = GetPrivateProfileIntW (APP, L"KeepRunning", 0, ini) != 0;
+    int i;
+    for (i = 0; i < N_SIZES && wcscmp (cfg_size, sizes[i].size); i++)
+        continue;
+    if (i == N_SIZES)
+        wcscpy (cfg_size, DEF_SIZE);
+}
+
+static void saveSettings (void)
+{
+    WritePrivateProfileStringW (APP, L"Size", cfg_size, ini);
+    WritePrivateProfileStringW (APP, L"Backend", cfg_backend, ini);
+    WritePrivateProfileStringW (APP, L"KeepRunning", cfg_keep ? L"1" : L"0", ini);
+}
+
+static BOOL getAutostart (void)
+{
+    wchar_t v[MAX_PATH+20];
+    DWORD n = sizeof(v);
+    return (RegGetValueW (HKEY_CURRENT_USER, RUN_KEY, APP, RRF_RT_REG_SZ, NULL, v, &n) == ERROR_SUCCESS);
+}
+
+static void setAutostart (BOOL on)
+{
+    if (on) {
+        wchar_t v[MAX_PATH+20];
+        swprintf (v, MAX_PATH+20, L"\"%ls\\HamClock.exe\"", prog_dir);
+        RegSetKeyValueW (HKEY_CURRENT_USER, RUN_KEY, APP, REG_SZ, v, (DWORD)((wcslen(v)+1)*sizeof(wchar_t)));
+    } else
+        RegDeleteKeyValueW (HKEY_CURRENT_USER, RUN_KEY, APP);
+}
+
+/* tidy up a server the user typed: allow a pasted http://, add :80 if no port. return whether it can be used
+ */
+static BOOL fixBackend (wchar_t *s, int max)
+{
+    StrTrimW (s, L" \t\r\n/");
+    if (!_wcsnicmp (s, L"http://", 7))
+        memmove (s, s+7, (wcslen(s+7)+1)*sizeof(wchar_t));
+    wchar_t *colon = wcschr (s, L':');
+    if (!colon) {
+        if ((int)wcslen(s) + 4 > max)
+            return (FALSE);
+        colon = s + wcslen(s);
+        wcscat (s, L":80");
+    }
+    if (colon == s)
+        return (FALSE);
+    for (wchar_t *p = s; p < colon; p++)
+        if (!((*p >= L'a' && *p <= L'z') || (*p >= L'A' && *p <= L'Z') || (*p >= L'0' && *p <= L'9')
+                                        || *p == L'.' || *p == L'-' || *p == L'_'))
+            return (FALSE);
+    wchar_t *end;
+    long port = wcstol (colon+1, &end, 10);
+    return (colon[1] >= L'0' && colon[1] <= L'9' && *end == L'\0' && port >= 1 && port <= 65535);
+}
+
+/***** network *****/
+
+/* return whether nothing else is using the given port
+ */
+static BOOL portFree (int port)
+{
+    SOCKET s = socket (AF_INET, SOCK_STREAM, 0);
+    if (s == INVALID_SOCKET)
+        return (FALSE);
+    BOOL on = TRUE;
+    setsockopt (s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (char*)&on, sizeof(on));
+    struct sockaddr_in a = {0};
+    a.sin_family = AF_INET;
+    a.sin_port = htons ((u_short)port);
+    a.sin_addr.s_addr = htonl (INADDR_ANY);
+    BOOL ok = bind (s, (struct sockaddr *)&a, sizeof(a)) == 0;
+    closesocket (s);
+    return (ok);
+}
+
+/* connect to a port on this PC without waiting long. return socket or INVALID_SOCKET
+ */
+static SOCKET dial (int port, int ms)
+{
+    SOCKET s = socket (AF_INET, SOCK_STREAM, 0);
+    if (s == INVALID_SOCKET)
+        return (s);
+    u_long nb = 1;
+    ioctlsocket (s, FIONBIO, &nb);
+    struct sockaddr_in a = {0};
+    a.sin_family = AF_INET;
+    a.sin_port = htons ((u_short)port);
+    a.sin_addr.s_addr = htonl (INADDR_LOOPBACK);
+    if (connect (s, (struct sockaddr *)&a, sizeof(a)) != 0) {
+        fd_set w, e;
+        FD_ZERO (&w); FD_SET (s, &w);
+        FD_ZERO (&e); FD_SET (s, &e);
+        struct timeval tv = { ms/1000, (ms%1000)*1000 };
+        if (WSAGetLastError() != WSAEWOULDBLOCK || select (0, NULL, &w, &e, &tv) <= 0 || !FD_ISSET (s, &w)) {
+            closesocket (s);
+            return (INVALID_SOCKET);
+        }
+    }
+    nb = 0;
+    ioctlsocket (s, FIONBIO, &nb);
+    DWORD to = 1000;
+    setsockopt (s, SOL_SOCKET, SO_RCVTIMEO, (char*)&to, sizeof(to));
+    setsockopt (s, SOL_SOCKET, SO_SNDTIMEO, (char*)&to, sizeof(to));
+    return (s);
+}
+
+/* return whether a web page of the engine answers. put start of the reply in buf unless NULL
+ */
+static BOOL ask (int port, const char *page, int ms)
+{
+    SOCKET s = dial (port, ms);
+    if (s == INVALID_SOCKET)
+        return (FALSE);
+    char req[200], buf[64];
+    int n = snprintf (req, sizeof(req), "GET /%s HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n", page);
+    BOOL ok = send (s, req, n, 0) == n && recv (s, buf, sizeof(buf), 0) > 8;
+    closesocket (s);
+    return (ok);
+}
+
+/* find the address other devices can use to reach this PC, "" if none
+ */
+static void lanAddress (wchar_t *out, int max)
+{
+    out[0] = L'\0';
+    SOCKET s = socket (AF_INET, SOCK_DGRAM, 0);
+    if (s == INVALID_SOCKET)
+        return;
+    struct sockaddr_in a = {0};             // nothing is sent, this just asks which way out would be used
+    a.sin_family = AF_INET;
+    a.sin_port = htons (9);
+    a.sin_addr.s_addr = htonl (0x08080808);
+    int len = sizeof(a);
+    if (connect (s, (struct sockaddr *)&a, sizeof(a)) == 0 && getsockname (s, (struct sockaddr *)&a, &len) == 0
+                                        && a.sin_addr.s_addr != htonl (INADDR_LOOPBACK)) {
+        u_long ip = ntohl (a.sin_addr.s_addr);
+        swprintf (out, max, L"%lu.%lu.%lu.%lu", ip>>24, (ip>>16)&255, (ip>>8)&255, ip&255);
+    }
+    closesocket (s);
+}
+
+/***** engine *****/
+
+/* return whether the engine, or a copy it restarted itself as, is still running
+ */
+static BOOL engineAlive (void)
+{
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION info;
+    if (engine)
+        return (WaitForSingleObject (engine, 0) == WAIT_TIMEOUT);
+    return (job && QueryInformationJobObject (job, JobObjectBasicAccountingInformation, &info, sizeof(info), NULL)
+                && info.ActiveProcesses > 0);
+}
+
+/* C:\Users\me -> /c/Users/me
+ */
+static void unixPath (const wchar_t *win, wchar_t *out, int max)
+{
+    if (win[0] && win[1] == L':')
+        swprintf (out, max, L"/%lc%ls", towlower(win[0]), win+2);
+    else
+        swprintf (out, max, L"%ls", win);
+    for (; *out; out++)
+        if (*out == L'\\')
+            *out = L'/';
+}
+
+static BOOL startEngine (void)
+{
+    // use the usual ports unless something else on this PC already does.
+    // allow a moment in case it is just us still letting go of them after a restart
+    int base;
+    for (int i = 0; i < 6 && !(portFree (8080) && portFree (8081) && portFree (8082)); i++)
+        Sleep (250);
+    for (base = 8080; base < 9080; base += 10)
+        if (portFree (base) && portFree (base+1) && portFree (base+2))
+            break;
+    rest_port = base;
+    live_port = base+1;
+    ro_port = base+2;
+
+    wchar_t exe[MAX_PATH], data[MAX_PATH], udata[MAX_PATH], log[MAX_PATH], cmd[2048], path[2048];
+    swprintf (exe, MAX_PATH, L"%ls\\engine\\usr\\bin\\hamclock-web-%ls.exe", prog_dir, cfg_size);
+    swprintf (data, MAX_PATH, L"%ls\\data", data_dir);
+    CreateDirectoryW (data, NULL);
+    unixPath (data, udata, MAX_PATH);
+    swprintf (cmd, 2048, L"\"%ls\" -b %ls -d \"%ls\" -e %d -w %d -r %d", exe, cfg_backend, udata,
+                                        rest_port, live_port, ro_port);
+
+    // it needs its own sh first, then curl.exe which comes with Windows
+    wchar_t sys[MAX_PATH], win[MAX_PATH];
+    GetSystemDirectoryW (sys, MAX_PATH);
+    GetWindowsDirectoryW (win, MAX_PATH);
+    swprintf (path, 2048, L"%ls\\engine\\usr\\bin;%ls;%ls", prog_dir, sys, win);
+    SetEnvironmentVariableW (L"PATH", path);
+    SetEnvironmentVariableW (L"HOME", data_dir);
+    SetEnvironmentVariableW (L"LANG", L"C.UTF-8");
+    SetEnvironmentVariableW (L"LC_ALL", NULL);
+    SetEnvironmentVariableW (L"MSYSTEM", NULL);
+    SetEnvironmentVariableW (L"MSYS", NULL);
+    SetEnvironmentVariableW (L"CYGWIN", NULL);
+
+    // anything it prints before it opens its own log
+    swprintf (log, MAX_PATH, L"%ls\\start-log.txt", data_dir);
+    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
+    HANDLE out = CreateFileW (log, GENERIC_WRITE, FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE, &sa,
+                                        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    HANDLE in = CreateFileW (L"NUL", GENERIC_READ, FILE_SHARE_READ|FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL);
+    STARTUPINFOW si;
+    ZeroMemory (&si, sizeof(si));
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = in;
+    si.hStdOutput = si.hStdError = out;
+
+    // the job makes sure nothing is left running after we are gone, no matter how
+    job = CreateJobObjectW (NULL, NULL);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim = {0};
+    lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    SetInformationJobObject (job, JobObjectExtendedLimitInformation, &lim, sizeof(lim));
+
+    PROCESS_INFORMATION pi = {0};
+    BOOL ok = CreateProcessW (exe, cmd, NULL, NULL, TRUE, CREATE_NO_WINDOW|CREATE_SUSPENDED, NULL, data_dir, &si, &pi);
+    DWORD err = GetLastError();
+    if (ok) {
+        BOOL in_job = AssignProcessToJobObject (job, pi.hProcess);
+        ResumeThread (pi.hThread);
+        CloseHandle (pi.hThread);
+        if (in_job)
+            CloseHandle (pi.hProcess);
+        else
+            engine = pi.hProcess;
+    }
+    CloseHandle (out);
+    CloseHandle (in);
+    engine_ready = FALSE;
+    want_view = TRUE;
+    engine_t0 = GetTickCount64();
+    if (!ok) {
+        CloseHandle (job);
+        job = NULL;
+        say (MB_ICONERROR, L"HamClock's engine could not be started (error %lu):\n\n%ls\n\n"
+                           L"If a virus scanner removed that file, allow it there and install HamClock again.", err, exe);
+    }
+    return (ok);
+}
+
+static void stopEngine (BOOL nicely)
+{
+    if (!job)
+        return;
+    if (nicely && engineAlive() && ask (rest_port, "exit", 500))
+        for (int i = 0; i < 30 && engineAlive(); i++)
+            Sleep (100);
+    TerminateJobObject (job, 0);
+    CloseHandle (job);
+    job = NULL;
+    if (engine) {
+        TerminateProcess (engine, 0);
+        CloseHandle (engine);
+        engine = NULL;
+    }
+    engine_ready = FALSE;
+}
+
+/***** window *****/
+
+static BOOL viewAlive (void)
+{
+    return (view && WaitForSingleObject (view, 0) == WAIT_TIMEOUT);
+}
+
+/* call with each visible top level window that belongs to our view: lParam 0 to bring to front, 1 to close
+ */
+static BOOL CALLBACK eachView (HWND w, LPARAM closing)
+{
+    DWORD pid = 0;
+    GetWindowThreadProcessId (w, &pid);
+    if (pid != view_pid || !IsWindowVisible (w) || GetWindow (w, GW_OWNER) || GetWindowTextLengthW (w) == 0)
+        return (TRUE);
+    if (closing)
+        PostMessageW (w, WM_CLOSE, 0, 0);
+    else {
+        if (IsIconic (w))
+            ShowWindow (w, SW_RESTORE);
+        SetForegroundWindow (w);
+    }
+    return (TRUE);
+}
+
+static void closeView (void)
+{
+    if (viewAlive()) {
+        EnumWindows (eachView, 1);
+        if (WaitForSingleObject (view, 4000) == WAIT_TIMEOUT)
+            TerminateProcess (view, 0);
+    }
+    if (view)
+        CloseHandle (view);
+    view = NULL;
+}
+
+/* find a program from its registered App Path. return whether found
+ */
+static BOOL appPath (const wchar_t *exe, wchar_t *out, int max)
+{
+    static const HKEY roots[] = { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, HKEY_LOCAL_MACHINE };
+    static const DWORD wow[] = { 0, RRF_SUBKEY_WOW6464KEY, RRF_SUBKEY_WOW6432KEY };
+    wchar_t key[200];
+    swprintf (key, 200, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\%ls", exe);
+    for (int i = 0; i < 3; i++) {
+        DWORD n = max*sizeof(wchar_t);
+        if (RegGetValueW (roots[i], key, NULL, RRF_RT_REG_SZ|wow[i], NULL, out, &n) == ERROR_SUCCESS) {
+            PathUnquoteSpacesW (out);
+            if (PathFileExistsW (out))
+                return (TRUE);
+        }
+    }
+    return (FALSE);
+}
+
+static BOOL findBrowser (wchar_t *out, int max)
+{
+    if (appPath (L"msedge.exe", out, max))
+        return (TRUE);
+    static const wchar_t *const usual[] = {
+        L"%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe",
+        L"%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe",
+    };
+    for (int i = 0; i < 2; i++)
+        if (ExpandEnvironmentStringsW (usual[i], out, max) && PathFileExistsW (out))
+            return (TRUE);
+    return (appPath (L"chrome.exe", out, max));
+}
+
+static void openView (void)
+{
+    // already open?
+    if (viewAlive()) {
+        EnumWindows (eachView, 0);
+        return;
+    }
+    if (view)
+        CloseHandle (view);
+    view = NULL;
+
+    wchar_t url[100], browser[MAX_PATH];
+    swprintf (url, 100, L"http://127.0.0.1:%d/live.html", live_port);
+    if (findBrowser (browser, MAX_PATH)) {
+
+        // give it a profile of its own so it is separate from normal browsing and we can tell when it closes.
+        // the first time also set a size, after that it remembers where the user left it.
+        wchar_t prof[MAX_PATH], sz[100] = L"", cmd[2048];
+        swprintf (prof, MAX_PATH, L"%ls\\window", data_dir);
+        if (!PathFileExistsW (prof)) {
+            RECT wa;
+            SystemParametersInfoW (SPI_GETWORKAREA, 0, &wa, 0);
+            HDC dc = GetDC (NULL);
+            double scale = GetDeviceCaps (dc, LOGPIXELSX)/96.0;
+            ReleaseDC (NULL, dc);
+            int ww = (int)((wa.right-wa.left)/scale), wh = (int)((wa.bottom-wa.top)/scale);
+            int w = _wtoi(cfg_size), h;
+            if (w > ww*9/10) w = ww*9/10;
+            h = w*3/5 + 40;                             // room for title bar
+            if (h > wh*95/100) { h = wh*95/100; w = (h-40)*5/3; }
+            swprintf (sz, 100, L" --window-size=%d,%d --window-position=%d,%d", w, h, (ww-w)/2, (wh-h)/2);
+        }
+        swprintf (cmd, 2048, L"\"%ls\" --app=%ls --user-data-dir=\"%ls\" --no-first-run --no-default-browser-check"
+                    L" --disable-background-mode --disable-sync --disable-features=Translate%ls", browser, url, prof, sz);
+        STARTUPINFOW si;
+        ZeroMemory (&si, sizeof(si));
+        si.cb = sizeof(si);
+        PROCESS_INFORMATION pi = {0};
+        if (CreateProcessW (browser, cmd, NULL, NULL, FALSE, 0, NULL, data_dir, &si, &pi)) {
+            CloseHandle (pi.hThread);
+            view = pi.hProcess;
+            view_pid = pi.dwProcessId;
+            view_t0 = GetTickCount64();
+            AllowSetForegroundWindow (view_pid);
+            return;
+        }
+    }
+
+    // no luck so use whatever browser the user likes
+    ShellExecuteW (NULL, L"open", url, NULL, NULL, SW_SHOWNORMAL);
+}
+
+/***** notification area *****/
+
+static void tray (DWORD what, const wchar_t *info)
+{
+    NOTIFYICONDATAW n = {0};
+    n.cbSize = sizeof(n);
+    n.hWnd = main_w;
+    n.uID = 1;
+    n.uFlags = NIF_ICON|NIF_MESSAGE|NIF_TIP;
+    n.uCallbackMessage = WM_TRAY;
+    n.hIcon = (HICON) LoadImageW (inst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+                                        GetSystemMetrics(SM_CYSMICON), LR_SHARED);
+    wcscpy (n.szTip, APP);
+    if (info) {
+        n.uFlags |= NIF_INFO;
+        wcscpy (n.szInfoTitle, APP);
+        lstrcpynW (n.szInfo, info, 256);
+        n.dwInfoFlags = NIIF_INFO;
+    }
+    Shell_NotifyIconW (what, &n);
+}
+
+static void trayMenu (void)
+{
+    HMENU m = CreatePopupMenu();
+    AppendMenuW (m, MF_STRING, IDM_OPEN, L"&Open HamClock");
+    AppendMenuW (m, MF_STRING, IDM_SETTINGS, L"&Settings...");
+    AppendMenuW (m, MF_SEPARATOR, 0, NULL);
+    AppendMenuW (m, MF_STRING, IDM_QUIT, L"&Quit HamClock");
+    SetMenuDefaultItem (m, IDM_OPEN, FALSE);
+    POINT p;
+    GetCursorPos (&p);
+    SetForegroundWindow (main_w);
+    TrackPopupMenu (m, TPM_RIGHTBUTTON, p.x, p.y, 0, main_w, NULL);
+    PostMessageW (main_w, WM_NULL, 0, 0);
+    DestroyMenu (m);
+}
+
+static INT_PTR CALLBACK startingProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
+{
+    (void)w; (void)wp; (void)lp;
+    return (msg == WM_INITDIALOG);
+}
+
+static void showStarting (BOOL on)
+{
+    if (on && !start_w)
+        start_w = CreateDialogParamW (inst, MAKEINTRESOURCEW(IDD_STARTING), NULL, startingProc, 0);
+    else if (!on && start_w) {
+        DestroyWindow (start_w);
+        start_w = NULL;
+    }
+}
+
+static void quit (void)
+{
+    tray (NIM_DELETE, NULL);
+    showStarting (FALSE);
+    closeView();
+    stopEngine (TRUE);
+    DestroyWindow (main_w);
+}
+
+/***** settings window *****/
+
+static INT_PTR CALLBACK settingsProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
+{
+    (void)lp;
+    switch (msg) {
+
+    case WM_INITDIALOG:
+        settings_w = w;
+        SendMessageW (w, WM_SETICON, ICON_BIG, (LPARAM) LoadIconW (inst, MAKEINTRESOURCEW(IDI_APP)));
+        for (int i = 0; i < N_SIZES; i++) {
+            SendDlgItemMessageW (w, IDC_SCRSIZE, CB_ADDSTRING, 0, (LPARAM) sizes[i].label);
+            if (!wcscmp (cfg_size, sizes[i].size))
+                SendDlgItemMessageW (w, IDC_SCRSIZE, CB_SETCURSEL, i, 0);
+        }
+        for (int i = 0; i < (int)(sizeof(backends)/sizeof(backends[0])); i++)
+            SendDlgItemMessageW (w, IDC_BACKEND, CB_ADDSTRING, 0, (LPARAM) backends[i]);
+        SetDlgItemTextW (w, IDC_BACKEND, cfg_backend);
+        CheckDlgButton (w, IDC_AUTOSTART, getAutostart());
+        CheckDlgButton (w, IDC_KEEP, cfg_keep);
+        {
+            wchar_t ip[40], t[400];
+            lanAddress (ip, 40);
+            if (ip[0] && job) {
+                swprintf (t, 400, L"While HamClock is running, a phone, tablet or other computer on your network can show it at\n"
+                                  L"http://%ls:%d/live.html", ip, live_port);
+                SetDlgItemTextW (w, IDC_LAN, t);
+            }
+        }
+        SetForegroundWindow (w);
+        if (!job)
+            SetTimer (w, 1, 300, NULL);                 // check() is not running yet so listen here
+        return (TRUE);
+
+    case WM_TIMER:
+        if (WaitForSingleObject (asks[ASK_QUIT], 0) == WAIT_OBJECT_0)
+            EndDialog (w, 0);
+        else if (WaitForMultipleObjects (2, asks, FALSE, 0) != WAIT_TIMEOUT)
+            SetForegroundWindow (w);
+        return (TRUE);
+
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            wchar_t be[128];
+            GetDlgItemTextW (w, IDC_BACKEND, be, 128);
+            if (!fixBackend (be, 128)) {
+                say (MB_ICONWARNING, L"Please enter the server as name:port, for example %ls", DEF_BACKEND);
+                SetFocus (GetDlgItem (w, IDC_BACKEND));
+                return (TRUE);
+            }
+            int i = (int) SendDlgItemMessageW (w, IDC_SCRSIZE, CB_GETCURSEL, 0, 0);
+            const wchar_t *sz = i >= 0 && i < N_SIZES ? sizes[i].size : DEF_SIZE;
+            BOOL restart = wcscmp (sz, cfg_size) || wcscmp (be, cfg_backend);
+            wcscpy (cfg_size, sz);
+            wcscpy (cfg_backend, be);
+            cfg_keep = IsDlgButtonChecked (w, IDC_KEEP) == BST_CHECKED;
+            saveSettings();
+            setAutostart (IsDlgButtonChecked (w, IDC_AUTOSTART) == BST_CHECKED);
+            EndDialog (w, restart ? 2 : 1);
+            return (TRUE);
+        }
+        if (LOWORD(wp) == IDCANCEL) {
+            EndDialog (w, 0);
+            return (TRUE);
+        }
+        break;
+
+    case WM_DESTROY:
+        settings_w = NULL;
+        break;
+    }
+    return (FALSE);
+}
+
+static void settings (void)
+{
+    if (settings_w) {
+        SetForegroundWindow (settings_w);
+        return;
+    }
+    view_closed = FALSE;
+    INT_PTR what = DialogBoxParamW (inst, MAKEINTRESOURCEW(IDD_SETTINGS), NULL, settingsProc, 0);
+    if (!IsWindow (main_w))
+        return;                                         // quit while we were open
+    if (what == 2) {
+        // new size or server so start over
+        showStarting (TRUE);
+        closeView();
+        stopEngine (TRUE);
+        if (!startEngine())
+            quit();
+    } else if (view_closed && !cfg_keep)
+        quit();
+}
+
+/***** main window, never seen *****/
+
+/* a few times a second, see what has changed
+ */
+static void check (void)
+{
+    ULONGLONG now = GetTickCount64();
+
+    // asked to do something by another copy of us, eg, started again or being updated?
+    if (WaitForSingleObject (asks[ASK_QUIT], 0) == WAIT_OBJECT_0) {
+        if (settings_w)
+            EndDialog (settings_w, 0);
+        quit();
+        return;
+    }
+    if (WaitForSingleObject (asks[ASK_SETTINGS], 0) == WAIT_OBJECT_0)
+        PostMessageW (main_w, WM_COMMAND2, IDM_SETTINGS, 0);
+    if (WaitForSingleObject (asks[ASK_OPEN], 0) == WAIT_OBJECT_0)
+        want_view = TRUE;
+
+    // engine gone? HamClock has an Exit of its own so that is fine once it was up
+    if (job && !engineAlive()) {
+        BOOL was_ready = engine_ready;
+        stopEngine (FALSE);
+        showStarting (FALSE);
+        if (!was_ready)
+            say (MB_ICONERROR, L"HamClock stopped before it finished starting.\n\nDetails are in\n%ls\\start-log.txt\nand\n"
+                               L"%ls\\data\\diagnostic-log.txt", data_dir, data_dir);
+        quit();
+        return;
+    }
+
+    // engine ready for the first time?
+    if (job && !engine_ready) {
+        if (ask (live_port, "live.html", 200)) {
+            engine_ready = TRUE;
+            showStarting (FALSE);
+        } else if (now - engine_t0 > START_TO) {
+            showStarting (FALSE);
+            stopEngine (FALSE);
+            say (MB_ICONERROR, L"HamClock is taking too long to start.\n\nDetails are in\n%ls\\data\\diagnostic-log.txt", data_dir);
+            quit();
+            return;
+        }
+    }
+
+    // show it, but do not cover Settings
+    if (want_view && engine_ready && !settings_w) {
+        want_view = FALSE;
+        openView();
+    }
+
+    // window closed? if it went right away then some other copy of the browser took it over, so we can not know
+    if (view && !viewAlive()) {
+        BOOL closed = now - view_t0 > VIEW_MIN;
+        CloseHandle (view);
+        view = NULL;
+        if (closed && settings_w)
+            view_closed = TRUE;                         // settings() will see to it
+        else if (closed) {
+            if (!cfg_keep)
+                quit();
+            else if (!told_keep) {
+                told_keep = TRUE;
+                tray (NIM_MODIFY, L"HamClock is still running. Double-click this icon to open it again.");
+            }
+        }
+    }
+}
+
+static LRESULT CALLBACK mainProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == taskbar_msg && taskbar_msg) {
+        tray (NIM_ADD, NULL);
+        return (0);
+    }
+
+    switch (msg) {
+    case WM_TIMER:
+        KillTimer (w, 1);                               // might stop to ask something
+        check();
+        if (IsWindow (w))
+            SetTimer (w, 1, 300, NULL);
+        return (0);
+
+    case WM_TRAY:
+        if (lp == WM_LBUTTONDBLCLK || lp == WM_LBUTTONUP)
+            PostMessageW (w, WM_COMMAND2, IDM_OPEN, 0);
+        else if (lp == WM_RBUTTONUP)
+            trayMenu();
+        return (0);
+
+    case WM_COMMAND:
+    case WM_COMMAND2:
+        switch (LOWORD(wp)) {
+        case IDM_OPEN:
+            want_view = TRUE;                           // check() will do it
+            break;
+        case IDM_SETTINGS:
+            settings();
+            break;
+        case IDM_QUIT:
+            if (settings_w)
+                EndDialog (settings_w, 0);
+            quit();
+            break;
+        }
+        return (0);
+
+    case WM_ENDSESSION:
+        if (wp)
+            stopEngine (FALSE);
+        return (0);
+
+    case WM_DESTROY:
+        KillTimer (w, 1);
+        tray (NIM_DELETE, NULL);
+        PostQuitMessage (0);
+        return (0);
+    }
+    return (DefWindowProcW (w, msg, wp, lp));
+}
+
+int WINAPI wWinMain (HINSTANCE h, HINSTANCE prev, LPWSTR args, int show)
+{
+    (void)prev; (void)show;
+    inst = h;
+    BOOL want_quit = wcsstr (args, L"--quit") != NULL;
+    BOOL want_settings = wcsstr (args, L"--settings") != NULL;
+
+    // pass request along if already running
+    for (int i = 0; i < N_ASK; i++)
+        asks[i] = CreateEventW (NULL, FALSE, FALSE, ask_names[i]);
+    HANDLE mutex = CreateMutexW (NULL, TRUE, MUTEX);
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        AllowSetForegroundWindow (ASFW_ANY);
+        SetEvent (asks[want_quit ? ASK_QUIT : want_settings ? ASK_SETTINGS : ASK_OPEN]);
+        if (want_quit)
+            WaitForSingleObject (mutex, 20000);
+        return (0);
+    }
+    if (want_quit)
+        return (0);
+
+    // where things are
+    GetModuleFileNameW (NULL, prog_dir, MAX_PATH);
+    PathRemoveFileSpecW (prog_dir);
+    wchar_t *local = NULL;
+    if (SHGetKnownFolderPath (&FOLDERID_LocalAppData, KF_FLAG_CREATE, NULL, &local) != S_OK) {
+        say (MB_ICONERROR, L"Can not find your AppData folder.");
+        return (1);
+    }
+    swprintf (data_dir, MAX_PATH, L"%ls\\HamClock", local);
+    CoTaskMemFree (local);
+    SHCreateDirectoryExW (NULL, data_dir, NULL);
+    swprintf (ini, MAX_PATH, L"%ls\\HamClock.ini", data_dir);
+
+    WSADATA wsa;
+    WSAStartup (MAKEWORD(2,2), &wsa);
+    INITCOMMONCONTROLSEX icc = { sizeof(icc), ICC_STANDARD_CLASSES };
+    InitCommonControlsEx (&icc);
+    loadSettings();
+
+    WNDCLASSW wc = {0};
+    wc.lpfnWndProc = mainProc;
+    wc.hInstance = inst;
+    wc.lpszClassName = WCLASS;
+    wc.hIcon = LoadIconW (inst, MAKEINTRESOURCEW(IDI_APP));
+    RegisterClassW (&wc);
+    taskbar_msg = RegisterWindowMessageW (L"TaskbarCreated");
+    main_w = CreateWindowExW (0, WCLASS, APP, WS_OVERLAPPED, 0, 0, 0, 0, NULL, NULL, inst, NULL);
+
+    // just want to change something before starting? cancel means do not start
+    if (want_settings && DialogBoxParamW (inst, MAKEINTRESOURCEW(IDD_SETTINGS), NULL, settingsProc, 0) <= 0)
+        return (0);
+
+    tray (NIM_ADD, NULL);
+    showStarting (TRUE);
+    if (startEngine())
+        SetTimer (main_w, 1, 300, NULL);
+    else
+        quit();
+
+    MSG m;
+    while (GetMessageW (&m, NULL, 0, 0) > 0) {
+        TranslateMessage (&m);
+        DispatchMessageW (&m);
+    }
+
+    WSACleanup();
+    ReleaseMutex (mutex);
+    CloseHandle (mutex);
+    return (0);
+}

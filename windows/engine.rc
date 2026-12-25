@@ -1,0 +1,21 @@
+// icon and version of the hamclock-web-<size>.exe programs, so Windows shows what they are
+#include <windows.h>
+#include "version.h"
+
+1 ICON "../wasm/windows/hamclock.ico"
+
+1 VERSIONINFO
+FILEVERSION VERSION_NUMBERS
+PRODUCTVERSION VERSION_NUMBERS
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+{
+  BLOCK "StringFileInfo" { BLOCK "040904b0" {
+    VALUE "FileDescription", "HamClock"
+    VALUE "FileVersion", VERSION
+    VALUE "ProductName", "HamClock"
+    VALUE "ProductVersion", VERSION
+    VALUE "LegalCopyright", "MIT License, see the licenses folder"
+  } }
+  BLOCK "VarFileInfo" { VALUE "Translation", 0x409, 1200 }
+}

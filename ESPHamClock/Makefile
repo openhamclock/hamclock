@@ -25,14 +25,14 @@ endif
 ifdef T
     CXXFLAGS += -D_T=$(T)
 endif
-# add backend server as _B if defined
+# add backend server as _HC_BACKEND if defined. N.B. not _B, Cygwin's ctype.h uses that name
 ifdef B
-    CXXFLAGS += -D_B=$(B)
+    CXXFLAGS += -D_HC_BACKEND=$(B)
 endif
 
-# add software download server as _S if defined
+# add software download server as _HC_SOFTWARE if defined. N.B. not _S, ditto
 ifdef S
-    CXXFLAGS += -D_S=$(S)
+    CXXFLAGS += -D_HC_SOFTWARE=$(S)
 endif
 # PSKTEST=1 compiles in the set_psktest? web command for exercising the Live Spots failure handling.
 # Leave it off for release builds and the command and its hooks do not exist.
@@ -53,6 +53,11 @@ PYTHON = python3
 ifeq ($(shell uname -s), Darwin)
     CXXFLAGS += -I/opt/X11/include -I/opt/local/include
     LDXXFLAGS += -L/opt/X11/lib -L/opt/local/lib
+endif
+
+# Cygwin and MSYS2 hide many of the functions we need when using -std=c++17 unless this is also defined
+ifneq (,$(filter CYGWIN% MSYS% MINGW%,$(shell uname -s)))
+    CXXFLAGS += -D_GNU_SOURCE
 endif
 
 # check for proper version of gpiod on linux
