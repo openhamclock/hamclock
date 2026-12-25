@@ -158,6 +158,9 @@
     #define VIRTUAL_MAC
   #endif
 #elif defined(_IS_ANDROID) || defined(_IS_VEGA)
+  #ifndef NO_POST_DIAGS
+    #define NO_POST_DIAGS       // the log and settings hold personal data
+  #endif
   #ifndef NO_UPGRADE
     #define NO_UPGRADE
   #endif

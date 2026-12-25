@@ -1,16 +1,13 @@
-Changes with latest release:
-- WebAssembly browser build
-- Live Spots: watch any callsign
-- smooth sat track & marching path
-- NA Time Zones map grid
-- Big dialogs & hide map badges
-- ONTA spot region filter
-- Android live DE & battery icon
-- Android 12+: hide bg option
-- background fetch, no UI stalls
-- lower idle CPU & throttle fix
-- fix NCDXF/SpcWx menu & clipping
-- remove dashboard.html
-- Android/Vega: selectable resolution
-- Android/Vega: show release notes
-- fix DXpeds crash
+Changes since v4.34:
+- iOS/iPadOS & Apple Watch app
+- Windows Store pkg
+- Android/Vega: config resolution
+- Wasm: REST, UDP, rigs, GPS, wake
+- Live Spots: watch any call
+- smooth sat track & path
+- NA TZ grid; Big dialogs
+- hide badges; ONTA region filter
+- Android: host battery
+- lower idle CPU
+- fix NCDXF/SpcWx, clip & DXpeds
+- drop dashboard.html
