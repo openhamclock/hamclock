@@ -10,14 +10,17 @@ CONFIG.json:
              tests work where there's no IPv6, but its port can differ, to tell them apart.
   "connect": {"ip:port": "ip:port"}
              connections to the first go to the second (a test server on a free port).
+  "silent":  ["ip:port", ...]
+             connections to these never answer: they wait out the socket's timeout.
 Connections to any other address that isn't on this computer are refused at once.
 """
-import ipaddress, json, runpy, socket, sys
+import ipaddress, json, runpy, socket, sys, time
 
 with open(sys.argv[1]) as f:
     CFG = json.load(f)
 HOSTS = CFG.get('hosts', {})
 CONNECT = {tuple(k.rsplit(':', 1)): v for k, v in CFG.get('connect', {}).items()}
+SILENT = {tuple(k.rsplit(':', 1)) for k in CFG.get('silent', [])}
 
 _getaddrinfo = socket.getaddrinfo
 
@@ -52,8 +55,19 @@ def _target(address):
     return address
 
 
+def _silent(sock, address):
+    if isinstance(address, tuple) and (str(address[0]), str(address[1])) in SILENT:
+        time.sleep(sock.gettimeout() if sock.gettimeout() is not None else 60)
+        raise TimeoutError('timed out (fakenet)')
+
+
+def _connect_patched(self, address):
+    _silent(self, address)
+    return _connect(self, _target(address))
+
+
 _connect, _connect_ex = socket.socket.connect, socket.socket.connect_ex
-socket.socket.connect = lambda self, address: _connect(self, _target(address))
+socket.socket.connect = _connect_patched
 socket.socket.connect_ex = lambda self, address: _connect_ex(self, _target(address))
 
 sys.argv = sys.argv[2:]
