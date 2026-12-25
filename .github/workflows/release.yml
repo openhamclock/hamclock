@@ -210,8 +210,8 @@ jobs:
 
       # Build the Vega OS (Fire TV) packages. Version = the tag (TAG), build number = git commit
       # count, as for Android (vega/scripts/version.js); the engine uses version.cpp as set above.
-      # A Vega failure doesn't stop the rest of the release. The .vpkg files are attached to the
-      # GitHub release and uploaded alongside the APK to the Amazon Appstore.
+      # The .vpkg files are attached to the GitHub release and uploaded alongside the APK to the
+      # Amazon Appstore (a failed Amazon .vpkg upload only warns; see upload_amazon_appstore.py).
       - name: Set up Node for Vega
         if: ${{ github.event.inputs.build_vega != 'false' }}
         uses: actions/setup-node@v6
@@ -224,7 +224,6 @@ jobs:
 
       - name: Build Vega OS packages (.vpkg)
         if: ${{ github.event.inputs.build_vega != 'false' }}
-        continue-on-error: true
         env:
           TAG: ${{ github.event.inputs.tag_name }}
           NONINTERACTIVE: 'true'

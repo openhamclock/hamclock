@@ -89,9 +89,9 @@ gh workflow run
 | `play_store_track` | choice (`auto`, `beta`, `production`, `internal`) | `auto` | Target Google Play track. `auto` sends beta tags (`*b*`) to Open testing (`beta`) and stable tags to Production (`production`). |
 | `play_store_changes_not_sent_for_review` | choice (`false`, `true`) | `false` | When `true`, stages the upload as a draft in Google Play without auto-submitting for review. Required when Google Play locks automated API submissions following a review rejection or pending policy declaration. |
 | `push_amazon_appstore` | choice (`true`, `false`) | `true` | When `true`, uploads the Android APK and Vega OS package (`.vpkg`) to the Amazon Appstore. |
-| `build_vega` | choice (`true`, `false`) | `true` | When `true`, builds the Vega OS (Fire TV) package (`.vpkg`) and attaches it to the GitHub release. A Vega build failure doesn't stop the release. |
+| `build_vega` | choice (`true`, `false`) | `true` | When `true`, builds the Vega OS (Fire TV) package (`.vpkg`) and attaches it to the GitHub release. A Vega build failure stops the release. |
 | `build_vega_aarch64` | choice (`false`, `true`) | `false` | When `true`, also builds the Vega aarch64 package. No arm64 Vega device is known, so only armv7 is built by default. Both arches can share one build number, so aarch64 can be added later. |
-| `build_wasm` | choice (`true`, `false`) | `true` | When `true`, builds and strips all four WebAssembly browser sizes and attaches `hamclock-wasm-<tag>.zip` to the GitHub release. Stable tags also get a Microsoft Store package, if its variables are set (section 3). A Wasm build failure doesn't stop the release. |
+| `build_wasm` | choice (`true`, `false`) | `true` | When `true`, builds and strips all four WebAssembly browser sizes and attaches `hamclock-wasm-<tag>.zip` to the GitHub release. Stable tags also get a Microsoft Store package, if its variables are set (section 3). A Wasm build failure stops the release. |
 | `amazon_submit_for_review` | choice (`false`, `true`, `auto`) | `false` | When `false`, the upload is left as a draft upcoming version (`--skip-commit`), so DRM can be set in the console before submitting by hand. `true` submits directly for review. `auto` submits stable tags directly for review and leaves beta tags as a draft for Live App Testing (LAT). |
 
 ### Monitoring the Workflow
@@ -239,7 +239,6 @@ The release workflow runs `release`, then `docker` and `msix` (ensuring Docker i
    - Creates `VERSION.txt` containing `TAG=$TAG`.
    - Patches `docker/manage-hc-docker.sh` with `HC_MANAGER_VERSION=$TAG`.
 2. **Archives Packaging:**
-   - `dist/HC-$TAG.tar.gz` and `dist/HC-$TAG.zip` (full repository archives).
    - `dist/ESPHamClock-V$HC_TAG.zip` (standalone HamClock source zip).
    - `dist/hamclock-contrib-V$HC_TAG.zip` (contrib zip).
 3. **Android Build & App Store Uploads:**
@@ -264,11 +263,11 @@ The release workflow runs `release`, then `docker` and `msix` (ensuring Docker i
    - Runs `vega/scripts/build.sh Release` for armv7, plus aarch64 when `build_vega_aarch64=true`.
    - Version = `TAG` without the leading `v` (e.g. `4.32.0`); build number = git commit count, as for Android's `versionCode` (`vega/scripts/version.js`).
    - Outputs `dist/org.openhamclock.hamclock-$TAG-vega-<arch>.vpkg`.
-   - `continue-on-error`: a Vega failure leaves the `.vpkg` off the release but doesn't stop it.
-   - Appstore upload: when `push_amazon_appstore` is `true`, the `.vpkg` is automatically uploaded alongside the APK to the Amazon Appstore.
+   - A Vega build failure aborts the release.
+   - Appstore upload: when `push_amazon_appstore` is `true`, the `.vpkg` is automatically uploaded alongside the APK to the Amazon Appstore (a failed `.vpkg` upload only emits a warning).
 5. **GitHub Release Publication:**
    - Creates the GitHub Release via `gh release create`. By default creates an active, published release; can be created as a draft using `-f publish_release=false`.
-   - Generates release notes automatically from commit log (`--generate-notes`).
+   - Builds `dist/release-notes.md` with grouped download links, a link to release notes, and the output of the `releases/generate-notes` API.
    - Attaches:
      - `docker/manage-hc-docker-$TAG.sh`
      - `debian/install-hc-rpi`
@@ -312,8 +311,9 @@ it as the workflow artifact `HamClock-msix`. It isn't a release asset because it
 - [ ] **Amazon Developer Console:**
   - **If Beta:** Open App $\rightarrow$ **Live App Testing** $\rightarrow$ **Start a new test** $\rightarrow$ **Copy from upcoming version** $\rightarrow$ select testers and start test.
   - **If Stable:** The upload is a draft by default: set DRM on the upcoming version, then submit it for review to become the Current Version. (With `amazon_submit_for_review=true` or `auto`, verify it shows as "Submitted for review".)
-- [ ] **Vega OS (Fire TV):** Check that the release has `org.openhamclock.hamclock-<tag>-vega-armv7.vpkg` (a failed Vega build doesn't fail the run). Submit it manually in the Amazon Developer Console (Vega app `org.openhamclock.hamclock`). The build number (git commit count) must be higher than the last submitted one.
+- [ ] **Vega OS (Fire TV):** Verify `org.openhamclock.hamclock-<tag>-vega-armv7.vpkg` is attached (a failed Vega build aborts the run). Submit it manually in the Amazon Developer Console (Vega app `org.openhamclock.hamclock`). The build number (git commit count) must be higher than the last submitted one.
 - [ ] **Microsoft Store (stable only):** Download the `HamClock-msix` artifact from the workflow run and unzip it. In [Partner Center](https://partner.microsoft.com/dashboard), start an update of the app, upload the `.msix` and submit it. The Store signs it.
+- [ ] **iOS / Apple Watch (separate workflow):** Released via [`.github/workflows/ios.yml`](.github/workflows/ios.yml) to TestFlight, not `release.yml` (currently uses `MARKETING_VERSION: 1.0.0` and the committed `ESPHamClock/version.cpp`).
 
 ---
 
