@@ -203,4 +203,4 @@
 - add _B= env var for backend server
 
 ## Earlier Releases
-For releases prior to v4.23.0, see [github.com/openhamclock/hamclock-client-archive/CHANGELOG](https://github.com/openhamclock/hamclock-client-archive/CHANGELOG).
+For releases prior to v4.23.0, see [github.com/openhamclock/hamclock-client-archive/blob/main/CHANGELOG](https://github.com/openhamclock/hamclock-client-archive/blob/main/CHANGELOG).
