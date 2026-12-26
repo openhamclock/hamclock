@@ -220,6 +220,13 @@ static bool setNMEAtty (int fd, Message &ynot)
     t.c_oflag = 0;
     t.c_cflag = CS8 | CREAD | CLOCAL;           // 8N1
     t.c_lflag = ICANON;
+    #ifdef __CYGWIN__
+        // Windows has no line mode for serial ports, it would not wait for data and look like EOF.
+        // so wait for each character instead
+        t.c_lflag = 0;
+        t.c_cc[VMIN] = 1;
+        t.c_cc[VTIME] = 0;
+    #endif
 
     // set speed
     const char *baud_str = getNMEABaud();
@@ -292,6 +299,9 @@ static void *theNMEAThread (void *unused)
     // handy FILE
     char msg[200];
     FILE *fp = fdopen (fd, "r");
+    #ifdef __CYGWIN__
+        setvbuf (fp, NULL, _IONBF, 0);                          // see setNMEAtty
+    #endif
 
     // read forever, capture RMC and start of message collection
     uint32_t msec0 = 0;                                         // millis of start of second when known

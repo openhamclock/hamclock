@@ -70,7 +70,7 @@ jobs:
       - name: Build
         run: bash windows/build.sh
 
-      # installs it, runs HamClock at every size, updates it and uninstalls it
+      # installs it, runs HamClock at every size, checks its links to other programs, updates it and uninstalls it
       - name: Test
         shell: pwsh
         run: python -u windows\test_setup.py windows\dist\HamClock-Setup.exe

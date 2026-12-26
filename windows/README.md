@@ -16,7 +16,8 @@ Linux.
 - `engine_unix.c`, `engine_windows.c`, `engine.rc`: linked with HamClock. They answer for the few Unix
   tools it runs to look things up (`netstat`, `ip`, `date` and so on), and give it an icon and version.
 - `installer.nsi`, `installer.bmp`: the installer, for [NSIS](https://nsis.sourceforge.io).
-- `test_setup.py`: installs it, runs HamClock at every size, updates it and uninstalls it.
+- `test_setup.py`: installs it, runs HamClock at every size, checks its links to other programs, updates it and
+  uninstalls it.
 - `README.txt`, `licenses/`: installed with it.
 - `build/`, `dist/`: build output, ignored by git.
 
@@ -48,6 +49,25 @@ it and keeps the settings.
 | Launcher settings | `%LOCALAPPDATA%\HamClock\HamClock.ini` |
 | HamClock's settings and logs | `%LOCALAPPDATA%\HamClock\data` |
 | Messages before HamClock's own log starts | `%LOCALAPPDATA%\HamClock\start-log.txt` |
+
+## Radios, WSJT-X, GPS and logs
+
+HamClock reaches other programs over the network, so they work as they do on Linux. Turn each one on in
+HamClock's Setup.
+
+- **rigctld and rotctld** come with [Hamlib](https://github.com/Hamlib/Hamlib/releases) for Windows. Start one
+  in a Command Prompt, for example `rigctld -m 1035 -r COM3 -s 38400` with your radio's model number, port and
+  speed, then give Setup the host `localhost` and port 4532 (rotctld: 4533).
+- **flrig** needs only the host `localhost` and port 12345.
+- **WSJT-X** and loggers that send UDP: choose Cluster and UDP, port 2237. To share WSJT-X with other programs
+  such as GridTracker, give WSJT-X and Setup the same multicast address, for example `224.0.0.1`.
+- **gpsd** runs on another computer: give its name or address.
+- **A GPS on a COM port**: use NMEA with the file `/dev/ttyS2` for COM3, `/dev/ttyS3` for COM4 and so on, one less
+  than Windows says.
+- **ADIF log**: an ordinary path works, such as `C:\Users\me\Documents\log.adi`.
+- **Satellite alerts and Meshtastic** use `curl.exe`, which is part of Windows.
+
+What HamClock does through a Raspberry Pi's pins isn't available: GPIO, KX3 control and I2C sensors.
 
 ## Build it on GitHub
 
