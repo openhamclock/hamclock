@@ -59,11 +59,14 @@ fi
 
 mkdir -p dist $BIN $APP/engine/etc $APP/licenses
 
-# Windows wants a version of four numbers: 4.35b07 is 4.35.7.0, and 4.35 is 4.35.100.0 to come after its betas
+# Windows wants a version of four numbers: 4.35b07.1 is 4.35.7.1, and 4.35.1 is 4.35.100.1 to come after its betas
 version=$(sed -n 's/.*hc_version = "\([^"]*\)".*/\1/p' $SRC/version.cpp)
 beta=${version#*b}
 [ "$beta" != "$version" ] || beta=100
-numbers=${version%b*}.$((10#$beta)).0
+tag=${TAG:-}
+patch=${tag##*.}
+[[ "$tag" == *.*.* && "$patch" =~ ^[0-9]+$ ]] || patch=0
+numbers=${version%b*}.$((10#$beta)).$patch
 publisher=${GITHUB_REPOSITORY:-Local build}
 cat > build/version.h <<EOF
 #define VERSION         "$version"

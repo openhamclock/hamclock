@@ -255,8 +255,8 @@ EOF
 
 find_latest_tag() {
     ALL_TAGS_JSON=$(curl -s "https://api.github.com/repos/$GITHUB_REPO/tags")
-    STABLE_TAG=$(echo "$ALL_TAGS_JSON" | jq -r '.[].name' | grep -v "b" | sort -V | tail -n 1)
-    BETA_TAG=$(echo "$ALL_TAGS_JSON" | jq -r '.[].name' | grep "b" | sort -V | tail -n 1)
+    STABLE_TAG=$(echo "$ALL_TAGS_JSON" | jq -r '.[].name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+    BETA_TAG=$(echo "$ALL_TAGS_JSON" | jq -r '.[].name' | grep -E '^v[0-9]+\.[0-9]+b[0-9][0-9]\.[0-9]+$' | sort -V | tail -n 1)
 
     if [[ "$HC_MANAGER_VERSION" == *b* ]]; then
         BASE_VERSION=$(echo "$BETA_TAG" | sed 's/b.*//')
