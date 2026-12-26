@@ -40,3 +40,23 @@ python3 hctest.py run -h
 * **`discover`** – Scan the screen to discover tap spots and menu entry points.
 * **`onta`** – Test On the Air scroll and refresh behaviors.
 * **`mock`** – Run a standalone mock backend server.
+
+## Serial GPS
+
+`gps_serial_test.py` tests HamClock on Linux or Windows with a simulated GPS on a serial port: its time, its place,
+following it when it moves, and each baud rate. It needs a `hamclock-web-800x480`, or on Windows an installed HamClock,
+and leaves your own settings alone.
+
+```bash
+python3 gps_serial_test.py --install    # once: gets the simulator and a virtual null modem
+python3 gps_serial_test.py              # about 6 minutes
+```
+
+* **Windows:** run `--install` from a terminal opened with "Run as administrator". It installs the
+  [com0com](https://sourceforge.net/projects/com0com/) driver, with ports COM20 and COM21. To remove it, run
+  `C:\Program Files\com0com\uninstall.exe`.
+* **Linux:** `--install` builds and loads the [tty0tty](https://github.com/freemed/tty0tty) driver with `sudo`, until the
+  next restart. If it can't, for example without the kernel's headers, the test uses a pseudo-terminal instead.
+
+The simulator, [nmeasim](https://gitlab.com/nmeasim/nmeasim), goes in `~/.cache/hamclock-gps-test`, or
+`%LOCALAPPDATA%\hamclock-gps-test` on Windows. Delete that folder to remove it.
