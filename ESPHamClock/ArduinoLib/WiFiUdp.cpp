@@ -26,8 +26,10 @@ bool WiFiUDP::begin(int port)
         sin.sin_family = AF_INET;
         sin.sin_port = htons(port);
         sin.sin_addr.s_addr = htonl(INADDR_ANY);
+        #ifdef SO_REUSEPORT                                                             // Cygwin does not have it
         int one = 1;
         (void) setsockopt (sockfd, SOL_SOCKET, SO_REUSEPORT, &one, sizeof(one));        // too bad
+        #endif
         if (bind(sockfd, (struct sockaddr*)&sin, sizeof(sin)) < 0) {
 	    printf ("UDP: bind(%d): %s\n", port, strerror(errno));
             stop();

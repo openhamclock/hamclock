@@ -1,0 +1,82 @@
+name: Windows installer
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'ESPHamClock/**'
+      - 'windows/**'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    paths:
+      - 'ESPHamClock/**'
+      - 'windows/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+  # release.yml runs this too, to attach the installer to a release
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Release tag to take the version from, e.g. v4.35.0 or v4.35b00.0'
+        type: string
+        required: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: HamClock-Setup.exe
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Keep Unix line endings, which make and bash need
+        shell: pwsh
+        run: git config --global core.autocrlf input
+
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          update: true
+          # these are also in windows/build.sh
+          install: gcc make dash mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-nsis
+
+      - name: Set version
+        if: ${{ inputs.tag != '' }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          HC_TAG="${TAG%.*}"
+          HC_TAG="${HC_TAG#[vV]}"
+          if ! [[ "$HC_TAG" =~ ^[0-9]+\.[0-9]+(b[0-9][0-9])?$ ]]; then
+            echo "tag '$TAG' must look like v4.35.0 or v4.35b00.0" >&2
+            exit 1
+          fi
+          sed -i 's/\(hc_version = "\)[^"]\+\(".*\)/\1'"$HC_TAG"'\2/' ESPHamClock/version.cpp
+
+      - name: Build
+        run: bash windows/build.sh
+
+      # installs it, runs HamClock at every size, updates it and uninstalls it
+      - name: Test
+        shell: pwsh
+        run: python -u windows\test_setup.py windows\dist\HamClock-Setup.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HamClock-Setup
+          path: windows/dist/HamClock-Setup.exe
+          if-no-files-found: error

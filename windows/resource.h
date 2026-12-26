@@ -1,0 +1,12 @@
+#define IDI_APP         1
+#define IDD_SETTINGS    100
+#define IDD_STARTING    101
+#define IDC_SCRSIZE        1001
+#define IDC_BACKEND     1002
+#define IDC_AUTOSTART   1003
+#define IDC_KEEP        1004
+#define IDC_LAN         1005
+#define IDC_MSG         1006
+#define IDM_OPEN        2001
+#define IDM_SETTINGS    2002
+#define IDM_QUIT        2003

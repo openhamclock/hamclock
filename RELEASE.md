@@ -64,6 +64,9 @@ gh workflow run release.yml -f tag_name=v4.32.0 -f build_vega_aarch64=true
 # Optional: skip the WebAssembly (browser) bundle:
 gh workflow run release.yml -f tag_name=v4.32.0 -f build_wasm=false
 
+# Optional: skip the Windows installer:
+gh workflow run release.yml -f tag_name=v4.32.0 -f build_windows=false
+
 # Optional: target a specific branch (defaults to main)
 gh workflow run release.yml --ref main -f tag_name=v4.32.0
 ```
@@ -92,6 +95,7 @@ gh workflow run
 | `build_vega` | choice (`true`, `false`) | `true` | When `true`, builds the Vega OS (Fire TV) package (`.vpkg`) and attaches it to the GitHub release. A Vega build failure stops the release. |
 | `build_vega_aarch64` | choice (`false`, `true`) | `false` | When `true`, also builds the Vega aarch64 package. No arm64 Vega device is known, so only armv7 is built by default. Both arches can share one build number, so aarch64 can be added later. |
 | `build_wasm` | choice (`true`, `false`) | `true` | When `true`, builds and strips all four WebAssembly browser sizes and attaches `hamclock-wasm-<tag>.zip` to the GitHub release. Stable tags also get a Microsoft Store package, if its variables are set (section 3). A Wasm build failure stops the release. |
+| `build_windows` | choice (`true`, `false`) | `true` | When `true`, builds and tests the Windows installer once the release is out, then attaches `HamClock-Setup.exe` to it. A Windows build failure doesn't stop the release. |
 | `amazon_submit_for_review` | choice (`false`, `true`, `auto`) | `false` | When `false`, the upload is left as a draft upcoming version (`--skip-commit`), so DRM can be set in the console before submitting by hand. `true` submits directly for review. `auto` submits stable tags directly for review and leaves beta tags as a draft for Live App Testing (LAT). |
 
 ### Monitoring the Workflow
@@ -230,7 +234,7 @@ base64 -w 0 path/to/release.keystore | gh secret set ANDROID_KEYSTORE_BASE64
 
 ## 4. Pipeline Jobs & Artifacts
 
-The release workflow runs `release`, then `docker` and `msix` (ensuring Docker images are only built and pushed if the release succeeds).
+The release workflow runs `release`, then `docker`, `msix` and `windows` (ensuring Docker images are only built and pushed if the release succeeds).
 
 ### Job 1: `release`
 
@@ -295,6 +299,15 @@ The release workflow runs `release`, then `docker` and `msix` (ensuring Docker i
 Packs the WebAssembly build, its launcher and Python into `HamClock-<version>.msix` on a Windows runner and keeps
 it as the workflow artifact `HamClock-msix`. It isn't a release asset because it's unsigned until the Store signs it.
 
+### Job 4: `windows` *(Optional - enabled by default)*
+
+*Can be skipped by passing `-f build_windows=false` via CLI or unchecking the box in the GitHub web UI.*
+
+1. Runs [`windows.yml`](.github/workflows/windows.yml), which builds `HamClock-Setup.exe` with MSYS2 on a Windows runner, then installs, runs, updates and uninstalls it as a test (see [`windows/README.md`](windows/README.md)).
+2. `windows-attach` adds it to the release, and a link to it in the release notes.
+
+If it fails, the release is out without the installer. Use **Re-run failed jobs** if it was a passing problem such as a download.
+
 ---
 
 ## 5. Institutional Knowledge & Release Checklist
@@ -305,7 +318,7 @@ it as the workflow artifact `HamClock-msix`. It isn't a release asset because it
 - [ ] Update release notes / change logs if needed (`HC_RELEASE-stable.txt` / `HC_RELEASE-beta.txt`).
 - [ ] Update documentation (`doc/HamClockUserGuide.pdf` or related files) if new features are introduced.
 - [ ] Run `gh workflow run release.yml -f tag_name=<tag>`.
-- [ ] Monitor build and verify assets on GitHub Release page (`gh release view <tag>`).
+- [ ] Monitor build and verify assets on GitHub Release page (`gh release view <tag>`). `HamClock-Setup.exe` is added by its own job after the others.
 - [ ] Verify multi-arch images on Docker Hub.
 - [ ] **Google Play Console:** Once Google's review completes, open Google Play Console $\rightarrow$ **Publishing Overview** and click **Publish changes** to roll out the release to users (Open testing for beta, Production for stable).
 - [ ] **Amazon Developer Console:**
