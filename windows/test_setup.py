@@ -104,7 +104,10 @@ def test_links(backend):
     def spotted():
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton('127.0.0.1'))
-            s.sendto(wsjtx_status('JA1ABC', 'PM95', 'W1AW', 'FN31pr', 14074000), ('224.0.0.1', 2237))
+            try:
+                s.sendto(wsjtx_status('JA1ABC', 'PM95', 'W1AW', 'FN31pr', 14074000), ('224.0.0.1', 2237))
+            except OSError as e:                            # Windows can refuse until HamClock is listening
+                print('WSJT-X stand-in:', e)
         time.sleep(2)
         return 'JA1ABC' in hc.text('/get_dxspots.txt')
     hc.set_pane(1, 'DX_Cluster')
