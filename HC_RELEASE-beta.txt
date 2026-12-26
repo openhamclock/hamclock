@@ -1,7 +1,7 @@
 Changes since v4.34:
 - iOS/iPadOS & Apple Watch app
-- Windows Store pkg
-- Android/Vega: config resolution
+- Native Windows support
+- Android/Vega/iOS: config resolution
 - Wasm: REST, UDP, rigs, GPS, wake
 - Live Spots: watch any call
 - smooth sat track & path
