@@ -443,7 +443,10 @@ jobs:
             )
             if [ -n "$BROWSER" ]; then
               printf '\n### Browser & Windows\n%s\n' "$BROWSER"
-              printf '\n[Code signing policy](https://github.com/%s#code-signing-policy)\n' "$REPO"
+              printf '\nHamClock for Windows uses the [SignPath Foundation](https://signpath.org) for code signing. '
+              # once approved, remove this line and the matching one in README.md
+              printf 'Our application is pending, so the installer is not signed yet. '
+              printf 'See our [code signing policy](https://github.com/%s#code-signing-policy).\n' "$REPO"
             fi
 
             LINUX=$(
