@@ -107,6 +107,10 @@ on:
           - 'auto'
         default: 'false'
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   # Build Android, Vega, and WebAssembly on ubuntu-latest in parallel with Windows and iOS.
   # All platform builds must succeed before the `release` job creates the git tag / GitHub release.
