@@ -51,7 +51,7 @@ jobs:
       HC_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'org.example.hamclock' }}
       HC_TEAM_ID: ${{ vars.APPLE_TEAM_ID || 'ABCDE12345' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Xcode version (Apple requires Xcode 26 or newer for uploads)
         run: |
@@ -192,7 +192,7 @@ jobs:
 
       - name: Keep the build logs and the screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: compile-log
           path: |
@@ -214,7 +214,7 @@ jobs:
       HC_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
       HC_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
@@ -301,7 +301,7 @@ jobs:
         run: ditto -c -k --keepParent "$RUNNER_TEMP/HamClock.xcarchive" "$RUNNER_TEMP/HamClock.xcarchive.zip"
 
       - name: Upload archive artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ios-xcarchive
           path: ${{ runner.temp }}/HamClock.xcarchive.zip
@@ -309,7 +309,7 @@ jobs:
 
       - name: Keep the archive log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: testflight-archive-logs
           path: archive.log
@@ -345,7 +345,7 @@ jobs:
 
       - name: Download archive artifact
         if: ${{ steps.settings.outcome == 'success' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v6
         with:
           name: ios-xcarchive
           path: ${{ runner.temp }}
@@ -415,7 +415,7 @@ jobs:
 
       - name: Keep the upload log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: testflight-upload-logs
           path: export.log

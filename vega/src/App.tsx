@@ -474,6 +474,8 @@ function FocusButton(props: {
   const [focused, setFocused] = useState(false);
   return (
     <TouchableOpacity
+      role="button"
+      accessibilityHint={`Activates ${label}`}
       hasTVPreferredFocus={preferred}
       onFocus={() => {
         setFocused(true);
@@ -980,6 +982,8 @@ function SettingField(props: {
         {editing ? (
           <TextInput
             autoFocus
+            accessibilityLabel={label}
+            accessibilityHint={`Enter ${label}`}
             value={text}
             placeholder={placeholder}
             placeholderTextColor={C.muted}
@@ -994,6 +998,8 @@ function SettingField(props: {
           />
         ) : (
           <TouchableOpacity
+            role="button"
+            accessibilityHint={`Opens the keyboard to edit ${label}`}
             hasTVPreferredFocus={ctx?.lastEdited === label}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}

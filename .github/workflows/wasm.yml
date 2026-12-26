@@ -54,7 +54,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: wasm-dist
           path: wasm/dist
@@ -80,7 +80,7 @@ jobs:
           cache: pip
           cache-dependency-path: wasm/test/requirements.txt
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           name: wasm-dist
           path: wasm/dist
@@ -93,7 +93,7 @@ jobs:
       - name: Run tests
         run: python -m pytest wasm/test --build wasm/dist/800x480 --junitxml=wasm/test/out/junit.xml
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
           name: test-results
@@ -115,7 +115,7 @@ jobs:
         with:
           python-version: '3.14'
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           name: wasm-dist
           path: wasm/dist
@@ -141,7 +141,7 @@ jobs:
       - name: Test its server
         run: python wasm\windows\test_app.py wasm\build\msix\HamClock\HamClock.exe 800x480
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: ${{ inputs.version != '' }}
         with:
           name: HamClock-msix

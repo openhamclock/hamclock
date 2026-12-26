@@ -292,7 +292,7 @@ jobs:
           git checkout -- ESPHamClock/version.cpp
 
       - name: Keep built assets for the release job
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-assets
           path: |
@@ -339,21 +339,21 @@ jobs:
           lfs: true
 
       - name: Download built assets
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v6
         with:
           name: release-assets
           path: .
 
       - name: Download Windows installer
         if: ${{ needs.windows.result == 'success' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v6
         with:
           name: HamClock-Setup
           path: dist
 
       - name: Download iOS archive
         if: ${{ needs.ios.result == 'success' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v6
         with:
           name: ios-xcarchive
           path: dist
