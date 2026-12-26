@@ -264,6 +264,23 @@ static bool setNMEAtty (int fd, Message &ynot)
     return (true);
 }
 
+/* open the given NMEA file, return fd or -1 with errno.
+ */
+static int openNMEA (const char *path, int flags)
+{
+    #ifdef __CYGWIN__
+        // allow the Windows name of a serial port, eg, COM3 is /dev/ttyS2. Cygwin has up to ttyS127
+        char tty[30];
+        int n, len;
+        if (strncasecmp (path, "COM", 3) == 0 && sscanf (path+3, "%d%n", &n, &len) == 1 && path[3+len] == '\0'
+                        && n >= 1 && n <= 128) {
+            snprintf (tty, sizeof(tty), "/dev/ttyS%d", n-1);
+            path = tty;
+        }
+    #endif
+    return (open (path, flags));
+}
+
 /* forever thread to read NMEA messages and update nmea_*.
  * we presume the device name has already been checked by checkNMEAFilename.
  * N.B.: we call fatalError a lot -- better to keep retrying?
@@ -279,7 +296,7 @@ static void *theNMEAThread (void *unused)
     const char *fn = getNMEAFile();
     if (!expandENV (fn, path, sizeof(path)))
         fatalError ("NMEA: %s env expansion failed", fn);
-    int fd = open (path, O_RDONLY);
+    int fd = openNMEA (path, O_RDONLY);
     if (fd < 0)
         fatalError ("NMEA device %s: %s", path, strerror(errno));
 
@@ -409,7 +426,7 @@ bool checkNMEAFilename (const char *fn, Message &ynot)
     }
 
     // try to open
-    int fd = open (path, O_RDONLY|O_NONBLOCK);
+    int fd = openNMEA (path, O_RDONLY|O_NONBLOCK);
 
     // done if can't even open
     if (fd < 0) {

@@ -62,8 +62,8 @@ HamClock's Setup.
 - **WSJT-X** and loggers that send UDP: choose Cluster and UDP, port 2237. To share WSJT-X with other programs
   such as GridTracker, give WSJT-X and Setup the same multicast address, for example `224.0.0.1`.
 - **gpsd** runs on another computer: give its name or address.
-- **A GPS on a COM port**: use NMEA with the file `/dev/ttyS2` for COM3, `/dev/ttyS3` for COM4 and so on, one less
-  than Windows says.
+- **A GPS on a COM port**: use NMEA with the port's name as the file, for example `COM3`. Device Manager lists it
+  under Ports (COM & LPT).
 - **ADIF log**: an ordinary path works, such as `C:\Users\me\Documents\log.adi`.
 - **Satellite alerts and Meshtastic** use `curl.exe`, which is part of Windows.
 
