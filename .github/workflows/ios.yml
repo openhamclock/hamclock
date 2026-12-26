@@ -22,6 +22,10 @@ on:
         description: "Release tag to take the version from (e.g. v4.35.0 or v4.35b01.0)"
         type: string
         required: true
+      upload:
+        description: "Upload to TestFlight"
+        type: boolean
+        default: true
   push:
     branches: ["ios*"]
     paths: ["ios/**", "ESPHamClock/**", "vega/hcengine/kepler/engine/**", ".github/workflows/ios.yml"]
@@ -36,7 +40,7 @@ concurrency:
 jobs:
   compile:
     # A release or manual upload skips this: each job waits for a scarce Mac.
-    if: ${{ github.event_name != 'workflow_call' && !(github.event_name == 'workflow_dispatch' && inputs.upload) }}
+    if: ${{ !inputs.upload }}
     runs-on: macos-15
     timeout-minutes: 100
     env:
@@ -196,7 +200,7 @@ jobs:
   testflight:
     needs: compile
     # !cancelled() lets it run when compile was skipped. Not just != 'failure': a compile no Mac picked up is 'cancelled'.
-    if: ${{ !cancelled() && (needs.compile.result == 'success' || needs.compile.result == 'skipped') && (github.event_name == 'workflow_call' || (github.event_name == 'workflow_dispatch' && inputs.upload)) }}
+    if: ${{ !cancelled() && inputs.upload && (needs.compile.result == 'success' || needs.compile.result == 'skipped') }}
     runs-on: macos-15
     timeout-minutes: 100
     env:
@@ -223,7 +227,11 @@ jobs:
               exit 1
             fi
             sed -i '' -E "s/(hc_version = \")[^\"]+(\".*)/\1$HC_TAG\2/" ESPHamClock/version.cpp
-            MKT=$(echo "$RAW_TAG" | sed -E 's/[bB][0-9]+//')
+            if [[ "$RAW_TAG" =~ [bB][0-9]+ ]]; then
+              MKT=$(echo "$HC_TAG" | sed -E 's/[bB][0-9]+//').0
+            else
+              MKT="$RAW_TAG"
+            fi
           else
             HC_TAG=$(sed -n 's/.*hc_version = "\([^"]*\)".*/\1/p' ESPHamClock/version.cpp)
             MKT=$(echo "$HC_TAG" | sed -E 's/[bB][0-9]+//').0
