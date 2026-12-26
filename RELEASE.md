@@ -302,6 +302,7 @@ The release workflow runs `build`, `windows`, and `ios` (archive only) in parall
      - `dist/org.openhamclock.hamclock-$TAG-vega-armv7.vpkg` (and `-vega-aarch64.vpkg` if built)
      - `dist/hamclock-wasm-$TAG.zip` (unless `build_wasm=false`)
      - `dist/HamClock-Setup.exe` (unless `build_windows=false`)
+     - `dist/HamClock-iOS-$TAG.xcarchive.zip` (when `ios` ran; unsigned archive for TestFlight re-upload, not directly installable)
 
    *(Creating the tag/GitHub release and uploading to Google Play / Amazon run in the **`release`** job after `build`, `windows`, and `ios` all succeed or are skipped; TestFlight upload runs last in **`ios-upload`**.)*
 

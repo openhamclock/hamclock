@@ -351,6 +351,13 @@ jobs:
           name: HamClock-Setup
           path: dist
 
+      - name: Download iOS archive
+        if: ${{ needs.ios.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-xcarchive
+          path: dist
+
       - name: Create Release and Upload Asset
         env:
           GH_TOKEN: ${{ github.token }}
@@ -392,6 +399,12 @@ jobs:
           fi
           if [ -f "dist/HamClock-Setup.exe" ]; then
             ASSETS+=("dist/HamClock-Setup.exe#HamClock for Windows (installer)")
+          fi
+          IOS_ARCHIVE=""
+          if [ -f "dist/HamClock.xcarchive.zip" ]; then
+            IOS_ARCHIVE="dist/HamClock-iOS-$TAG.xcarchive.zip"
+            mv "dist/HamClock.xcarchive.zip" "$IOS_ARCHIVE"
+            ASSETS+=("$IOS_ARCHIVE#HamClock iOS/Watch unsigned archive (for TestFlight re-upload; not directly installable)")
           fi
 
           # Build grouped download links and prominent changelog link above the auto-generated notes.
@@ -447,6 +460,10 @@ jobs:
             )
             if [ -n "$MOBILE" ]; then
               printf '\n### Android & Fire TV\n%s\n' "$MOBILE"
+            fi
+
+            if [ -n "$IOS_ARCHIVE" ]; then
+              printf '\n### iOS / Apple Watch\n%s\n' "$(add_link "$IOS_ARCHIVE" "Unsigned archive for TestFlight re-upload (not directly installable)")"
             fi
 
             ESP=$(
