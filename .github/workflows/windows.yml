@@ -68,6 +68,8 @@ jobs:
           sed -i 's/\(hc_version = "\)[^"]\+\(".*\)/\1'"$HC_TAG"'\2/' ESPHamClock/version.cpp
 
       - name: Build
+        env:
+          TAG: ${{ inputs.tag }}
         run: bash windows/build.sh
 
       # installs it, runs HamClock at every size, updates it and uninstalls it

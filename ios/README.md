@@ -119,11 +119,11 @@ Fork <https://github.com/openhamclock/hamclock> and put this branch in your fork
 
 ### 6. Build and send to TestFlight
 
-1. Push a tag whose name starts with `ios-v`: `git tag ios-v1.0.0 && git push origin ios-v1.0.0`
-   (or on GitHub: **Releases** > **Draft a new release** > type the tag, target this branch, publish).
+1. Run the release workflow (`release.yml`), which calls `ios.yml` with the release tag and uploads to TestFlight
+   when `IOS_BUNDLE_ID` is set. No separate `ios-v*` tag is used.
    A push to a branch whose name starts with `ios` only compiles and runs the app in a simulator (no
-   secrets needed); its `compile-log` artifact has screenshots. Once `ios.yml` is on your fork's default
-   branch you can also use **Actions** > **iOS** > **Run workflow** and tick **Upload to TestFlight**.
+   secrets needed); its `compile-log` artifact has screenshots. You can also run **Actions** > **iOS** >
+   **Run workflow** by hand, tick **Upload to TestFlight**, and optionally pass a release `tag`.
 2. The `compile` job takes roughly 25 to 60 minutes (the engine is about 130 C++ files, built three times), then `testflight`
    archives, signs and uploads. If something fails, open the run and download the log artifact.
 3. In App Store Connect > your app > **TestFlight**, the build shows "Processing" for a few minutes, then

@@ -1,8 +1,8 @@
 name: iOS
 
 # compile: builds the app unsigned on every push to an ios branch, to catch errors without any secrets.
-# testflight: builds, signs and uploads to TestFlight. Push a tag like ios-v1.0.0, or, once this file is
-# on the default branch, run it by hand (Actions > iOS > Run workflow, tick "Upload to TestFlight").
+# testflight: builds, signs and uploads to TestFlight. Called by release.yml with the release tag, or run
+# by hand (Actions > iOS > Run workflow, tick "Upload to TestFlight").
 # Setup: ios/README.md.
 
 on:
@@ -12,9 +12,18 @@ on:
         description: "Upload to TestFlight"
         type: boolean
         default: false
+      tag:
+        description: "Optional release tag to take the version from (e.g. v4.35.0 or v4.35b01.0)"
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag to take the version from (e.g. v4.35.0 or v4.35b01.0)"
+        type: string
+        required: true
   push:
     branches: ["ios*"]
-    tags: ["ios-v*"]
     paths: ["ios/**", "ESPHamClock/**", "vega/hcengine/kepler/engine/**", ".github/workflows/ios.yml"]
 
 permissions:
@@ -26,8 +35,8 @@ concurrency:
 
 jobs:
   compile:
-    # A manual upload skips this: it already ran on the push, and each job waits for a scarce Mac.
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.upload) }}
+    # A release or manual upload skips this: each job waits for a scarce Mac.
+    if: ${{ github.event_name != 'workflow_call' && !(github.event_name == 'workflow_dispatch' && inputs.upload) }}
     runs-on: macos-15
     timeout-minutes: 100
     env:
@@ -187,7 +196,7 @@ jobs:
   testflight:
     needs: compile
     # !cancelled() lets it run when compile was skipped. Not just != 'failure': a compile no Mac picked up is 'cancelled'.
-    if: ${{ !cancelled() && (needs.compile.result == 'success' || needs.compile.result == 'skipped') && (startsWith(github.ref, 'refs/tags/ios-v') || (github.event_name == 'workflow_dispatch' && inputs.upload)) }}
+    if: ${{ !cancelled() && (needs.compile.result == 'success' || needs.compile.result == 'skipped') && (github.event_name == 'workflow_call' || (github.event_name == 'workflow_dispatch' && inputs.upload)) }}
     runs-on: macos-15
     timeout-minutes: 100
     env:
@@ -198,6 +207,31 @@ jobs:
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set version numbers
+        id: ver
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -n "$TAG" ]; then
+            RAW_TAG="${TAG#[vV]}"
+            HC_TAG="${RAW_TAG%.*}"
+            if ! [[ "$HC_TAG" =~ ^[0-9]+\.[0-9]+(b[0-9][0-9])?$ ]]; then
+              echo "::error::tag '$TAG' must look like v4.35.0 or v4.35b01.0"
+              exit 1
+            fi
+            sed -i '' -E "s/(hc_version = \")[^\"]+(\".*)/\1$HC_TAG\2/" ESPHamClock/version.cpp
+            MKT=$(echo "$RAW_TAG" | sed -E 's/[bB][0-9]+//')
+          else
+            HC_TAG=$(sed -n 's/.*hc_version = "\([^"]*\)".*/\1/p' ESPHamClock/version.cpp)
+            MKT=$(echo "$HC_TAG" | sed -E 's/[bB][0-9]+//').0
+          fi
+          BUILD=$(git rev-list --count HEAD)
+          echo "MARKETING_VERSION=$MKT BUILD_NUMBER=$BUILD (hc_version=$HC_TAG)"
+          echo "marketing=$MKT" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
 
       - name: Check settings
         run: |
@@ -244,7 +278,8 @@ jobs:
             -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/HamClock.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
-            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            MARKETING_VERSION="${{ steps.ver.outputs.marketing }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.ver.outputs.build }}" \
             2>&1 | tee archive.log | grep -E "error:|BUILD|ARCHIVE|\*\*" | tail -n 100
           # The export keeps the entitlements it finds signed in, and the watch app and its complication share
           # an app group. Sign those two locally (no certificate needed), inner one first.
