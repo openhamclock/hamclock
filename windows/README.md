@@ -1,6 +1,7 @@
 # HamClock for Windows
 
-An installer that puts HamClock on 64-bit Windows 10 and 11 as an ordinary program. It needs no
+An installer that puts HamClock on 64-bit Windows 10 and 11 as an ordinary program. It is a 64-bit
+Intel program, which Windows 11 on ARM also runs, and a test on GitHub checks that. It needs no
 administrator rights, and nothing else has to be installed first.
 
 It holds the web version of HamClock (`../ESPHamClock`, its `hamclock-web-<size>` targets) at all
@@ -37,8 +38,10 @@ That file is installed along with HamClock.
 - stops HamClock when its window is closed, unless Settings says to keep it running
 - makes sure HamClock is never left running on its own, even if `HamClock.exe` itself is stopped.
 
-Settings has the screen size, the backend, starting at sign-in, and the address other devices on the
+Settings, also in the Start menu as HamClock Settings, has the screen size, the backend, starting at sign-in, and the address other devices on the
 network can use to show the same HamClock.
+
+F11 shows it full screen.
 
 HamClock can't update itself here (it is built with `NO_UPGRADE`). Running a newer installer updates
 it and keeps the settings.

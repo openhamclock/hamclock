@@ -80,3 +80,22 @@ jobs:
           name: HamClock-Setup
           path: windows/dist/HamClock-Setup.exe
           if-no-files-found: error
+
+  # the same installer on Windows 11 for ARM, which runs it with its Intel emulation. nothing is built here, so
+  # this also shows the installer has all it needs. not for releases, they must not wait for it
+  arm:
+    name: Test on ARM
+    needs: windows
+    if: ${{ inputs.tag == '' }}
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: HamClock-Setup
+
+      - name: Test
+        shell: pwsh
+        run: python -u windows\test_setup.py HamClock-Setup.exe

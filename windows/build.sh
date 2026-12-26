@@ -76,7 +76,8 @@ cat > build/version.nsh <<EOF
 EOF
 
 # HamClock at each size. NO_UPGRADE because it can't update itself here, the installer does that, and
-# VIRTUAL_MAC because there is no /sbin/ip to ask for a real one
+# VIRTUAL_MAC because there is no /sbin/ip to ask for a real one, and NO_SYSTEM_CONTROLS because it can't
+# reboot or shut down Windows
 (
     export PATH="/usr/bin:$PATH"
     gcc -O2 -Wall -Wextra -c -o build/engine_unix.o engine_unix.c
@@ -89,7 +90,7 @@ EOF
         mkdir -p build/$size
         cp -Ru --preserve=timestamps $SRC build/$size/
         make -C build/$size/ESPHamClock -j"$(nproc)" hamclock-web-$size \
-            CPPFLAGS="-MMD -MP -DNO_UPGRADE -DVIRTUAL_MAC" LDXXFLAGS="$link"
+            CPPFLAGS="-MMD -MP -DNO_UPGRADE -DVIRTUAL_MAC -DNO_SYSTEM_CONTROLS" LDXXFLAGS="$link"
         cp build/$size/ESPHamClock/hamclock-web-$size.exe $BIN/
     done
 )
