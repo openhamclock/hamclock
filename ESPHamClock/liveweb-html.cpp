@@ -19,7 +19,11 @@ char live_html[] =  R"_raw_html_(
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
     <title>
-        HamClock Live!
+        HamClock)_raw_html_"
+#ifndef __CYGWIN__                      // on Windows this is the title of the program's own window
+        " Live!"
+#endif
+        R"_raw_html_(
     </title>
     
     <style>

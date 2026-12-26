@@ -34,9 +34,12 @@ VIAddVersionKey "LegalCopyright" "MIT License"
 !define MUI_WELCOMEPAGE_TITLE "Install HamClock"
 !define MUI_WELCOMEPAGE_TEXT "This will install HamClock ${VERSION} on this PC.$\r$\n$\r$\nIt is only for your Windows account, so it doesn't need administrator rights. If HamClock is running it will be closed first.$\r$\n$\r$\nClick Install to start."
 !define MUI_FINISHPAGE_TITLE "HamClock is installed"
-!define MUI_FINISHPAGE_TEXT "You'll find HamClock on your desktop and in the Start menu.$\r$\n$\r$\nThe first time it starts, enter your call sign and location, then click Done."
+!define MUI_FINISHPAGE_TEXT_LARGE
+!define MUI_FINISHPAGE_TEXT "Start HamClock from your desktop or the Start menu. The first time, enter your call sign and location, then click Done.$\r$\n$\r$\nTo change the screen size, use HamClock Settings in the Start menu."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\HamClock.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Start HamClock now"
+!define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\README.txt"
+!define MUI_FINISHPAGE_SHOWREADME_TEXT "Show the README"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH

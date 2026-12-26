@@ -62,7 +62,14 @@ bool WiFiUDP::beginMulticast (IPAddress ifIP, IPAddress mcIP, int port)
         mcast_group.sin_family = AF_INET;
         mcast_group.sin_port = htons(port);
         mcast_group.sin_addr.s_addr = inet_addr(mca);
-        if (bind(sockfd, (struct sockaddr*)&mcast_group, sizeof(mcast_group)) < 0) {
+        struct sockaddr_in local = mcast_group;
+        #ifdef __CYGWIN__
+        // Windows can not bind to a multicast address. also share the port with other programs, eg, GridTracker
+        local.sin_addr.s_addr = htonl(INADDR_ANY);
+        int one = 1;
+        (void) setsockopt (sockfd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+        #endif
+        if (bind(sockfd, (struct sockaddr*)&local, sizeof(local)) < 0) {
 	    printf ("UDP: bind(mcIP): %s\n", strerror(errno));
             stop();
 	    return (false);
@@ -72,7 +79,13 @@ bool WiFiUDP::beginMulticast (IPAddress ifIP, IPAddress mcIP, int port)
         struct ip_mreq mreq;
         mreq.imr_multiaddr = mcast_group.sin_addr;
         mreq.imr_interface.s_addr = htonl(INADDR_ANY);
-        if (setsockopt(sockfd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) < 0) {
+        bool joined = setsockopt(sockfd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) == 0;
+        #ifdef __CYGWIN__
+        // WSJT-X sends only to the loopback interface unless told otherwise, Windows wants that joined too
+        mreq.imr_interface.s_addr = htonl(INADDR_LOOPBACK);
+        joined = setsockopt(sockfd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) == 0 || joined;
+        #endif
+        if (!joined) {
 	    printf ("UDP: IP_ADD_MEMBERSHIP: %s\n", strerror(errno));
             stop();
 	    return (false);

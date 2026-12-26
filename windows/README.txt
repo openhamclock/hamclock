@@ -7,9 +7,13 @@ you about it when you install it.
 Start it from the desktop or the Start menu. The first time, enter your call
 sign and location, then click Done.
 
+Press F11 to fill the whole screen with HamClock, and F11 again to go back.
+
+To change the screen size, choose HamClock Settings in the Start menu.
+
 Closing the window stops HamClock. While it runs there is also a HamClock
 icon in the notification area, next to the clock. Right-click it for
-Settings or Quit.
+Settings, the same as in the Start menu, or Quit.
 
 Settings lets you change:
   - the screen size
