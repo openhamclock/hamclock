@@ -250,7 +250,7 @@ base64 -w 0 path/to/release.keystore | gh secret set ANDROID_KEYSTORE_BASE64
 
 ## 4. Pipeline Jobs & Artifacts
 
-The release workflow runs `build`, `windows`, and `ios` in parallel. Only if all enabled builds succeed does `release` upload to Google Play / Amazon Appstore and create the GitHub release and git tag; `docker` runs after `release`.
+The release workflow runs `build`, `windows`, and `ios` (archive only) in parallel. Only if all enabled builds succeed does `release` create the git tag and GitHub release page, then upload to Google Play and Amazon Appstore; `ios-upload` (TestFlight) runs last and logs a warning instead of aborting on failure. `docker` runs after `release`.
 
 ### Job 1: `build` (`ubuntu-latest`)
 
@@ -303,7 +303,7 @@ The release workflow runs `build`, `windows`, and `ios` in parallel. Only if all
      - `dist/hamclock-wasm-$TAG.zip` (unless `build_wasm=false`)
      - `dist/HamClock-Setup.exe` (unless `build_windows=false`)
 
-   *(Store uploads and `gh release create` run in the **`release`** job after `build`, `windows`, and `ios` all succeed or are skipped.)*
+   *(Creating the tag/GitHub release and uploading to Google Play / Amazon run in the **`release`** job after `build`, `windows`, and `ios` all succeed or are skipped; TestFlight upload runs last in **`ios-upload`**.)*
 
 ### Job 2: `windows` *(Optional - enabled by default)*
 
@@ -315,13 +315,17 @@ Runs [`windows.yml`](.github/workflows/windows.yml) in parallel with `build`, bu
 
 *Can be skipped by passing `-f build_ios=false` via CLI or unchecking the box in the GitHub web UI.*
 
-Runs [`ios.yml`](.github/workflows/ios.yml) in parallel with `build` on a macOS runner, deriving a 3-part numeric `MARKETING_VERSION` from the release tag and using git commit count for `CURRENT_PROJECT_VERSION` (matching Android and Vega), then archives, signs, and uploads to TestFlight. A failure aborts the workflow before the tag is created.
+Runs [`ios.yml`](.github/workflows/ios.yml) (`phase: archive`) in parallel with `build` on a macOS runner, deriving a 3-part numeric `MARKETING_VERSION` from the release tag and using git commit count for `CURRENT_PROJECT_VERSION` (matching Android and Vega), then archives and saves the `.xcarchive` artifact (locally signing the Watch app entitlements). A failure aborts the workflow before the tag is created.
 
 ### Job 4: `release` (`ubuntu-latest`, `needs: [build, windows, ios]`)
 
-Downloads `release-assets` (and `HamClock-Setup` if built), runs the Google Play and Amazon Appstore uploads, and executes `gh release create` (creating the git tag and GitHub release).
+Downloads `release-assets` (and `HamClock-Setup` if built), runs `gh release create` (creating the git tag and GitHub release page), then runs the Google Play and Amazon Appstore uploads.
 
-### Job 5: `docker` *(Optional - enabled by default)*
+### Job 5: `ios-upload` (`needs: [release, ios]`)
+
+Runs [`ios.yml`](.github/workflows/ios.yml) (`phase: upload`, `allow_upload_failure: true`) on a macOS runner after `release` completes. Downloads the archived `.xcarchive` from the `ios` job, verifies the Watch app group entitlement, and uploads to TestFlight. A failure logs a warning and does not abort the release workflow.
+
+### Job 6: `docker` *(Optional - enabled by default)*
 
 *Can be skipped by passing `-f build_docker=false` via CLI or unchecking the box in the GitHub web UI.*
 

@@ -22,10 +22,14 @@ on:
         description: "Release tag to take the version from (e.g. v4.35.0 or v4.35b01.0)"
         type: string
         required: true
-      upload:
-        description: "Upload to TestFlight"
+      phase:
+        description: "Which phase to run: all (archive + upload), archive (build only), or upload (export cached archive)"
+        type: string
+        default: "all"
+      allow_upload_failure:
+        description: "Log a warning instead of failing when the App Store Connect upload fails"
         type: boolean
-        default: true
+        default: false
   push:
     branches: ["ios*"]
     paths: ["ios/**", "ESPHamClock/**", "vega/hcengine/kepler/engine/**", ".github/workflows/ios.yml"]
@@ -40,7 +44,7 @@ concurrency:
 jobs:
   compile:
     # A release or manual upload skips this: each job waits for a scarce Mac.
-    if: ${{ !inputs.upload }}
+    if: ${{ inputs.phase == '' && !inputs.upload }}
     runs-on: macos-15
     timeout-minutes: 100
     env:
@@ -197,18 +201,18 @@ jobs:
             watch.log
             *.png
 
-  testflight:
+  archive:
     needs: compile
     # !cancelled() lets it run when compile was skipped. Not just != 'failure': a compile no Mac picked up is 'cancelled'.
-    if: ${{ !cancelled() && inputs.upload && (needs.compile.result == 'success' || needs.compile.result == 'skipped') }}
+    if: >-
+      ${{ !cancelled() && (needs.compile.result == 'success' || needs.compile.result == 'skipped') && (
+        inputs.upload || inputs.phase == 'all' || inputs.phase == 'archive'
+      ) }}
     runs-on: macos-15
     timeout-minutes: 100
     env:
       HC_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
       HC_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -241,10 +245,10 @@ jobs:
           echo "marketing=$MKT" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
 
-      - name: Check settings
+      - name: Check build settings
         run: |
           missing=""
-          for v in HC_BUNDLE_ID HC_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+          for v in HC_BUNDLE_ID HC_TEAM_ID; do
             [ -n "${!v}" ] || missing="$missing $v"
           done
           if [ -n "$missing" ]; then
@@ -269,16 +273,10 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
-      - name: Save the App Store Connect API key
-        run: |
-          mkdir -p "$RUNNER_TEMP/keys"
-          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
-          chmod 600 "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
-
       # Unsigned on purpose: signing here makes Xcode create a new Apple Development certificate on every
-      # run until Apple's limit blocks uploads. The export below signs with Apple's cloud-managed
+      # run until Apple's limit blocks uploads. The upload job signs with Apple's cloud-managed
       # distribution certificate. Entitlements are added below by local signing.
-      - name: Archive (unsigned; the next step signs it)
+      - name: Archive (unsigned; upload job signs it)
         run: |
           set -o pipefail
           xcodebuild archive \
@@ -298,7 +296,90 @@ jobs:
           codesign -d --entitlements - "$watch" 2>&1 | grep -q "group.$HC_BUNDLE_ID" \
             || { echo "::error::the watch app lost its app group"; exit 1; }
 
+      - name: Package archive
+        # Use ditto so macOS symlinks and signed watch entitlements inside .xcarchive stay intact.
+        run: ditto -c -k --keepParent "$RUNNER_TEMP/HamClock.xcarchive" "$RUNNER_TEMP/HamClock.xcarchive.zip"
+
+      - name: Upload archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-xcarchive
+          path: ${{ runner.temp }}/HamClock.xcarchive.zip
+          retention-days: 1
+
+      - name: Keep the archive log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testflight-archive-logs
+          path: archive.log
+
+  testflight:
+    needs: archive
+    if: >-
+      ${{ !cancelled() && (
+        ((inputs.upload || inputs.phase == 'all') && needs.archive.result == 'success') ||
+        (inputs.phase == 'upload' && needs.archive.result == 'skipped')
+      ) }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      HC_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+      HC_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - name: Check upload settings
+        id: settings
+        continue-on-error: ${{ inputs.allow_upload_failure }}
+        run: |
+          missing=""
+          for v in HC_BUNDLE_ID HC_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub settings:$missing (see ios/README.md, step 5)"
+            exit 1
+          fi
+
+      - name: Download archive artifact
+        if: ${{ steps.settings.outcome == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-xcarchive
+          path: ${{ runner.temp }}
+
+      - name: Select Xcode 26 or newer
+        if: ${{ steps.settings.outcome == 'success' }}
+        run: |
+          major=$(xcodebuild -version | awk '/^Xcode/ {split($2,v,"."); print v[1]}')
+          if [ "$major" -lt 26 ]; then
+            for x in /Applications/Xcode_26*.app; do
+              [ -d "$x" ] && sudo xcode-select -s "$x"   # ends at the newest; older ones lack a watch simulator
+            done
+          fi
+          xcodebuild -version
+
+      - name: Unpack archive and verify watch app group
+        if: ${{ steps.settings.outcome == 'success' }}
+        run: |
+          ditto -x -k "$RUNNER_TEMP/HamClock.xcarchive.zip" "$RUNNER_TEMP"
+          watch=$(find "$RUNNER_TEMP/HamClock.xcarchive" -name HamClockWatch.app -type d)
+          codesign -d --entitlements - "$watch" 2>&1 | grep -q "group.$HC_BUNDLE_ID" \
+            || { echo "::error::the watch app lost its app group after unpacking"; exit 1; }
+
+      - name: Save the App Store Connect API key
+        if: ${{ steps.settings.outcome == 'success' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+          chmod 600 "$RUNNER_TEMP/keys/AuthKey_$ASC_KEY_ID.p8"
+
       - name: Export and upload to App Store Connect
+        id: export
+        if: ${{ steps.settings.outcome == 'success' }}
+        continue-on-error: ${{ inputs.allow_upload_failure }}
         run: |
           set -o pipefail
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
@@ -324,15 +405,17 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             2>&1 | tee export.log | tail -n 60
 
+      - name: Warn if TestFlight upload failed
+        if: ${{ steps.settings.outcome == 'failure' || steps.export.outcome == 'failure' }}
+        run: echo "::warning::iOS TestFlight upload failed — check the workflow logs and testflight-upload-logs artifact. Release continues."
+
       - name: Remove the key
         if: always()
         run: rm -rf "$RUNNER_TEMP/keys"
 
-      - name: Keep the logs
+      - name: Keep the upload log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: testflight-logs
-          path: |
-            archive.log
-            export.log
+          name: testflight-upload-logs
+          path: export.log
