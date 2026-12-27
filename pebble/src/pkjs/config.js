@@ -43,21 +43,22 @@ function page(s, phoneGrid) {
     var rows = order.map(function (i) {
         return '<div class="row" data-i="' + i + '"><label><input type="checkbox" id="s' + i + '"' +
             (s.screens[i] !== false ? ' checked' : '') + '> ' + NAMES[i] + '</label>' +
-            '<span class="mv"><button type="button" class="up" aria-label="Move up">&#9650;</button>' +
-            '<button type="button" class="dn" aria-label="Move down">&#9660;</button></span></div>';
+            '<span class="drag" aria-label="Drag to reorder">&#9776;</span></div>';
     }).join('');
     return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
         '<meta name="viewport" content="width=device-width,initial-scale=1"><title>HamClock</title><style>' +
         'body{font:16px -apple-system,Roboto,sans-serif;background:#111;color:#eee;margin:0;padding:16px}' +
         'h1{font-size:22px}h2{font-size:15px;color:#9c9;margin:22px 0 6px;text-transform:uppercase}' +
-        '.row{display:flex;align-items:center;justify-content:space-between;padding:4px 0}' +
-        'label{flex:1;padding:6px 0}.mv{display:flex;gap:6px}' +
-        '.mv button{width:34px;height:32px;font-size:12px;background:#222;color:#ccc;border:1px solid #555;border-radius:6px;padding:0}' +
+        '.row{display:flex;align-items:center;justify-content:space-between;padding:4px 0;border-radius:6px}' +
+        '.row.dragging{background:#232;outline:1px solid #4a6}' +
+        'label{flex:1;padding:10px 0}.drag{padding:8px 14px;font-size:20px;color:#888;cursor:grab;' +
+        'touch-action:none;user-select:none;-webkit-user-select:none}' +
         'input[type=text]{width:100%;box-sizing:border-box;font-size:16px;' +
         'padding:8px;background:#222;color:#eee;border:1px solid #555;border-radius:6px}p{color:#999;font-size:13px}' +
         '#save{margin-top:24px;width:100%;padding:12px;font-size:18px;background:#2a6;color:#fff;border:0;' +
         'border-radius:8px}</style></head><body><h1>HamClock</h1>' +
         '<h2>Screens</h2><div id="list">' + rows + '</div>' +
+        '<p>Drag &#9776; to reorder.</p>' +
         '<h2>Satellites</h2><input type="text" id="sats" value="' + esc(s.satellites) + '">' +
         '<p>Names as in HamClock\'s satellite list, separated by commas, such as ISS, SO-50, RS-44, AO-91.</p>' +
         '<h2>Grid square</h2><input type="text" id="grid" maxlength="6" placeholder="' + gridPlaceholder + '" value="' +
@@ -66,11 +67,14 @@ function page(s, phoneGrid) {
         '<h2>Data server</h2><input type="text" id="server" value="' + esc(s.server) + '">' +
         '<p>Hostname (and optional :port), e.g. ohb.hamclock.app or 192.168.1.5:8080. Tries HTTPS, then HTTP.</p>' +
         '<button id="save">Save</button><script>' +
-        'var list=document.getElementById("list");' +
-        'list.onclick=function(e){var b=e.target;if(b.className!=="up"&&b.className!=="dn")return;' +
-        'var r=b.closest(".row");if(!r)return;' +
-        'if(b.className==="up"&&r.previousElementSibling)list.insertBefore(r,r.previousElementSibling);' +
-        'if(b.className==="dn"&&r.nextElementSibling)list.insertBefore(r.nextElementSibling,r);};' +
+        'var list=document.getElementById("list"),drag=null;' +
+        'list.addEventListener("pointerdown",function(e){var h=e.target.closest(".drag");if(!h)return;' +
+        'drag=h.closest(".row");drag.classList.add("dragging");h.setPointerCapture(e.pointerId);e.preventDefault();});' +
+        'list.addEventListener("pointermove",function(e){if(!drag)return;var rs=list.querySelectorAll(".row");' +
+        'for(var i=0;i<rs.length;i++){var r=rs[i];if(r===drag)continue;var b=r.getBoundingClientRect();' +
+        'if(e.clientY<b.top+b.height/2){list.insertBefore(drag,r);return;}}list.appendChild(drag);});' +
+        'function endDrag(){if(drag){drag.classList.remove("dragging");drag=null;}}' +
+        'list.addEventListener("pointerup",endDrag);list.addEventListener("pointercancel",endDrag);' +
         'document.getElementById("save").onclick=function(){var s={screens:[],order:[],' +
         'satellites:document.getElementById("sats").value,grid:document.getElementById("grid").value.trim(),' +
         'server:document.getElementById("server").value.trim()};' +
