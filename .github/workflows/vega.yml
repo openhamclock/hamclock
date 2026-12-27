@@ -98,7 +98,7 @@ jobs:
           scripts/build.sh Release $ARCHS
 
       - name: Upload packages
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: hamclock-vega-vpkg
           path: vega/build/*-release/hamclock_*.vpkg

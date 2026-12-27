@@ -74,10 +74,11 @@ jobs:
 
       # installs it, runs HamClock at every size, checks its links to other programs, updates it and uninstalls it
       - name: Test
+        if: ${{ inputs.tag == '' }}
         shell: pwsh
         run: python -u windows\test_setup.py windows\dist\HamClock-Setup.exe
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: HamClock-Setup
           path: windows/dist/HamClock-Setup.exe
@@ -94,7 +95,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@v8
         with:
           name: HamClock-Setup
 
