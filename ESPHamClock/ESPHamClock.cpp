@@ -2624,6 +2624,7 @@ static int runExecv (const char *path, ...)
 #endif // !NO_SYSTEM_CONTROLS
 
 
+#if !defined(NO_POST_DIAGS) || !defined(NO_HAMCLOCK_CONTROLS) || !defined(NO_SYSTEM_CONTROLS)
 /* ask Are You Sure for the given question.
  * return whether yes
  */
@@ -2647,6 +2648,7 @@ static bool RUSure (SBox &box, const char *q)
     MenuInfo menu = {box, ok_b, UF_NOCLOCKS, M_CANCELOK, 1, n_rusm, mitems};
     return (runMenu (menu));
 }
+#endif
 
 #if !defined(NO_HAMCLOCK_CONTROLS)
 /* recursively remove the contents of a directory.

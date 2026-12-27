@@ -192,7 +192,7 @@ jobs:
 
       - name: Keep the build logs and the screenshots
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: compile-log
           path: |
@@ -301,7 +301,7 @@ jobs:
         run: ditto -c -k --keepParent "$RUNNER_TEMP/HamClock.xcarchive" "$RUNNER_TEMP/HamClock.xcarchive.zip"
 
       - name: Upload archive artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ios-xcarchive
           path: ${{ runner.temp }}/HamClock.xcarchive.zip
@@ -309,7 +309,7 @@ jobs:
 
       - name: Keep the archive log
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: testflight-archive-logs
           path: archive.log
@@ -345,7 +345,7 @@ jobs:
 
       - name: Download archive artifact
         if: ${{ steps.settings.outcome == 'success' }}
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: ios-xcarchive
           path: ${{ runner.temp }}
@@ -415,7 +415,7 @@ jobs:
 
       - name: Keep the upload log
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: testflight-upload-logs
           path: export.log
