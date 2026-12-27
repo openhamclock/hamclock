@@ -39,3 +39,15 @@ test('shows cached phone grid in placeholder when available', () => {
     assert.ok(config.page(current, 'CM87').includes('placeholder="From the phone (CM87)"'));
     assert.ok(config.page(current).includes('placeholder="From the phone"'));
 });
+
+test('server candidates resolve host[:port] and explicit schemes', () => {
+    assert.deepEqual(config.serverCandidates('ohb.hamclock.app'),
+                     ['https://ohb.hamclock.app/ham/HamClock/', 'http://ohb.hamclock.app/ham/HamClock/']);
+    assert.deepEqual(config.serverCandidates('192.168.1.5:8080'),
+                     ['https://192.168.1.5:8080/ham/HamClock/', 'http://192.168.1.5:8080/ham/HamClock/']);
+    assert.deepEqual(config.serverCandidates('http://192.168.1.5/ham/HamClock/'),
+                     ['http://192.168.1.5/ham/HamClock/']);
+    assert.deepEqual(config.serverCandidates('https://example.com'),
+                     ['https://example.com/ham/HamClock/']);
+    assert.deepEqual(config.serverCandidates('javascript:alert(1)'), []);
+});

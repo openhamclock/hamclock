@@ -9,6 +9,21 @@ function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
+function serverCandidates(raw) {
+    var s = String(raw || '').trim();
+    if (!s) return ['https://ohb.hamclock.app/ham/HamClock/'];
+    if (/^https?:\/\//i.test(s)) {
+        if (!/^https?:\/\/[^/]+\//.test(s)) s = s.replace(/\/?$/, '/ham/HamClock/');
+        else s = s.replace(/\/?$/, '/');
+        return [s];
+    }
+    // Reject non-http(s) schemes such as javascript:
+    if (/^[a-z][a-z0-9+.-]*:/i.test(s) && !/^[^/:]+:\d+(\/|$)/.test(s)) return [];
+    if (s.indexOf('/') < 0) s += '/ham/HamClock/';
+    else s = s.replace(/\/?$/, '/');
+    return ['https://' + s, 'http://' + s];
+}
+
 function normalizeOrder(order) {
     var out = [], seen = {};
     if (Array.isArray(order)) {
@@ -49,6 +64,7 @@ function page(s, phoneGrid) {
         esc(s.grid) + '"><p>Leave empty to use the phone\'s location. Live Spots sends the first four characters ' +
         'to HamClock\'s data server.</p>' +
         '<h2>Data server</h2><input type="text" id="server" value="' + esc(s.server) + '">' +
+        '<p>Hostname (and optional :port), e.g. ohb.hamclock.app or 192.168.1.5:8080. Tries HTTPS, then HTTP.</p>' +
         '<button id="save">Save</button><script>' +
         'var list=document.getElementById("list");' +
         'list.onclick=function(e){var b=e.target;if(b.className!=="up"&&b.className!=="dn")return;' +
@@ -76,8 +92,8 @@ function answer(response, current) {
     if (Array.isArray(got.screens) && got.screens.length === 6) s.screens = got.screens.map(Boolean);
     if (Array.isArray(got.order)) s.order = normalizeOrder(got.order);
     ['satellites', 'grid', 'server'].forEach(function (k) { if (typeof got[k] === 'string') s[k] = got[k]; });
-    if (!/^https?:\/\//.test(s.server)) s.server = current.server;
+    if (!serverCandidates(s.server).length) s.server = current.server;
     return s;
 }
 
-module.exports = { page: page, answer: answer, normalizeOrder: normalizeOrder };
+module.exports = { page: page, answer: answer, normalizeOrder: normalizeOrder, serverCandidates: serverCandidates };

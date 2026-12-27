@@ -15,7 +15,7 @@ var MAX_ROWS = 10, TRACK_POINTS = 32;
 var GREEN = 1, YELLOW = 2, RED = 3, CYAN = 4;
 
 var DEFAULTS = { screens: [true, true, true, true, true, true], order: [0, 1, 2, 3, 4, 5],
-                 satellites: 'ISS, SO-50, RS-44', grid: '', server: 'https://ohb.hamclock.app/ham/HamClock/' };
+                 satellites: 'ISS, SO-50, RS-44', grid: '', server: 'ohb.hamclock.app' };
 
 function settings() {
     var s = {};
@@ -65,14 +65,35 @@ function sendOrder() {
 
 // ---- downloads
 
-function get(page, done) {
+function getUrl(url, done) {
     var xhr = new XMLHttpRequest(), finished = false;
     var finish = function (text) { if (!finished) { finished = true; done(text); } };
     xhr.onload = function () { finish(xhr.status === 200 ? xhr.responseText : null); };
     xhr.onerror = function () { finish(null); };
     setTimeout(function () { finish(null); }, 20000);
-    xhr.open('GET', settings().server.replace(/\/?$/, '/') + page);
+    xhr.open('GET', url);
     xhr.send();
+}
+
+function get(page, done) {
+    var candidates = config.serverCandidates(settings().server);
+    if (!candidates.length) candidates = config.serverCandidates('');
+    var cached = localStorage.getItem('server_base');
+    if (cached && candidates.indexOf(cached) > 0) {
+        candidates = [cached].concat(candidates.filter(function (c) { return c !== cached; }));
+    }
+    var i = 0;
+    (function tryNext() {
+        if (i >= candidates.length) return done(null);
+        var base = candidates[i++];
+        getUrl(base + page, function (text) {
+            if (text !== null) {
+                if (cached !== base) localStorage.setItem('server_base', base);
+                return done(text);
+            }
+            tryNext();
+        });
+    })();
 }
 
 /// several pages at once, then done with their texts by name
@@ -247,6 +268,7 @@ Pebble.addEventListener('webviewclosed', function (e) {
     var s = e && e.response ? config.answer(e.response, settings()) : null;
     if (!s) return;
     localStorage.setItem('settings', JSON.stringify(s));
+    localStorage.removeItem('server_base');
     localStorage.removeItem('orbits_date');     // other satellites may need the list again
     sendOrder();
     spaceWeather();
