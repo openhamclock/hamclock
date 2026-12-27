@@ -1,0 +1,54 @@
+name: Pebble app
+
+# Tests the phone-side code and builds pebble/ for all six watches. Linux only: no Mac needed.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'pebble/**'
+      - '.github/workflows/pebble.yml'
+  pull_request:
+    paths:
+      - 'pebble/**'
+      - '.github/workflows/pebble.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Test the phone-side code (parsers, orbits, settings page)
+        run: node --test pebble/test
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install the Pebble SDK
+        run: |
+          pip install pebble-tool uv
+          yes | pebble sdk install latest
+
+      - name: Build for all six watches
+        working-directory: pebble
+        run: pebble build
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: hamclock-pebble
+          path: pebble/build/pebble.pbw

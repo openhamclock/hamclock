@@ -152,3 +152,28 @@ Conservative buffer sizes (`app_message_open(512, 128)`) for reliable Bluetooth 
 - Install `uv` and `pebble-tool`, then `pebble sdk install latest` (not yet installed on dev machine).
 - Confirm `pebble-clay` compatibility with `pebble-tool` v5 (fallback: tiny inline `data:` URI HTML page).
 - Confirm `gabbro` emulator availability in the latest SDK release.
+
+---
+
+## Implementation notes (what was built, and where it differs)
+
+Built in one go, v1 and v2 together: all six screens, the settings page, tests, and emulator runs on all six
+targets. See `README.md`.
+
+- **Settings page:** `pebble-clay` 1.0.4 (2022) fails the build: its C part supports only aplite, basalt, chalk,
+  diorite and emery, not flint or gabbro. `src/pkjs/config.js` is the fallback named above: a small page opened
+  as a `data:` URI that closes at `pebblejs://close#<JSON>`, or at the `return_to` address the SDK's
+  `pebble emu-app-config` passes. Screen order is fixed (the Apple Watch order); the page picks which to show.
+- **Satellite math:** `src/pkjs/sat_math.js` translates `ESPHamClock/P13.cpp` and `ios/Watch/Shared/hc_passes.cpp`
+  line for line (in doubles), and `test/sat_math.test.mjs` checks it against the same SGP4 times as
+  `ios/test/passes_test.cpp`.
+- **`AppMessage` contract:** simpler than the table above. Every list is rows of text,
+  `title|right|subtitle|color`, sent one per message with `SCREEN`, `INDEX` and `COUNT`, plus one status line per
+  screen (shown in the menu and at the top of lists). The scope gets the pass's rise and set times and 32
+  track points (`az/2, el` bytes); the watch draws the track and moves the satellite along it with its own clock,
+  so no messages are needed while it is open. `@<unix time>` in any text is shown in the watch's 12 or 24 hour
+  style. The watch asks for a screen again (`TYPE` 10) when it opens and on Select; there is no TTL cache.
+- **Storage:** the watch keeps each screen's status and first 6 rows, and the scope, in persistent storage
+  (well inside 4 KB), so it shows the last data without the phone.
+- **Memory:** about 12 KB of an app's 64 KB on every target.
+- **Watchface / complication:** still deferred.

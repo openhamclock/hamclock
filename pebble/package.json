@@ -1,0 +1,54 @@
+{
+  "name": "hamclock",
+  "author": "Open HamClock",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "scripts": {
+    "test": "node --test test"
+  },
+  "pebble": {
+    "displayName": "HamClock",
+    "uuid": "d22ed915-687c-419b-afb3-444655735248",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
+    ],
+    "capabilities": [
+      "location",
+      "configurable"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "messageKeys": [
+      "TYPE",
+      "SCREEN",
+      "INDEX",
+      "COUNT",
+      "ROW",
+      "RISE",
+      "SET",
+      "TRACK",
+      "ORDER"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "IMAGE_MENU_ICON",
+          "file": "images/menu_icon.png",
+          "menuIcon": true
+        }
+      ]
+    }
+  }
+}
