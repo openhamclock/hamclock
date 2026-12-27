@@ -19,38 +19,6 @@
       "Location",
       "Internet"
     ],
-    "plugin": {
-      "description": "Space weather (SFI, Kp, X-ray, sunspots, storms) and next satellite pass from HamClock.",
-      "script": "src/plugin/index.js",
-      "sources": [
-        {
-          "category": "spacewx",
-          "items": ["current"],
-          "properties": {
-            "name": ["shortText"],
-            "summary": ["shortText"],
-            "sfi": ["numericValue", "shortText"],
-            "sunspots": ["numericValue", "shortText"],
-            "kp": ["numericValue", "shortText"],
-            "xray": ["shortText"],
-            "storms": ["shortText"]
-          },
-          "suggestedRefreshIntervalSec": 600
-        },
-        {
-          "category": "satellites",
-          "items": ["next"],
-          "properties": {
-            "name": ["shortText"],
-            "summary": ["shortText"],
-            "peakEl": ["numericValue", "shortText"],
-            "direction": ["shortText"],
-            "status": ["shortText"]
-          },
-          "suggestedRefreshIntervalSec": 300
-        }
-      ]
-    },
     "targetPlatforms": [
       "basalt",
       "chalk",
