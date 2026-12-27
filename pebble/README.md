@@ -17,20 +17,35 @@ On every screen, Select gets new data. The watch keeps the last data it got, to 
 
 ## Install
 
-There is no separate HamClock phone app: the `.pbw` holds both the watch app and the part that runs in the
-Pebble phone app, and the Pebble app installs both.
+There is no separate HamClock phone app: both the watch app and the phone-side companion live inside the Pebble
+app (either the Core Devices Pebble app, or the Rebble one for older watches).
 
-1. Pair the watch with the Pebble phone app (the Core Devices Pebble app, or the Rebble one for older watches).
-2. On the phone, download `HamClock-Pebble-<version>.pbw` from the Assets of the latest
+### Stable releases (recommended)
+
+Install **HamClock** directly from the **Pebble / Rebble app store** (stable releases are uploaded manually
+after each GitHub release).
+
+### Beta releases (sideload only)
+
+Beta tags (`v<major>.<minor>b<NN>.0`) are **not** uploaded to the app store and use version
+`0.0.<commit_count>`:
+
+1. Pair the watch with the Pebble phone app.
+2. Download `HamClock-Pebble-<tag>.pbw` from the Assets of the beta
    [release](https://github.com/openhamclock/hamclock/releases).
-3. Open it with the Pebble app. On Android, tap the downloaded file. On iPhone, open it from Safari's downloads
-   or the Files app, tap Share and choose Pebble.
-4. The Pebble app installs HamClock on the watch; it is in the watch's app menu.
-5. Optional: in the Pebble app, open HamClock's settings (the gear by HamClock in the watch apps list) to choose
-   screens and satellites, or to enter a grid square instead of using the phone's location. Allow the Pebble app
-   to use your location if you don't enter one.
+3. Install it with the Pebble app:
+   - **Android:** Share the downloaded `.pbw` to **Pebble** (tapping the file directly may not open Pebble on
+     some devices). Or from a computer on the same Wi-Fi, enable **Settings → Phone → Connectivity → Use LAN
+     developer connection** and **Devices → ⋯ → Dev Connection**, then run
+     `pebble install --phone <IP> HamClock-Pebble-<tag>.pbw`.
+   - **iPhone:** Open it from Safari's downloads or the Files app, tap Share, and choose Pebble.
+4. HamClock appears in the watch's app menu.
 
-To update, install the newer `.pbw` the same way.
+### Settings
+
+In the Pebble app, open HamClock's settings (the gear by HamClock in the watch apps list) to enable or
+drag-reorder screens, choose satellites, enter a manual grid square (otherwise the phone's location is used and
+shown as the placeholder), or set a custom data server (`host[:port]` tries HTTPS then HTTP, or enter a full URL).
 
 ## How it works
 
@@ -62,10 +77,14 @@ pebble install --phone 192.168.1.20     # a real watch: turn on Developer Connec
 ```
 
 The `Pebble app` workflow runs the tests and the build on GitHub's Linux machines. The Release workflow runs it too
-and attaches `HamClock-Pebble-<tag>.pbw` to the release (`v4.35.0` and its betas give app version 4.35.0).
+and attaches `HamClock-Pebble-<tag>.pbw` to the release:
+
+- **Stable tags** (e.g. `v4.35.0`) get app version `4.35.0` and are marked ready for manual upload to the Rebble
+  app store.
+- **Beta tags** (e.g. `v4.35b03.0`) and manual/CI builds get app version `0.0.<commit_count>` and are marked
+  sideload only.
 
 ## Not done yet
 
-- Not tried on a real watch: Bluetooth timing, and the B/W screens in daylight.
 - A watch face or complication with the next pass (the Apple Watch has one).
-- Publishing in the Pebble app store.
+- B/W screens (`flint`, `diorite`) not yet checked in daylight on real hardware.
