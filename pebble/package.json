@@ -17,7 +17,8 @@
     "enableMultiJS": true,
     "usesPermissions": [
       "Location",
-      "Internet"
+      "Internet",
+      "LocalNetwork"
     ],
     "targetPlatforms": [
       "basalt",
