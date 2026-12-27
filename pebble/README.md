@@ -34,7 +34,7 @@ characters of the grid square to the data server; nothing else about you is sent
 ## Build and test (Linux, macOS or WSL)
 
 ```sh
-node --test pebble/test                 # parsers, orbits and the settings page
+node --test pebble/test/*.test.mjs   # parsers, orbits and the settings page
 python3 -m venv ~/pebble-venv && ~/pebble-venv/bin/pip install pebble-tool uv
 export PATH=~/pebble-venv/bin:$PATH
 yes | pebble sdk install latest

@@ -1,5 +1,5 @@
 // The same checks as ios/test/watch_data_test.swift, so the Pebble takes the same values as HamClock.
-//   node --test pebble/test
+//   node --test pebble/test/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';

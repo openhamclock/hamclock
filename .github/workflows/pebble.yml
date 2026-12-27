@@ -40,7 +40,7 @@ jobs:
           node-version: 22
 
       - name: Test the phone-side code (parsers, orbits, settings page)
-        run: node --test pebble/test
+        run: node --test pebble/test/*.test.mjs
 
       - uses: actions/setup-python@v6
         with:
