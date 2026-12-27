@@ -1,0 +1,28 @@
+// The settings page's answer: only what it should contain is taken.
+//   node --test pebble/test/*.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const config = createRequire(import.meta.url)('../src/pkjs/config.js');
+
+const current = { screens: [true, true, true, true, true, true], satellites: 'ISS', grid: '',
+                  server: 'https://ohb.hamclock.app/ham/HamClock/' };
+const reply = (o) => encodeURIComponent(JSON.stringify(o));
+
+test('saved settings', () => {
+    const s = config.answer(reply({ screens: [false, true, true, true, true, false], satellites: 'AO-91', grid: 'DN40',
+                                    server: 'http://192.168.1.5/ham/HamClock/', extra: 1 }), current);
+    assert.deepEqual(s, { screens: [false, true, true, true, true, false], satellites: 'AO-91', grid: 'DN40',
+                          server: 'http://192.168.1.5/ham/HamClock/' });
+});
+
+test('closed without saving, or a broken answer', () => {
+    assert.equal(config.answer('', current), null);
+    assert.equal(config.answer('%7Bnot json', current), null);
+    assert.deepEqual(config.answer(reply({ screens: [true], server: 'javascript:alert(1)' }), current), current);
+});
+
+test('the page shows the current settings, escaped', () => {
+    const html = config.page({ ...current, satellites: 'ISS"><script>' });
+    assert.ok(html.includes('value="ISS&quot;>&lt;script>"') && html.includes('pebblejs://close#'));
+});

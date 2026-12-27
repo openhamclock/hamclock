@@ -1,0 +1,77 @@
+name: Pebble app
+
+# Tests the phone-side code and builds pebble/ for all six watches. Linux only: no Mac needed.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'pebble/**'
+      - '.github/workflows/pebble.yml'
+  pull_request:
+    paths:
+      - 'pebble/**'
+      - '.github/workflows/pebble.yml'
+  workflow_dispatch:
+  # release.yml runs this too, to attach the .pbw to a release
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Release tag to take the version from, e.g. v4.35.0 or v4.35b00.0'
+        type: string
+        required: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Test the phone-side code (parsers, orbits, settings page)
+        run: node --test pebble/test/*.test.mjs
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install the Pebble SDK
+        run: |
+          pip install pebble-tool uv
+          yes | pebble sdk install latest
+
+      # the app store's version is major.minor.patch: v4.35.0 and its betas v4.35bNN.0 are 4.35.0
+      - name: Set version
+        if: ${{ inputs.tag != '' }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ! [[ "$TAG" =~ ^[vV]([0-9]+)\.([0-9]+)(b[0-9][0-9])?\.[0-9]+$ ]]; then
+            echo "tag '$TAG' must look like v4.35.0 or v4.35b00.0" >&2
+            exit 1
+          fi
+          VER="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.0"
+          jq --arg v "$VER" '.version = $v' pebble/package.json > package.json.tmp && mv package.json.tmp pebble/package.json
+          echo "Pebble app version $VER"
+
+      - name: Build for all six watches
+        working-directory: pebble
+        run: |
+          pebble build
+          mkdir -p dist && cp build/pebble.pbw dist/HamClock-Pebble.pbw
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: HamClock-Pebble
+          path: pebble/dist/HamClock-Pebble.pbw

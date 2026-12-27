@@ -2,8 +2,8 @@
 
 _Last updated: 12/26/2026_
 
-This policy has three parts: the [iPhone and iPad app](#iphone-and-ipad-app), the [Windows app](#windows-app) and the
-[Roku channel](#roku-channel).
+This policy has four parts: the [iPhone and iPad app](#iphone-and-ipad-app), the [Windows app](#windows-app), the
+[Pebble watch app](#pebble-watch-app) and the [Roku channel](#roku-channel).
 They are different programs and handle data differently.
 
 # iPhone and iPad app
@@ -141,6 +141,20 @@ The Windows app is a tool for amateur radio operators and is not directed at chi
 
 To ask about data on our server, open an issue at the address under [Contact](#contact). Issues are public, so leave out
 private details.
+
+# Pebble watch app
+
+The HamClock watch app for Pebble watches runs partly in the Pebble phone app, which downloads its data. It has no
+accounts, no advertising and no tracking.
+
+- It downloads satellite orbits, space weather, band conditions and On The Air spots from HamClock's data server,
+  ohb.hamclock.app, over an encrypted connection, or from another server you enter in its settings.
+- Your location comes from the phone if you allow it, or from a grid square you enter in its settings. Satellite
+  passes are worked out on the phone. Live Spots sends the first four characters of your grid square to the data
+  server; nothing else about you is sent. Like any server, it also sees your IP address.
+- Its settings and the last data it downloaded are kept on the phone and the watch. Removing the app deletes them.
+
+The app is a tool for amateur radio operators and is not directed at children.
 
 # Roku channel
 
