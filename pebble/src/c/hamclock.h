@@ -44,3 +44,4 @@ bool hc_big(Layer *layer);
 
 void screen_push(int screen, int index);
 void screen_changed(int screen);         // new data: redraw if it's showing
+int hc_next_screen(int screen, int delta);  // prev (-1) or next (+1) enabled screen in order

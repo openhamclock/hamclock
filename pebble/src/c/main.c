@@ -51,6 +51,15 @@ GColor hc_color(uint8_t c) {
 
 bool hc_big(Layer *layer) { return layer_get_bounds(layer).size.w >= 200; }
 
+int hc_next_screen(int screen, int delta) {
+    if (s_n_order <= 1) return -1;
+    for (int i = 0; i < s_n_order; i++) {
+        if (s_order[i] == screen)
+            return s_order[(i + delta + s_n_order) % s_n_order];
+    }
+    return -1;
+}
+
 void hc_request(int screen, int index) {
     DictionaryIterator *out;
     if (app_message_outbox_begin(&out) != APP_MSG_OK) return;
@@ -85,6 +94,7 @@ static void inbox(DictionaryIterator *it, void *context) {
     Tuple *screen_t = dict_find(it, MESSAGE_KEY_SCREEN), *row_t = dict_find(it, MESSAGE_KEY_ROW);
     int screen = screen_t ? (int)screen_t->value->int32 : -1;
     bool valid = screen >= 0 && screen < N_SCREENS;
+    bool order_changed = false;
 
     switch (type->value->int32) {
     case 1: {           // which screens, in order
@@ -94,6 +104,7 @@ static void inbox(DictionaryIterator *it, void *context) {
         s_n_order = 0;
         for (int i = 0; i < order->length && i < N_SCREENS; i++)
             if (d[i] < N_SCREENS) s_order[s_n_order++] = d[i];
+        order_changed = true;
         break;
     }
     case 2: {           // a row
@@ -126,7 +137,11 @@ static void inbox(DictionaryIterator *it, void *context) {
         break;
     }
     }
-    if (s_menu) menu_layer_reload_data(s_menu);
+    if (s_menu) {
+        // Reload only when row count/order changes; redrawing avoids interrupting MenuLayer scrolling
+        if (order_changed) menu_layer_reload_data(s_menu);
+        else layer_mark_dirty(menu_layer_get_layer(s_menu));
+    }
 }
 
 // ---- kept between runs, so the watch shows the last data without the phone

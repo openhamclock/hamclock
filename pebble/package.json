@@ -13,7 +13,13 @@
     "displayName": "HamClock",
     "uuid": "d22ed915-687c-419b-afb3-444655735248",
     "sdkVersion": "3",
+    "manifestVersion": 2,
     "enableMultiJS": true,
+    "usesPermissions": [
+      "Location",
+      "Internet",
+      "LocalNetwork"
+    ],
     "targetPlatforms": [
       "basalt",
       "chalk",
