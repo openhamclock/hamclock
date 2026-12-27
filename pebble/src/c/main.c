@@ -51,6 +51,15 @@ GColor hc_color(uint8_t c) {
 
 bool hc_big(Layer *layer) { return layer_get_bounds(layer).size.w >= 200; }
 
+int hc_next_screen(int screen, int delta) {
+    if (s_n_order <= 1) return -1;
+    for (int i = 0; i < s_n_order; i++) {
+        if (s_order[i] == screen)
+            return s_order[(i + delta + s_n_order) % s_n_order];
+    }
+    return -1;
+}
+
 void hc_request(int screen, int index) {
     DictionaryIterator *out;
     if (app_message_outbox_begin(&out) != APP_MSG_OK) return;

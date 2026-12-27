@@ -275,11 +275,35 @@ static void canvas_update(Layer *layer, GContext *ctx) {
 
 static void canvas_select(ClickRecognizerRef rec, void *context) {
     View *v = context;
+    if (v->screen == SCR_SCOPE) {
+        int n = g_screens[SCR_PASSES].count;
+        if (n > 1) v->index = (v->index + 1) % n;
+    }
     hc_request(v->screen, v->index);
 }
 
+static void canvas_refresh(ClickRecognizerRef rec, void *context) {
+    View *v = context;
+    hc_request(v->screen, v->index);
+}
+
+static void canvas_step(View *v, int delta) {
+    int next = hc_next_screen(v->screen, delta);
+    if (next < 0) return;
+    Window *old = v->window;
+    // Push before removing old so Back returns straight to the menu without flashing it
+    screen_push(next, 0);
+    window_stack_remove(old, false);
+}
+
+static void canvas_up(ClickRecognizerRef rec, void *context) { canvas_step(context, -1); }
+static void canvas_down(ClickRecognizerRef rec, void *context) { canvas_step(context, 1); }
+
 static void canvas_clicks(void *context) {
     window_single_click_subscribe(BUTTON_ID_SELECT, canvas_select);
+    window_long_click_subscribe(BUTTON_ID_SELECT, 500, canvas_refresh, NULL);
+    window_single_click_subscribe(BUTTON_ID_UP, canvas_up);
+    window_single_click_subscribe(BUTTON_ID_DOWN, canvas_down);
 }
 
 static void tick(struct tm *t, TimeUnits units) { screen_changed(SCR_SCOPE); }
