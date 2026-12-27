@@ -89,6 +89,14 @@ on:
           - 'true'
           - 'false'
         default: 'true'
+      build_pebble:
+        description: 'Build the Pebble watch app (.pbw) and attach it to the release'
+        required: true
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+        default: 'true'
       build_ios:
         description: 'Build and upload iOS / Apple Watch to TestFlight (requires IOS_BUNDLE_ID)'
         required: true
@@ -328,10 +336,21 @@ jobs:
       phase: archive
     secrets: inherit
 
+  # The Pebble watch app. Runs in parallel with the other builds; a failure aborts the release
+  # before the git tag or GitHub release is created.
+  pebble:
+    name: Build Pebble App
+    if: ${{ github.event.inputs.build_pebble != 'false' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/pebble.yml
+    with:
+      tag: ${{ github.event.inputs.tag_name }}
+
   release:
     name: Create Release and Publish to Stores
-    needs: [build, windows, ios]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && (needs.ios.result == 'success' || needs.ios.result == 'skipped') }}
+    needs: [build, windows, ios, pebble]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && (needs.ios.result == 'success' || needs.ios.result == 'skipped') && (needs.pebble.result == 'success' || needs.pebble.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write  # Required to create releases
@@ -353,6 +372,13 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: HamClock-Setup
+          path: dist
+
+      - name: Download Pebble app
+        if: ${{ needs.pebble.result == 'success' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: HamClock-Pebble
           path: dist
 
       - name: Download iOS archive
@@ -403,6 +429,12 @@ jobs:
           fi
           if [ -f "dist/HamClock-Setup.exe" ]; then
             ASSETS+=("dist/HamClock-Setup.exe#HamClock for Windows (installer)")
+          fi
+          PEBBLE_APP=""
+          if [ -f "dist/HamClock-Pebble.pbw" ]; then
+            PEBBLE_APP="dist/HamClock-Pebble-$TAG.pbw"
+            mv "dist/HamClock-Pebble.pbw" "$PEBBLE_APP"
+            ASSETS+=("$PEBBLE_APP#HamClock for Pebble watches (.pbw)")
           fi
           IOS_ARCHIVE=""
           if [ -f "dist/HamClock.xcarchive.zip" ]; then
@@ -468,6 +500,10 @@ jobs:
             )
             if [ -n "$MOBILE" ]; then
               printf '\n### Android & Fire TV\n%s\n' "$MOBILE"
+            fi
+
+            if [ -n "$PEBBLE_APP" ]; then
+              printf '\n### Pebble\n%s\n' "$(add_link "$PEBBLE_APP" "Watch app for Pebble Time, Time Round, Pebble 2 and the Core Devices watches")"
             fi
 
             if [ -n "$IOS_ARCHIVE" ]; then
