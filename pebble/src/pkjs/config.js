@@ -3,25 +3,45 @@
 
 var NAMES = ['Satellite Scope', 'Next Passes', 'Space Weather', 'HF Band Conditions', 'On The Air', 'Live Spots'];
 
+var DEFAULT_ORDER = [0, 1, 2, 3, 4, 5];
+
 function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
+function normalizeOrder(order) {
+    var out = [], seen = {};
+    if (Array.isArray(order)) {
+        order.forEach(function (n) {
+            n = Number(n);
+            if (n >= 0 && n < 6 && n === Math.floor(n) && !seen[n]) { seen[n] = true; out.push(n); }
+        });
+    }
+    DEFAULT_ORDER.forEach(function (n) { if (!seen[n]) out.push(n); });
+    return out;
+}
+
 /// the page, filled in with the current settings
 function page(s) {
-    var boxes = NAMES.map(function (name, i) {
-        return '<label><input type="checkbox" id="s' + i + '"' + (s.screens[i] !== false ? ' checked' : '') + '> ' +
-            name + '</label>';
+    var order = normalizeOrder(s.order);
+    var rows = order.map(function (i) {
+        return '<div class="row" data-i="' + i + '"><label><input type="checkbox" id="s' + i + '"' +
+            (s.screens[i] !== false ? ' checked' : '') + '> ' + NAMES[i] + '</label>' +
+            '<span class="mv"><button type="button" class="up" aria-label="Move up">&#9650;</button>' +
+            '<button type="button" class="dn" aria-label="Move down">&#9660;</button></span></div>';
     }).join('');
     return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
         '<meta name="viewport" content="width=device-width,initial-scale=1"><title>HamClock</title><style>' +
         'body{font:16px -apple-system,Roboto,sans-serif;background:#111;color:#eee;margin:0;padding:16px}' +
         'h1{font-size:22px}h2{font-size:15px;color:#9c9;margin:22px 0 6px;text-transform:uppercase}' +
-        'label{display:block;padding:8px 0}input[type=text]{width:100%;box-sizing:border-box;font-size:16px;' +
+        '.row{display:flex;align-items:center;justify-content:space-between;padding:4px 0}' +
+        'label{flex:1;padding:6px 0}.mv{display:flex;gap:6px}' +
+        '.mv button{width:34px;height:32px;font-size:12px;background:#222;color:#ccc;border:1px solid #555;border-radius:6px;padding:0}' +
+        'input[type=text]{width:100%;box-sizing:border-box;font-size:16px;' +
         'padding:8px;background:#222;color:#eee;border:1px solid #555;border-radius:6px}p{color:#999;font-size:13px}' +
-        'button{margin-top:24px;width:100%;padding:12px;font-size:18px;background:#2a6;color:#fff;border:0;' +
+        '#save{margin-top:24px;width:100%;padding:12px;font-size:18px;background:#2a6;color:#fff;border:0;' +
         'border-radius:8px}</style></head><body><h1>HamClock</h1>' +
-        '<h2>Screens</h2>' + boxes +
+        '<h2>Screens</h2><div id="list">' + rows + '</div>' +
         '<h2>Satellites</h2><input type="text" id="sats" value="' + esc(s.satellites) + '">' +
         '<p>Names as in HamClock\'s satellite list, separated by commas, such as ISS, SO-50, RS-44, AO-91.</p>' +
         '<h2>Grid square</h2><input type="text" id="grid" maxlength="6" placeholder="From the phone" value="' +
@@ -29,10 +49,16 @@ function page(s) {
         'to HamClock\'s data server.</p>' +
         '<h2>Data server</h2><input type="text" id="server" value="' + esc(s.server) + '">' +
         '<button id="save">Save</button><script>' +
-        'document.getElementById("save").onclick=function(){var s={screens:[],' +
+        'var list=document.getElementById("list");' +
+        'list.onclick=function(e){var b=e.target;if(b.className!=="up"&&b.className!=="dn")return;' +
+        'var r=b.closest(".row");if(!r)return;' +
+        'if(b.className==="up"&&r.previousElementSibling)list.insertBefore(r,r.previousElementSibling);' +
+        'if(b.className==="dn"&&r.nextElementSibling)list.insertBefore(r.nextElementSibling,r);};' +
+        'document.getElementById("save").onclick=function(){var s={screens:[],order:[],' +
         'satellites:document.getElementById("sats").value,grid:document.getElementById("grid").value.trim(),' +
-        'server:document.getElementById("server").value.trim()};for(var i=0;i<6;i++)' +
-        's.screens.push(document.getElementById("s"+i).checked);' +
+        'server:document.getElementById("server").value.trim()};' +
+        'var rs=list.querySelectorAll(".row");for(var i=0;i<rs.length;i++){' +
+        'var id=parseInt(rs[i].getAttribute("data-i"),10);s.order.push(id);s.screens[id]=document.getElementById("s"+id).checked;}' +
         // the phone app closes the page at pebblejs://close; the SDK's emulator passes a return_to address instead
         'var m=/[?&]return_to=([^&]*)/.exec(location.search);' +
         'location.href=(m?decodeURIComponent(m[1]):"pebblejs://close#")+encodeURIComponent(JSON.stringify(s));};' +
@@ -47,9 +73,10 @@ function answer(response, current) {
     var s = {};
     for (var k in current) s[k] = current[k];
     if (Array.isArray(got.screens) && got.screens.length === 6) s.screens = got.screens.map(Boolean);
+    if (Array.isArray(got.order)) s.order = normalizeOrder(got.order);
     ['satellites', 'grid', 'server'].forEach(function (k) { if (typeof got[k] === 'string') s[k] = got[k]; });
     if (!/^https?:\/\//.test(s.server)) s.server = current.server;
     return s;
 }
 
-module.exports = { page: page, answer: answer };
+module.exports = { page: page, answer: answer, normalizeOrder: normalizeOrder };

@@ -26,3 +26,11 @@ test('the page shows the current settings, escaped', () => {
     const html = config.page({ ...current, satellites: 'ISS"><script>' });
     assert.ok(html.includes('value="ISS&quot;>&lt;script>"') && html.includes('pebblejs://close#'));
 });
+
+test('screen order is normalized and rendered', () => {
+    const s = config.answer(reply({ order: [2, 2, 5, 99, -1] }), current);
+    assert.deepEqual(s.order, [2, 5, 0, 1, 3, 4]);
+    const html = config.page({ ...current, order: [5, 2, 0, 1, 3, 4] });
+    assert.ok(html.indexOf('data-i="5"') < html.indexOf('data-i="2"'));
+    assert.ok(html.indexOf('data-i="2"') < html.indexOf('data-i="0"'));
+});

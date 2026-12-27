@@ -14,8 +14,8 @@ var SCOPE = 0, PASSES = 1, SPACEWX = 2, BANDS = 3, ONTA = 4, LIVE = 5;
 var MAX_ROWS = 10, TRACK_POINTS = 32;
 var GREEN = 1, YELLOW = 2, RED = 3, CYAN = 4;
 
-var DEFAULTS = { screens: [true, true, true, true, true, true], satellites: 'ISS, SO-50, RS-44', grid: '',
-                 server: 'https://ohb.hamclock.app/ham/HamClock/' };
+var DEFAULTS = { screens: [true, true, true, true, true, true], order: [0, 1, 2, 3, 4, 5],
+                 satellites: 'ISS, SO-50, RS-44', grid: '', server: 'https://ohb.hamclock.app/ham/HamClock/' };
 
 function settings() {
     var s = {};
@@ -58,8 +58,8 @@ function sendRows(screen, rows, status) {
 function sendStatus(screen, status) { send({ TYPE: 3, SCREEN: screen, ROW: clip(status, 31) }); }
 
 function sendOrder() {
-    var order = [], on = settings().screens;
-    for (var i = 0; i < 6; i++) if (on[i] !== false) order.push(i);
+    var s = settings(), order = [], on = s.screens, seq = config.normalizeOrder(s.order);
+    for (var i = 0; i < seq.length; i++) if (on[seq[i]] !== false) order.push(seq[i]);
     send({ TYPE: 1, ORDER: order.length ? order : [SPACEWX] });
 }
 
