@@ -34,3 +34,8 @@ test('screen order is normalized and rendered', () => {
     assert.ok(html.indexOf('data-i="5"') < html.indexOf('data-i="2"'));
     assert.ok(html.indexOf('data-i="2"') < html.indexOf('data-i="0"'));
 });
+
+test('shows cached phone grid in placeholder when available', () => {
+    assert.ok(config.page(current, 'CM87').includes('placeholder="From the phone (CM87)"'));
+    assert.ok(config.page(current).includes('placeholder="From the phone"'));
+});

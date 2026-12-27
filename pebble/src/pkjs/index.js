@@ -237,7 +237,10 @@ Pebble.addEventListener('appmessage', function (e) {
 });
 
 Pebble.addEventListener('showConfiguration', function () {
-    Pebble.openURL('data:text/html,' + encodeURIComponent(config.page(settings())));
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem('place')); } catch (e) { saved = null; }
+    var phoneGrid = saved ? parsers.grid(saved.lat, saved.lng) : '';
+    Pebble.openURL('data:text/html,' + encodeURIComponent(config.page(settings(), phoneGrid)));
 });
 
 Pebble.addEventListener('webviewclosed', function (e) {

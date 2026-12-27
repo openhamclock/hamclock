@@ -21,9 +21,10 @@ function normalizeOrder(order) {
     return out;
 }
 
-/// the page, filled in with the current settings
-function page(s) {
+/// the page, filled in with the current settings (and optional grid from phone GPS)
+function page(s, phoneGrid) {
     var order = normalizeOrder(s.order);
+    var gridPlaceholder = phoneGrid ? 'From the phone (' + esc(phoneGrid) + ')' : 'From the phone';
     var rows = order.map(function (i) {
         return '<div class="row" data-i="' + i + '"><label><input type="checkbox" id="s' + i + '"' +
             (s.screens[i] !== false ? ' checked' : '') + '> ' + NAMES[i] + '</label>' +
@@ -44,7 +45,7 @@ function page(s) {
         '<h2>Screens</h2><div id="list">' + rows + '</div>' +
         '<h2>Satellites</h2><input type="text" id="sats" value="' + esc(s.satellites) + '">' +
         '<p>Names as in HamClock\'s satellite list, separated by commas, such as ISS, SO-50, RS-44, AO-91.</p>' +
-        '<h2>Grid square</h2><input type="text" id="grid" maxlength="6" placeholder="From the phone" value="' +
+        '<h2>Grid square</h2><input type="text" id="grid" maxlength="6" placeholder="' + gridPlaceholder + '" value="' +
         esc(s.grid) + '"><p>Leave empty to use the phone\'s location. Live Spots sends the first four characters ' +
         'to HamClock\'s data server.</p>' +
         '<h2>Data server</h2><input type="text" id="server" value="' + esc(s.server) + '">' +
