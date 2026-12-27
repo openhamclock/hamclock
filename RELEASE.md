@@ -98,8 +98,8 @@ gh workflow run
 | `build_vega` | choice (`true`, `false`) | `true` | When `true`, builds the Vega OS (Fire TV) package (`.vpkg`) and attaches it to the GitHub release. A Vega build failure stops the release. |
 | `build_vega_aarch64` | choice (`false`, `true`) | `false` | When `true`, also builds the Vega aarch64 package. No arm64 Vega device is known, so only armv7 is built by default. Both arches can share one build number, so aarch64 can be added later. |
 | `build_wasm` | choice (`true`, `false`) | `true` | When `true`, builds and strips all four WebAssembly browser sizes and attaches `hamclock-wasm-<tag>.zip` to the GitHub release. A Wasm build failure stops the release. |
-| `build_windows` | choice (`true`, `false`) | `true` | When `true`, builds and tests the Windows installer (`HamClock-Setup.exe`) in parallel with `build` and attaches it to the GitHub release. A Windows build failure stops the release before the tag is created. |
-| `build_ios` | choice (`true`, `false`) | `true` | When `true` and `IOS_BUNDLE_ID` is set, builds and uploads iOS / Apple Watch to TestFlight in parallel with `build`. An iOS build failure stops the release before the tag is created. |
+| `build_windows` | choice (`true`, `false`) | `true` | When `true`, builds the Windows installer (`HamClock-Setup.exe`) in parallel with `build` and attaches it to the GitHub release (installer tests run on PRs/`main` pushes, skipped on releases). A Windows build failure stops the release before the tag is created. |
+| `build_ios` | choice (`true`, `false`) | `true` | When `true` and `IOS_BUNDLE_ID` is set, archives iOS / Apple Watch in parallel with `build` and uploads to TestFlight last after `release`. An iOS build failure stops the release before the tag is created; an upload failure only logs a warning. |
 | `amazon_submit_for_review` | choice (`false`, `true`, `auto`) | `false` | When `false`, the upload is left as a draft upcoming version (`--skip-commit`), so DRM can be set in the console before submitting by hand. `true` submits directly for review. `auto` submits stable tags directly for review and leaves beta tags as a draft for Live App Testing (LAT). |
 
 ### Monitoring the Workflow
@@ -310,7 +310,7 @@ The release workflow runs `build`, `windows`, and `ios` (archive only) in parall
 
 *Can be skipped by passing `-f build_windows=false` via CLI or unchecking the box in the GitHub web UI.*
 
-Runs [`windows.yml`](.github/workflows/windows.yml) in parallel with `build`, building `HamClock-Setup.exe` with MSYS2 on a Windows runner (version from `version.cpp` plus the tag's 3rd field in the 4th PE version slot), then installing, running, updating, and uninstalling it as a test (see [`windows/README.md`](windows/README.md)). A failure aborts the workflow before the tag is created.
+Runs [`windows.yml`](.github/workflows/windows.yml) in parallel with `build`, building `HamClock-Setup.exe` with MSYS2 on a Windows runner (version from `version.cpp` plus the tag's 3rd field in the 4th PE version slot; installer tests run on PRs/`main` pushes and are skipped on releases, see [`windows/README.md`](windows/README.md)). A failure aborts the workflow before the tag is created.
 
 ### Job 3: `ios` *(Optional - enabled by default when `IOS_BUNDLE_ID` is set)*
 
