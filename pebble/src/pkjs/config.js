@@ -39,7 +39,7 @@ function normalizeOrder(order) {
 /// the page, filled in with the current settings (and optional grid from phone GPS)
 function page(s, phoneGrid) {
     var order = normalizeOrder(s.order);
-    var gridPlaceholder = phoneGrid ? 'From the phone (' + esc(phoneGrid) + ')' : 'From the phone';
+    var gridPlaceholder = phoneGrid ? esc(phoneGrid) + ' (From the phone)' : 'From the phone';
     var rows = order.map(function (i) {
         return '<div class="row" data-i="' + i + '"><label><input type="checkbox" id="s' + i + '"' +
             (s.screens[i] !== false ? ' checked' : '') + '> ' + NAMES[i] + '</label>' +

@@ -5,15 +5,21 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const config = createRequire(import.meta.url)('../src/pkjs/config.js');
 
-const current = { screens: [true, true, true, true, true, true], satellites: 'ISS', grid: '',
-                  server: 'https://ohb.hamclock.app/ham/HamClock/' };
+const current = {
+    screens: [true, true, true, true, true, true], satellites: 'ISS', grid: '',
+    server: 'https://ohb.hamclock.app/ham/HamClock/'
+};
 const reply = (o) => encodeURIComponent(JSON.stringify(o));
 
 test('saved settings', () => {
-    const s = config.answer(reply({ screens: [false, true, true, true, true, false], satellites: 'AO-91', grid: 'DN40',
-                                    server: 'http://192.168.1.5/ham/HamClock/', extra: 1 }), current);
-    assert.deepEqual(s, { screens: [false, true, true, true, true, false], satellites: 'AO-91', grid: 'DN40',
-                          server: 'http://192.168.1.5/ham/HamClock/' });
+    const s = config.answer(reply({
+        screens: [false, true, true, true, true, false], satellites: 'AO-91', grid: 'DN40',
+        server: 'http://192.168.1.5/ham/HamClock/', extra: 1
+    }), current);
+    assert.deepEqual(s, {
+        screens: [false, true, true, true, true, false], satellites: 'AO-91', grid: 'DN40',
+        server: 'http://192.168.1.5/ham/HamClock/'
+    });
 });
 
 test('closed without saving, or a broken answer', () => {
@@ -36,7 +42,7 @@ test('screen order is normalized and rendered', () => {
 });
 
 test('shows cached phone grid in placeholder when available', () => {
-    assert.ok(config.page(current, 'CM87').includes('placeholder="From the phone (CM87)"'));
+    assert.ok(config.page(current, 'CM87').includes('placeholder="CM87 (From the phone)"'));
     assert.ok(config.page(current).includes('placeholder="From the phone"'));
 });
 
