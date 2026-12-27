@@ -43,7 +43,8 @@ pebble install --emulator emery         # or flint, gabbro, basalt, chalk, diori
 pebble emu-app-config --emulator emery  # the settings page, in a browser
 ```
 
-The `Pebble app` workflow runs the tests and the build on GitHub's Linux machines.
+The `Pebble app` workflow runs the tests and the build on GitHub's Linux machines. The Release workflow runs it too
+and attaches `HamClock-Pebble-<tag>.pbw` to the release (`v4.35.0` and its betas give app version 4.35.0).
 
 ## Not done yet
 
