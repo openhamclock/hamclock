@@ -4,6 +4,7 @@
 var NAMES = ['Satellite Scope', 'Next Passes', 'Space Weather', 'HF Band Conditions', 'On The Air', 'Live Spots'];
 
 var DEFAULT_ORDER = [0, 1, 2, 3, 4, 5];
+var APP_VERSION = require('../../package.json').version;
 
 function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -66,7 +67,8 @@ function page(s, phoneGrid) {
         'to HamClock\'s data server.</p>' +
         '<h2>Data server</h2><input type="text" id="server" value="' + esc(s.server) + '">' +
         '<p>Hostname (and optional :port), e.g. ohb.hamclock.app or 192.168.1.5:8080. Tries HTTPS, then HTTP.</p>' +
-        '<button id="save">Save</button><script>' +
+        '<button id="save">Save</button>' +
+        '<p style="text-align:center;margin-top:16px">Version ' + esc(APP_VERSION) + '</p><script>' +
         'var list=document.getElementById("list"),drag=null,grabY=0,slotTop=0;' +
         'function flip(move){var rs=list.querySelectorAll(".row"),ys=[];' +
         'for(var i=0;i<rs.length;i++)ys.push(rs[i].getBoundingClientRect().top);' +

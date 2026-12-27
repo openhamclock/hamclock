@@ -44,6 +44,7 @@ test('screen order is normalized and rendered', () => {
 test('shows cached phone grid in placeholder when available', () => {
     assert.ok(config.page(current, 'CM87').includes('placeholder="CM87 (From the phone)"'));
     assert.ok(config.page(current).includes('placeholder="From the phone"'));
+    assert.ok(config.page(current).includes('Version '));
 });
 
 test('server candidates resolve host[:port] and explicit schemes', () => {
