@@ -431,10 +431,16 @@ jobs:
             ASSETS+=("dist/HamClock-Setup.exe#HamClock for Windows (installer)")
           fi
           PEBBLE_APP=""
+          PEBBLE_NOTE=""
           if [ -f "dist/HamClock-Pebble.pbw" ]; then
             PEBBLE_APP="dist/HamClock-Pebble-$TAG.pbw"
             mv "dist/HamClock-Pebble.pbw" "$PEBBLE_APP"
-            ASSETS+=("$PEBBLE_APP#HamClock for Pebble watches (.pbw)")
+            if [[ "$TAG" =~ [bB][0-9]+ ]]; then
+              PEBBLE_NOTE="sideload only; not for Rebble store upload"
+            else
+              PEBBLE_NOTE="ready for manual upload to Rebble store"
+            fi
+            ASSETS+=("$PEBBLE_APP#HamClock for Pebble watches (.pbw; $PEBBLE_NOTE)")
           fi
           IOS_ARCHIVE=""
           if [ -f "dist/HamClock.xcarchive.zip" ]; then
@@ -503,7 +509,7 @@ jobs:
             fi
 
             if [ -n "$PEBBLE_APP" ]; then
-              printf '\n### Pebble\n%s\n' "$(add_link "$PEBBLE_APP" "Watch app for Pebble Time, Time Round, Pebble 2 and the Core Devices watches")"
+              printf '\n### Pebble\n%s\n' "$(add_link "$PEBBLE_APP" "Watch app for Pebble Time, Time Round, Pebble 2 and the Core Devices watches ($PEBBLE_NOTE)")"
             fi
 
             if [ -n "$IOS_ARCHIVE" ]; then

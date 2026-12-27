@@ -34,6 +34,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v5
         with:
@@ -51,17 +53,22 @@ jobs:
           pip install pebble-tool uv
           yes | pebble sdk install latest
 
-      # the app store's version is major.minor.patch: v4.35.0 and its betas v4.35bNN.0 are 4.35.0
+      # Stable tags use major.minor.patch (for manual Rebble store upload);
+      # beta tags and manual/CI builds use 0.0.<commit_count> (sideload only).
       - name: Set version
-        if: ${{ inputs.tag != '' }}
         env:
           TAG: ${{ inputs.tag }}
         run: |
-          if ! [[ "$TAG" =~ ^[vV]([0-9]+)\.([0-9]+)(b[0-9][0-9])?\.[0-9]+$ ]]; then
+          if [ -z "$TAG" ]; then
+            VER="0.0.$(git rev-list --count HEAD)"
+          elif [[ "$TAG" =~ ^[vV]([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            VER="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
+          elif [[ "$TAG" =~ ^[vV]([0-9]+)\.([0-9]+)b[0-9][0-9]\.[0-9]+$ ]]; then
+            VER="0.0.$(git rev-list --count HEAD)"
+          else
             echo "tag '$TAG' must look like v4.35.0 or v4.35b00.0" >&2
             exit 1
           fi
-          VER="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.0"
           jq --arg v "$VER" '.version = $v' pebble/package.json > package.json.tmp && mv package.json.tmp pebble/package.json
           echo "Pebble app version $VER"
 
