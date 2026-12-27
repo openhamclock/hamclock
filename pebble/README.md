@@ -15,6 +15,23 @@ covers all six. See `DESIGN.md` for the plan it follows.
 
 On every screen, Select gets new data. The watch keeps the last data it got, to show without the phone.
 
+## Install
+
+There is no separate HamClock phone app: the `.pbw` holds both the watch app and the part that runs in the
+Pebble phone app, and the Pebble app installs both.
+
+1. Pair the watch with the Pebble phone app (the Core Devices Pebble app, or the Rebble one for older watches).
+2. On the phone, download `HamClock-Pebble-<version>.pbw` from the Assets of the latest
+   [release](https://github.com/openhamclock/hamclock/releases).
+3. Open it with the Pebble app. On Android, tap the downloaded file. On iPhone, open it from Safari's downloads
+   or the Files app, tap Share and choose Pebble.
+4. The Pebble app installs HamClock on the watch; it is in the watch's app menu.
+5. Optional: in the Pebble app, open HamClock's settings (the gear by HamClock in the watch apps list) to choose
+   screens and satellites, or to enter a grid square instead of using the phone's location. Allow the Pebble app
+   to use your location if you don't enter one.
+
+To update, install the newer `.pbw` the same way.
+
 ## How it works
 
 - `src/pkjs/` runs in the Pebble phone app. It downloads the same files from HamClock's data server as the
@@ -41,6 +58,7 @@ yes | pebble sdk install latest
 cd pebble && pebble build               # build/pebble.pbw, for all six watches
 pebble install --emulator emery         # or flint, gabbro, basalt, chalk, diorite
 pebble emu-app-config --emulator emery  # the settings page, in a browser
+pebble install --phone 192.168.1.20     # a real watch: turn on Developer Connection in the Pebble app, use the IP it shows
 ```
 
 The `Pebble app` workflow runs the tests and the build on GitHub's Linux machines. The Release workflow runs it too
