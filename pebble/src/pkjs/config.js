@@ -49,8 +49,8 @@ function page(s, phoneGrid) {
         '<meta name="viewport" content="width=device-width,initial-scale=1"><title>HamClock</title><style>' +
         'body{font:16px -apple-system,Roboto,sans-serif;background:#111;color:#eee;margin:0;padding:16px}' +
         'h1{font-size:22px}h2{font-size:15px;color:#9c9;margin:22px 0 6px;text-transform:uppercase}' +
-        '.row{display:flex;align-items:center;justify-content:space-between;padding:4px 0;border-radius:6px}' +
-        '.row.dragging{background:#232;outline:1px solid #4a6}' +
+        '.row{position:relative;display:flex;align-items:center;justify-content:space-between;padding:4px 0;border-radius:6px;background:#111}' +
+        '.row.dragging{z-index:2;background:#232;outline:1px solid #4a6;box-shadow:0 6px 18px rgba(0,0,0,.6)}' +
         'label{flex:1;padding:10px 0}.drag{padding:8px 14px;font-size:20px;color:#888;cursor:grab;' +
         'touch-action:none;user-select:none;-webkit-user-select:none}' +
         'input[type=text]{width:100%;box-sizing:border-box;font-size:16px;' +
@@ -67,13 +67,28 @@ function page(s, phoneGrid) {
         '<h2>Data server</h2><input type="text" id="server" value="' + esc(s.server) + '">' +
         '<p>Hostname (and optional :port), e.g. ohb.hamclock.app or 192.168.1.5:8080. Tries HTTPS, then HTTP.</p>' +
         '<button id="save">Save</button><script>' +
-        'var list=document.getElementById("list"),drag=null;' +
+        'var list=document.getElementById("list"),drag=null,grabY=0,slotTop=0;' +
+        'function flip(move){var rs=list.querySelectorAll(".row"),ys=[];' +
+        'for(var i=0;i<rs.length;i++)ys.push(rs[i].getBoundingClientRect().top);' +
+        'drag.style.transform="";move();' +
+        'slotTop=drag.getBoundingClientRect().top;' +
+        'for(var j=0;j<rs.length;j++){if(rs[j]===drag)continue;' +
+        'var dy=ys[j]-rs[j].getBoundingClientRect().top;if(!dy)continue;' +
+        'rs[j].style.transition="none";rs[j].style.transform="translateY("+dy+"px)";rs[j].offsetHeight;' +
+        'rs[j].style.transition="transform 160ms ease";rs[j].style.transform="";}}' +
         'list.addEventListener("pointerdown",function(e){var h=e.target.closest(".drag");if(!h)return;' +
-        'drag=h.closest(".row");drag.classList.add("dragging");h.setPointerCapture(e.pointerId);e.preventDefault();});' +
-        'list.addEventListener("pointermove",function(e){if(!drag)return;var rs=list.querySelectorAll(".row");' +
+        'drag=h.closest(".row");slotTop=drag.getBoundingClientRect().top;grabY=e.clientY-slotTop;' +
+        'drag.style.transition="none";drag.classList.add("dragging");h.setPointerCapture(e.pointerId);e.preventDefault();});' +
+        'list.addEventListener("pointermove",function(e){if(!drag)return;' +
+        'var rs=list.querySelectorAll(".row"),target=null;' +
         'for(var i=0;i<rs.length;i++){var r=rs[i];if(r===drag)continue;var b=r.getBoundingClientRect();' +
-        'if(e.clientY<b.top+b.height/2){list.insertBefore(drag,r);return;}}list.appendChild(drag);});' +
-        'function endDrag(){if(drag){drag.classList.remove("dragging");drag=null;}}' +
+        'if(e.clientY<b.top+b.height/2){target=r;break;}}' +
+        'var cur=drag.nextElementSibling;' +
+        'if((target&&target!==cur)||(!target&&cur))flip(function(){target?list.insertBefore(drag,target):list.appendChild(drag);});' +
+        'drag.style.transform="translateY("+Math.round(e.clientY-grabY-slotTop)+"px) scale(1.02)";});' +
+        'function endDrag(){if(!drag)return;var d=drag;drag=null;' +
+        'd.style.transition="transform 160ms ease";d.style.transform="";' +
+        'setTimeout(function(){d.classList.remove("dragging");d.style.transition="";},160);}' +
         'list.addEventListener("pointerup",endDrag);list.addEventListener("pointercancel",endDrag);' +
         'document.getElementById("save").onclick=function(){var s={screens:[],order:[],' +
         'satellites:document.getElementById("sats").value,grid:document.getElementById("grid").value.trim(),' +
