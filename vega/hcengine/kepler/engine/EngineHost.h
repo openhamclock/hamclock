@@ -92,7 +92,7 @@ bool hasStoredCallsign(const std::string &dataDir);
 std::string testSeedCallsign(const std::string &dataDir, const std::string &call);
 
 // ---- FirstRunPresets.cpp (engine thread only, before hamclock_main, no callsign stored) ----
-/** DE location from geoIP and NTP = Computer, each only if not stored yet. Returns notes for events.
+/** DE location from geoIP if not stored yet. Returns notes for events.
  *  May block a few seconds on the network (fresh install only). */
 std::vector<std::string> firstRunPresets(const std::string &dataDir, const std::string &backend);
 

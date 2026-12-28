@@ -36,8 +36,6 @@ namespace hcengine {
 
 namespace {
 
-// setup.cpp's NTPSC_* list is local to that file: No=0, Built-in=1, Computer=2, host=3.
-constexpr uint8_t kNtpComputer = 2;
 constexpr int kTimeoutMs = 5000;
 constexpr size_t kMaxReply = 8192;
 
@@ -143,11 +141,6 @@ std::vector<std::string> firstRunPresets(const std::string &dataDir, const std::
   if (our_dir.empty() || our_dir.back() != '/') our_dir += '/';
 
   std::vector<std::string> notes;
-  uint8_t ntp;
-  if (!NVReadUInt8(NV_NTPSET, &ntp)) {
-    NVWriteUInt8(NV_NTPSET, kNtpComputer);
-    notes.push_back("first-run preset: NTP = Computer");
-  }
   float f;
   if (!NVReadFloat(NV_DE_LAT, &f)) notes.push_back(presetLocation(backend));
   return notes;
