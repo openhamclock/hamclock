@@ -60,11 +60,12 @@ struct WatchSettings: Equatable {
 
     /// [latitude, longitude] from HamClock's get_de.txt, which has lines like "DE_lat        40.76 deg"
     static func home(fromDE text: String) -> [Double]? {
-        func value(_ name: String) -> Double? {
-            text.split(whereSeparator: \.isNewline).lazy.map { $0.split(separator: " ") }
-                .first { $0.first == Substring(name) && $0.count >= 2 }.flatMap { Double($0[1]) }
+        var values: [String: Double] = [:]
+        for line in text.split(whereSeparator: \.isNewline) {
+            let words = line.split(separator: " ")
+            if words.count >= 2, let value = Double(words[1]) { values[String(words[0])] = value }
         }
-        guard let lat = value("DE_lat"), let lng = value("DE_lng"), abs(lat) <= 90, abs(lng) <= 180 else { return nil }
+        guard let lat = values["DE_lat"], let lng = values["DE_lng"], abs(lat) <= 90, abs(lng) <= 180 else { return nil }
         return [lat, lng]
     }
 }
