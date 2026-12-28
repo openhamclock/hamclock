@@ -64,25 +64,11 @@ class HamClockViewController: UIViewController, WKNavigationDelegate, WKUIDelega
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
 
-        // Viewport and canvas auto-scaling script with pinch-to-zoom enabled
+        // Page background and margin styling (viewport and pinch-pan live in liveweb-html.cpp)
         let source = """
-        var meta = document.createElement('meta');
-        meta.name = 'viewport';
-        meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover';
-        document.getElementsByTagName('head')[0].appendChild(meta);
         document.body.style.backgroundColor = '#000';
         document.body.style.margin = '0';
         document.body.style.padding = '0';
-
-        // the live page keeps one-finger touches for HamClock (touch-action: pinch-zoom), so once pinched in
-        // the view could not move: then let one finger move it. Touches that move the view are not taps.
-        (function () {
-            var vv = window.visualViewport, cvs = document.getElementById('hamclock-cvs');
-            if (!vv || !cvs) return;
-            function fit() { cvs.style.touchAction = vv.scale > 1.01 ? 'pan-x pan-y pinch-zoom' : 'pinch-zoom'; }
-            vv.addEventListener('resize', fit);
-            fit();
-        })();
         """
         let script = WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
         config.userContentController.addUserScript(script)

@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>HamClock (WebAssembly)</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; color: #8a8; font: 12px monospace; }
   #wrap { display: flex; align-items: center; justify-content: center; height: 100%; }
-  canvas { width: 800px; height: 480px; touch-action: none; outline: none; }
+  canvas { width: 800px; height: 480px; touch-action: pinch-zoom; outline: none; }
   #status { position: fixed; left: 6px; bottom: 4px; opacity: .7; pointer-events: none; }
 
   /* links HamClock opens: an in-page overlay for "embed" links, like Live Web's, and a bar
@@ -289,10 +289,26 @@ canvas.addEventListener('pointermove', (e) => {
   lastMove = e.timeStamp;
   event(HCE_MOUSE, ...appXY(e), 0);
 });
+// keep one-finger touches for HamClock at 1x; once pinched in, let one finger pan the view
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const fitTouch = () => { canvas.style.touchAction = vv.scale > 1.01 ? 'pan-x pan-y pinch-zoom' : 'pinch-zoom'; };
+  vv.addEventListener('resize', fitTouch);
+  fitTouch();
+}
+let downXY = null;
 canvas.addEventListener('pointerdown', (e) => {
   canvas.focus();
-  event(HCE_TOUCH, ...appXY(e), e.button > 0 ? 1 : 0);
+  downXY = e.pointerType === 'touch' ? [e.clientX, e.clientY] : null;
+  if (!downXY) event(HCE_TOUCH, ...appXY(e), e.button > 0 ? 1 : 0);
   e.preventDefault();
+});
+canvas.addEventListener('pointercancel', () => { downXY = null; });
+canvas.addEventListener('pointerup', (e) => {
+  if (!downXY) return;
+  const [dx, dy] = [e.clientX - downXY[0], e.clientY - downXY[1]];
+  downXY = null;
+  if (Math.hypot(dx, dy) <= 10) event(HCE_TOUCH, ...appXY(e), e.button > 0 ? 1 : 0);
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('keydown', (e) => {

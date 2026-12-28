@@ -1,7 +1,7 @@
-# Checks the app's drag-when-zoomed script (HamClockViewController.swift) in Chromium with touch: pinched in, a
+# Checks the live page's drag-when-zoomed script (ESPHamClock/liveweb-html.cpp) in Chromium with touch: pinched in, a
 # one-finger drag moves the view and is not a tap; at normal size touches are unchanged. Not run by CI (no browser
 # there). Needs Playwright: pip install playwright && playwright install chromium
-#   python3 ios/test/pinch_pan_test.py ios/HamClock/UI/HamClockViewController.swift
+#   python3 ios/test/pinch_pan_test.py ESPHamClock/liveweb-html.cpp
 import re, sys
 from playwright.sync_api import sync_playwright
 swift = open(sys.argv[1]).read()
