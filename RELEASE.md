@@ -178,6 +178,24 @@ The workflow strips the leading `v` / `V` and strips the trailing patch componen
 >
 > The pipeline also performs an automated pre-flight check at step 1 to verify that the tag or GitHub release does not already exist. If an existing release is detected, the run aborts immediately to avoid building or deploying duplicate releases.
 
+### Platform Version Mapping
+
+Stores enforce different version formats and ordering rules. How each build derives its version from the Git tag (examples for `v4.35b07.0`, `v4.35.0`, and `v4.35.1`):
+
+| Platform | Field(s) | `v4.35b07.0` | `v4.35.0` | `v4.35.1` | Build / Uniqueness | Source |
+|---|---|---|---|---|---|---|
+| **Engine (`version.cpp`)** | `hc_version` | `4.35b07` | `4.35` | `4.35` | — | `release.yml` |
+| **Android** | `versionName` / `versionCode` | `4.35b07.0` | `4.35.0` | `4.35.1` | `git rev-list --count HEAD` (`edge` off-tag) | `android/app/build.gradle.kts` |
+| **Vega OS (Fire TV)** | `--build-version` / `--build-number` | `4.35b07.0` | `4.35.0` | `4.35.1` | `git rev-list --count HEAD` (`edge` off-tag) | `vega/scripts/version.js` |
+| **iOS / Apple Watch** | `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `4.35.0` | `4.35.0` | `4.35.1` | `git rev-list --count HEAD` | `.github/workflows/ios.yml` |
+| **Windows (`.exe` & MSIX)** | `VERSION_NUMBERS` / `Identity/@Version` | `4.35.7.0` | `4.35.100.0` | `4.35.101.0` | Beta `<100`, release `100 + patch`, 4th always `0` | `windows/build.sh` |
+| **Pebble** | `package.json` `version` | `0.0.<commits>` | `4.35.0` | `4.35.1` | Betas/CI are sideload-only | `.github/workflows/pebble.yml` |
+
+> [!NOTE]
+> **Why Microsoft Store folds the patch number into the 3rd slot:** Partner Center requires every submitted version to be strictly higher than the published version and reserves the 4th (`Revision`) slot for the Store itself (`x.y.z.0`). That leaves 3 integers to carry both version and beta-before-release ordering. Beta patch digits (e.g. `b07.1`) are dropped in the MSIX version; `bXX.1` betas are not expected to be submitted to the Store.
+>
+> **Apple** avoids this because `MARKETING_VERSION` (user-facing) and `CURRENT_PROJECT_VERSION` (uniqueness/ordering) are separate fields, so multiple TestFlight betas can share `4.35.0` while TestFlight distinguishes them by build number.
+
 ---
 
 ## 3. Required GitHub Secrets
@@ -212,8 +230,7 @@ The `ios` job runs only when `IOS_BUNDLE_ID` is set as a repository **variable**
 
 ### Microsoft Store Variables
 
-The Store package is built only when these repository **variables** (not secrets) are set. Copy the values
-exactly from Partner Center, under the app's **Product identity** page:
+The Windows Store package (`HamClock-Windows-msix`, attached to releases as `HamClock-Windows-<tag>.msix`) and the browser/wasm Store package (`wasm.yml`) are built with Store identity only when these repository **variables** (not secrets) are set. Copy the values exactly from Partner Center, under the app's **Product identity** page:
 
 | Variable | Partner Center value |
 |---|---|
@@ -226,8 +243,7 @@ exactly from Partner Center, under the app's **Product identity** page:
 gh variable set MSIX_IDENTITY --body "<value>"
 ```
 
-To make the package without a release, run the **Build Wasm** workflow by hand with a version; it saves the
-same `HamClock-msix` artifact:
+Without `MSIX_IDENTITY`, `windows.yml` still builds and tests a local test MSIX but does not upload the `HamClock-Windows-msix` artifact. To build the legacy browser-based package without a release, run the **Build Wasm** workflow by hand with a version (`HamClock-msix`):
 
 ```bash
 gh workflow run wasm.yml -f version=4.35.0
@@ -310,7 +326,7 @@ The release workflow runs `build`, `windows`, and `ios` (archive only) in parall
 
 *Can be skipped by passing `-f build_windows=false` via CLI or unchecking the box in the GitHub web UI.*
 
-Runs [`windows.yml`](.github/workflows/windows.yml) in parallel with `build`, building `HamClock-Setup.exe` with MSYS2 on a Windows runner (version from `version.cpp` plus the tag's 3rd field in the 4th PE version slot; installer tests run on PRs/`main` pushes and are skipped on releases, see [`windows/README.md`](windows/README.md)). A failure aborts the workflow before the tag is created.
+Runs [`windows.yml`](.github/workflows/windows.yml) in parallel with `build`, building `HamClock-Setup.exe` with MSYS2 on a Windows runner and packing the unsigned Microsoft Store package (`HamClock-Windows-msix`, uploaded when `MSIX_IDENTITY` is set). See [Platform Version Mapping](#platform-version-mapping) and [`windows/README.md`](windows/README.md); installer and MSIX tests run on PRs/`main` pushes and are skipped on releases. A failure aborts the workflow before the tag is created.
 
 ### Job 3: `ios` *(Optional - enabled by default when `IOS_BUNDLE_ID` is set)*
 
@@ -320,7 +336,7 @@ Runs [`ios.yml`](.github/workflows/ios.yml) (`phase: archive`) in parallel with 
 
 ### Job 4: `release` (`ubuntu-latest`, `needs: [build, windows, ios]`)
 
-Downloads `release-assets` (and `HamClock-Setup` if built), runs `gh release create` (creating the git tag and GitHub release page), then runs the Google Play and Amazon Appstore uploads.
+Downloads `release-assets` (and `HamClock-Setup` / `HamClock-Windows-msix` if built, renaming the MSIX to `HamClock-Windows-$TAG.msix`), runs `gh release create` (creating the git tag and GitHub release page), then runs the Google Play and Amazon Appstore uploads.
 
 ### Job 5: `ios-upload` (`needs: [release, ios]`)
 

@@ -7,8 +7,8 @@
 # -PublisherName and -DisplayName must be exactly what Partner Center shows under Product identity; the
 # defaults only do for a test build.
 #
-# The version is build.sh's, with the last part 0 as the Store wants: 4.35b07 is 4.35.7.0, 4.35.0 is
-# 4.35.100.0 and 4.35.1 is 4.35.101.0, so a release comes after its betas.
+# The version is build.sh's VERSION_NUMBERS (already ending in 0 for the Store): 4.35b07 is 4.35.7.0,
+# 4.35.0 is 4.35.100.0 and 4.35.1 is 4.35.101.0.
 
 param(
     [string]$Identity = 'HamClock.Test',
@@ -29,11 +29,8 @@ foreach ($size in '800x480', '1600x960', '2400x1440', '3200x1920') {
     }
 }
 
-$numbers = (Select-String -Path "$PSScriptRoot\build\version.nsh" `
-    -Pattern 'VERSION_NUMBERS "(\d+)\.(\d+)\.(\d+)\.(\d+)"').Matches[0].Groups
-$third = [int]$numbers[3].Value
-if ($third -eq 100) { $third += [int]$numbers[4].Value }      # a release: 100 plus its patch number
-$Version = "$($numbers[1].Value).$($numbers[2].Value).$third.0"
+$Version = (Select-String -Path "$PSScriptRoot\build\version.nsh" `
+    -Pattern 'VERSION_NUMBERS "(\d+\.\d+\.\d+\.\d+)"').Matches[0].Groups[1].Value
 $out = "$PSScriptRoot\dist\HamClock-$Version.msix"
 
 if (Test-Path $app) { Remove-Item -Recurse -Force $app }
