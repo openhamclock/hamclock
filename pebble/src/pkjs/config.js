@@ -48,7 +48,7 @@ function page(s, phoneGrid) {
     }).join('');
     return '<!DOCTYPE html><html><head><meta charset="utf-8">' +
         '<meta name="viewport" content="width=device-width,initial-scale=1"><title>HamClock</title><style>' +
-        'body{font:16px -apple-system,Roboto,sans-serif;background:#111;color:#eee;margin:0;padding:16px}' +
+        'body{font:16px -apple-system,Roboto,sans-serif;background:#111;color:#eee;margin:0;padding:16px 16px 88px}' +
         'h1{font-size:22px}h2{font-size:15px;color:#9c9;margin:22px 0 6px;text-transform:uppercase}' +
         '.row{position:relative;display:flex;align-items:center;justify-content:space-between;padding:4px 0;border-radius:6px;background:#111}' +
         '.row.dragging{z-index:2;background:#232;outline:1px solid #4a6;box-shadow:0 6px 18px rgba(0,0,0,.6)}' +
@@ -56,8 +56,9 @@ function page(s, phoneGrid) {
         'touch-action:none;user-select:none;-webkit-user-select:none}' +
         'input[type=text]{width:100%;box-sizing:border-box;font-size:16px;' +
         'padding:8px;background:#222;color:#eee;border:1px solid #555;border-radius:6px}p{color:#999;font-size:13px}' +
-        '#save{margin-top:24px;width:100%;padding:12px;font-size:18px;background:#2a6;color:#fff;border:0;' +
-        'border-radius:8px}</style></head><body><h1>HamClock</h1>' +
+        '.footer{position:fixed;left:0;right:0;bottom:0;padding:12px 16px;background:rgba(17,17,17,.94);border-top:1px solid #2a2a2a}' +
+        '#save{width:100%;padding:12px;font-size:18px;background:#444;color:#ccc;border:0;border-radius:8px}' +
+        '#save.dirty{background:#2a6;color:#fff}</style></head><body><h1>HamClock</h1>' +
         '<h2>Screens</h2><div id="list">' + rows + '</div>' +
         '<p>Drag &#9776; to reorder.</p>' +
         '<h2>Satellites</h2><input type="text" id="sats" value="' + esc(s.satellites) + '">' +
@@ -67,8 +68,8 @@ function page(s, phoneGrid) {
         'to HamClock\'s data server.</p>' +
         '<h2>Data server</h2><input type="text" id="server" value="' + esc(s.server) + '">' +
         '<p>Hostname (and optional :port), e.g. ohb.hamclock.app or 192.168.1.5:8080. Tries HTTPS, then HTTP.</p>' +
-        '<button id="save">Save</button>' +
-        '<p style="text-align:center;margin-top:16px">Version ' + esc(APP_VERSION) + '</p><script>' +
+        '<p style="text-align:center;margin-top:16px">Version ' + esc(APP_VERSION) + '</p>' +
+        '<div class="footer"><button id="save">Send</button></div><script>' +
         'var list=document.getElementById("list"),drag=null,grabY=0,slotTop=0;' +
         'function flip(move){var rs=list.querySelectorAll(".row"),ys=[];' +
         'for(var i=0;i<rs.length;i++)ys.push(rs[i].getBoundingClientRect().top);' +
@@ -90,13 +91,18 @@ function page(s, phoneGrid) {
         'drag.style.transform="translateY("+Math.round(e.clientY-grabY-slotTop)+"px) scale(1.02)";});' +
         'function endDrag(){if(!drag)return;var d=drag;drag=null;' +
         'd.style.transition="transform 160ms ease";d.style.transform="";' +
-        'setTimeout(function(){d.classList.remove("dragging");d.style.transition="";},160);}' +
+        'setTimeout(function(){d.classList.remove("dragging");d.style.transition="";},160);syncDirty();}' +
         'list.addEventListener("pointerup",endDrag);list.addEventListener("pointercancel",endDrag);' +
-        'document.getElementById("save").onclick=function(){var s={screens:[],order:[],' +
+        'function read(){var s={screens:[],order:[],' +
         'satellites:document.getElementById("sats").value,grid:document.getElementById("grid").value.trim(),' +
         'server:document.getElementById("server").value.trim()};' +
         'var rs=list.querySelectorAll(".row");for(var i=0;i<rs.length;i++){' +
         'var id=parseInt(rs[i].getAttribute("data-i"),10);s.order.push(id);s.screens[id]=document.getElementById("s"+id).checked;}' +
+        'return s;}' +
+        'var btn=document.getElementById("save"),initial=JSON.stringify(read());' +
+        'function syncDirty(){btn.classList.toggle("dirty",JSON.stringify(read())!==initial);}' +
+        'document.addEventListener("input",syncDirty);document.addEventListener("change",syncDirty);' +
+        'btn.onclick=function(){var s=read();' +
         // the phone app closes the page at pebblejs://close; the SDK's emulator passes a return_to address instead
         'var m=/[?&]return_to=([^&]*)/.exec(location.search);' +
         'location.href=(m?decodeURIComponent(m[1]):"pebblejs://close#")+encodeURIComponent(JSON.stringify(s));};' +

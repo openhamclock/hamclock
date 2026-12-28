@@ -45,6 +45,9 @@ test('shows cached phone grid in placeholder when available', () => {
     assert.ok(config.page(current, 'CM87').includes('placeholder="CM87 (From the phone)"'));
     assert.ok(config.page(current).includes('placeholder="From the phone"'));
     assert.ok(config.page(current).includes('Version '));
+    assert.ok(config.page(current).includes('<button id="save">Send</button>'));
+    assert.ok(config.page(current).includes('position:fixed'));
+    assert.ok(config.page(current).includes('#save.dirty'));
 });
 
 test('server candidates resolve host[:port] and explicit schemes', () => {
