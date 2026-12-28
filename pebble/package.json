@@ -40,7 +40,7 @@
         },
         {
           "category": "satellites",
-          "items": ["next"],
+          "items": ["satellites"],
           "properties": {
             "name": ["shortText"],
             "summary": ["shortText"],

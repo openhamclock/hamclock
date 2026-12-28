@@ -51,14 +51,17 @@ test('plugin serves spacewx/current reading', async () => {
     const p = res.instances[0].properties;
     assert.equal(p.summary.shortText.text, 'SFI 155 Kp 2.7');
     assert.equal(p.sfi.numericValue.value, 155);
+    assert.equal(p.sfi.shortText.text, 'SFI 155');
     assert.equal(p.sunspots.numericValue.value, 88);
+    assert.equal(p.sunspots.shortText.text, 'SSN 88');
     assert.equal(p.kp.numericValue.value, 2.7);
+    assert.equal(p.kp.shortText.text, 'Kp 2.7');
     assert.equal(p.xray.shortText.text, 'C2.4');
     assert.equal(p.storms.shortText.text, 'R1 S0 G2');
     assert.ok(query.store.has('spacewx_cache'));
 });
 
-test('plugin serves satellites/next reading with cold orbits cache', async () => {
+test('plugin serves satellites/satellites reading with cold orbits cache', async () => {
     const tle = [
         'ISS',
         '1 25544U 98067A   26100.50000000  .00016717  00000-0  29812-3 0  9999',
@@ -70,13 +73,13 @@ test('plugin serves satellites/next reading with cold orbits cache', async () =>
             settings: JSON.stringify({ satellites: 'ISS', grid: 'CM87', server: 'ohb.hamclock.app' }),
         },
     );
-    const res = await query({ kind: 'source', category: 'satellites', item: 'next' });
+    const res = await query({ kind: 'source', category: 'satellites', item: 'satellites' });
     assert.equal(res.instances.length, 1);
     const p = res.instances[0].properties;
     assert.equal(p.name.shortText.text, 'ISS');
-    assert.ok(p.peakEl.shortText.text.endsWith('°'));
+    assert.ok(/^El \d+°$/.test(p.peakEl.shortText.text));
     assert.ok(p.direction.shortText.text.includes('>'));
-    assert.ok(p.status.shortText.text.length > 0);
+    assert.ok(/^(Up|Dn)( \S+)?$/.test(p.status.shortText.text));
     assert.equal(query.store.get('orbits'), tle);
     assert.ok(Number(query.store.get('orbits_date')) > 0);
 });

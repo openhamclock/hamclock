@@ -1,4 +1,4 @@
-// HamClock PebbleOS plugin: serves Space Weather (spacewx/current) and Next Pass (satellites/next)
+// HamClock PebbleOS plugin: serves Space Weather (spacewx/current) and satellite pass (satellites/satellites)
 // readings to complication-capable watchfaces. Bundled as a standalone file inside the .pbw, so it
 // carries no require() calls. Reuses localStorage settings/place/orbits written by src/pkjs/index.js.
 
@@ -90,8 +90,8 @@ function last(list, ok) {
 }
 
 function shortText(s) { return { shortText: { text: String(s) } }; }
-function numAndText(v, digits) {
-    return { numericValue: { value: v }, shortText: { text: digits > 0 ? v.toFixed(digits) : String(Math.round(v)) } };
+function numAndText(v, digits, prefix) {
+    return { numericValue: { value: v }, shortText: { text: (prefix ? prefix + ' ' : '') + (digits > 0 ? v.toFixed(digits) : String(Math.round(v))) } };
 }
 
 function xrayClass(xray) {
@@ -106,9 +106,9 @@ function spaceWxResponse(w) {
         name: shortText('Space Weather'),
         summary: shortText('SFI ' + (w.flux !== null ? Math.round(w.flux) : '-') + ' Kp ' + (w.kp !== null ? w.kp.toFixed(1) : '-')),
     };
-    if (w.flux !== null) props.sfi = numAndText(w.flux, 0);
-    if (w.sunspots !== null) props.sunspots = numAndText(w.sunspots, 0);
-    if (w.kp !== null) props.kp = numAndText(w.kp, 1);
+    if (w.flux !== null) props.sfi = numAndText(w.flux, 0, 'SFI');
+    if (w.sunspots !== null) props.sunspots = numAndText(w.sunspots, 0, 'SSN');
+    if (w.kp !== null) props.kp = numAndText(w.kp, 1, 'Kp');
     if (w.xray !== null) props.xray = shortText(w.xray);
     if (w.storms !== null) props.storms = shortText(w.storms);
     return { instances: [{ instanceId: 'current', properties: props }] };
@@ -332,18 +332,18 @@ function handleNextPass(respond) {
             var p = best.pass, up = p.rise === null || p.rise <= now;
             var el = Math.round(p.peakEl);
             var status = up
-                ? (p.set !== null ? 'Set in ' + countdown(p.set - now) : 'Up')
-                : 'Rise in ' + countdown(p.rise - now);
+                ? (p.set !== null ? 'Dn ' + countdown(p.set - now) : 'Up')
+                : 'Up ' + countdown(p.rise - now);
             var summary = up
                 ? best.name + ' up ' + el + '\u00b0'
                 : best.name + ' ' + hhmm(p.rise) + ' ' + el + '\u00b0';
             respond.data({
                 instances: [{
-                    instanceId: 'next',
+                    instanceId: 'satellites',
                     properties: {
                         name: shortText(best.name),
                         summary: shortText(summary),
-                        peakEl: { numericValue: { value: el }, shortText: { text: el + '\u00b0' } },
+                        peakEl: { numericValue: { value: el }, shortText: { text: 'El ' + el + '\u00b0' } },
                         direction: shortText(compass(p.riseAz) + '>' + compass(p.setAz)),
                         status: shortText(status),
                     },
