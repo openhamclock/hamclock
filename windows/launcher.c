@@ -63,6 +63,7 @@ static HANDLE job;                      // holds the engine and anything it star
 static HANDLE engine;                   // the engine itself but only if it could not be put in job
 static ULONGLONG engine_t0;             // when started
 static BOOL engine_ready;               // whether its web page has answered
+static BOOL rest_ready;                 // whether its RESTful port has answered, which is once its Setup is done
 static int rest_port, live_port, ro_port;
 static HANDLE view;                     // process showing our window, NULL if none or not known
 static DWORD view_pid;
@@ -204,7 +205,11 @@ static BOOL ask (int port, const char *page, int ms)
         return (FALSE);
     char req[200], buf[64];
     int n = snprintf (req, sizeof(req), "GET /%s HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n", page);
-    BOOL ok = send (s, req, n, 0) == n && recv (s, buf, sizeof(buf), 0) > 8;
+    BOOL ok = send (s, req, n, 0) == n;
+    int got = 0, r;
+    while (ok && (r = recv (s, buf, sizeof(buf), 0)) > 0)
+        got += r;                                       // all of it, so HamClock doesn't log a broken pipe
+    ok = ok && got > 8;
     closesocket (s);
     return (ok);
 }
@@ -334,7 +339,7 @@ static BOOL startEngine (void)
     }
     CloseHandle (out);
     CloseHandle (in);
-    engine_ready = FALSE;
+    engine_ready = rest_ready = FALSE;
     want_view = TRUE;
     engine_t0 = GetTickCount64();
     if (!ok) {
@@ -361,7 +366,7 @@ static void stopEngine (BOOL nicely)
         CloseHandle (engine);
         engine = NULL;
     }
-    engine_ready = FALSE;
+    engine_ready = rest_ready = FALSE;
 }
 
 /***** window *****/
@@ -538,8 +543,7 @@ static void trayMenu (void)
     AppendMenuW (m, MF_STRING, IDM_OPEN, L"&Open HamClock");
     AppendMenuW (m, MF_STRING, IDM_SETTINGS, L"&Settings...");
     AppendMenuW (m, MF_SEPARATOR, 0, NULL);
-    // HamClock's own pages, on its RESTful port, which it opens only once its Setup is done
-    UINT up = MF_STRING | (engine_ready && ask (rest_port, "get_time.txt", 300) ? 0 : MF_GRAYED);
+    UINT up = MF_STRING | (rest_ready ? 0 : MF_GRAYED);    // HamClock's own pages, on its RESTful port
     AppendMenuW (m, up, IDM_ADIF, L"Upload &ADIF Log...");
     AppendMenuW (m, up, IDM_PARKS, L"Upload &POTA Hunted Parks...");
     AppendMenuW (m, up, IDM_ANTENNAS, L"VOACAP A&ntenna Settings...");
@@ -855,6 +859,10 @@ static void check (void)
             return;
         }
     }
+
+    // HamClock opens its RESTful port once its Setup is done: until then nothing listens, so this costs nothing
+    if (job && engine_ready && !rest_ready)
+        rest_ready = ask (rest_port, "get_time.txt", 200);
 
     // show it, but do not cover Settings
     if (want_view && engine_ready && !settings_w) {
