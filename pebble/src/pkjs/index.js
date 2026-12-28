@@ -132,6 +132,11 @@ function spaceWeather() {
             sendStatus(BANDS, 'Could not get conditions');
             return;
         }
+        // Cache for the bundled PebbleOS plugin so complication reads succeed immediately
+        localStorage.setItem('spacewx_cache', JSON.stringify({
+            date: Date.now(),
+            data: { flux: w.flux, sunspots: w.sunspots, kp: w.kp, xray: parsers.xrayClass(w.xray), storms: w.storms },
+        }));
         var rows = [['Solar Flux', fixed(w.flux, 0), '', YELLOW], ['Sunspots', fixed(w.sunspots, 0), '', CYAN],
                     ['Kp', fixed(w.kp, 1), '', level(w.kp, 4, 5)],
                     ['X-Ray', parsers.xrayClass(w.xray) || '-', '', level(w.xray, 1e-5, 1e-4)],
