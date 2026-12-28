@@ -157,6 +157,9 @@
   #ifndef NO_NTP
     #define NO_NTP
   #endif
+  #ifndef DEFAULT_NTP_OS
+    #define DEFAULT_NTP_OS
+  #endif
   #ifndef OPEN_URL_VIA_LIVEWEB
     #define OPEN_URL_VIA_LIVEWEB
   #endif

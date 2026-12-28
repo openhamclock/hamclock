@@ -23,16 +23,6 @@ extern "C" bool platform_connect_http (const char *cmd, int *read_fd)
     return (host->connect_http (cmd, read_fd));
 }
 
-/* use the device's clock unless the user chose NTP, GPSD or NMEA time; as the Android app does */
-static void presetTimeSource()
-{
-    uint8_t ntp = 0, gpsd = 0, nmea = 0;
-    bool gps_time = (NVReadUInt8 (NV_USEGPSD, &gpsd) && (gpsd & 0x1))
-                 || (NVReadUInt8 (NV_USENMEA, &nmea) && (nmea & 0x1));
-    if (!NVReadUInt8 (NV_NTPSET, &ntp) || (ntp == 0 && !gps_time))
-        NVWriteUInt8 (NV_NTPSET, 2);        // NTPSC_OS, "Computer"
-}
-
 /* make the device's location HamClock's DE, as the Android app does */
 static void presetLocation (double lat, double lng)
 {
@@ -51,7 +41,6 @@ static void prepare (const std::string &data_dir, const std::string &backend, co
 {
     our_dir = data_dir + "/";
     hamclock_run_count++;           // nvram.cpp: read the file again, another size may have changed it
-    presetTimeSource();
     if (lat_lng)
         presetLocation (lat_lng[0], lat_lng[1]);
     else
