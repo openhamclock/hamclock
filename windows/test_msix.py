@@ -120,9 +120,11 @@ def test(backend):
             user32.SendMessageW(box, 0x000D, len(text), text)                                  # WM_GETTEXT
             return text.value
         wait_for('the log in Settings', lambda: shown().strip(), 10)
-        before = shown().count('Served adif.html')
-        HamClock('http://127.0.0.1:8080', timeout=10).get('/adif.html')                # HamClock logs this
-        wait_for('Settings to show the new line', lambda: shown().count('Served adif.html') > before, 10)
+        # add to the log ourselves: before its Setup is done, as here, HamClock has little to say
+        line = 'a line for the log in Settings, %d' % time.time()
+        with open(os.path.join(local, log), 'a') as f:
+            f.write(line + '\n')
+        wait_for('Settings to show the new line', lambda: line in shown(), 10)
         user32.PostMessageW(user32.FindWindowW('#32770', 'HamClock Settings'), 0x0010, 0, 0)     # WM_CLOSE
         wait_for('Settings to close', lambda: not user32.FindWindowW('#32770', 'HamClock Settings'), 30)
         time.sleep(3)
