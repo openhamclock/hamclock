@@ -19,6 +19,7 @@ Linux.
 - `installer.nsi`, `installer.bmp`: the installer, for [NSIS](https://nsis.sourceforge.io).
 - `test_setup.py`: installs it, runs HamClock at every size, checks its links to other programs, updates it and
   uninstalls it.
+- `build_msix.ps1`, `AppxManifest.xml`, `test_msix.py`: the same program as a Microsoft Store package.
 - `README.txt`, `licenses/`: installed with it. `PRIVACY.txt` is shown by the installer.
 - `build/`, `dist/`: build output, ignored by git.
 
@@ -106,6 +107,23 @@ Command Prompt with Python 3:
 ```powershell
 python windows\test_setup.py windows\dist\HamClock-Setup.exe
 ```
+
+## Microsoft Store package
+
+`build_msix.ps1` packs what `build.sh` built, `build/app/`, as `dist/HamClock-<version>.msix`, for the
+Microsoft Store. Its version is HamClock's with the last part 0, as the Store wants: 4.35b07 is 4.35.7.0, and
+4.35.0 is 4.35.100.0 so that it comes after its betas. The Windows workflow builds and tests it. With the
+`MSIX_*` variables set as Partner Center shows under Product identity, it keeps it as the
+`HamClock-Windows-msix` artifact, and the release attaches it as `HamClock-Windows-<tag>.msix`. The package
+isn't signed: the Store signs it, and Windows installs it only from the Store.
+
+In the package:
+
+- Windows keeps HamClock's settings in a folder of the package's own, and removes them with it.
+- Start at sign-in is turned on in Windows Settings > Apps > Startup. HamClock's Settings says so.
+- The Start menu has HamClock and HamClock Settings. There is no desktop icon.
+- HamClock.exe runs the chosen size as it is, `hamclock-web-<size>.exe`, as the package's folder is
+  read-only. Windows Firewall asks about each size the first time it is used.
 
 ## Signing
 

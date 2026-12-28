@@ -401,6 +401,13 @@ jobs:
           name: HamClock-Pebble
           path: dist
 
+      - name: Download the Windows Store package
+        if: ${{ needs.windows.result == 'success' && vars.MSIX_IDENTITY != '' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: HamClock-Windows-msix
+          path: dist/msix
+
       - name: Download iOS archive
         if: ${{ needs.ios.result == 'success' }}
         uses: actions/download-artifact@v8
@@ -453,6 +460,13 @@ jobs:
           if [ -f "dist/HamClock-Setup.exe" ]; then
             ASSETS+=("dist/HamClock-Setup.exe#HamClock for Windows (installer)")
           fi
+          WINDOWS_MSIX=""
+          for msix in dist/msix/HamClock-*.msix; do
+            [ -f "$msix" ] || continue
+            WINDOWS_MSIX="dist/HamClock-Windows-$TAG.msix"
+            mv "$msix" "$WINDOWS_MSIX"
+            ASSETS+=("$WINDOWS_MSIX#HamClock for Windows, Microsoft Store package (unsigned, to submit to the Store)")
+          done
           PEBBLE_APP=""
           PEBBLE_NOTE=""
           if [ -f "dist/HamClock-Pebble.pbw" ]; then
@@ -502,6 +516,9 @@ jobs:
               add_link "dist/hamclock-wasm-$TAG.zip" "WebAssembly (Browser) bundle"
               add_link "dist/hamclock-wasm-$TAG-user-guide.pdf" "WebAssembly (Browser) user guide (PDF)"
               add_link "dist/HamClock-Setup.exe" "Installer for 64-bit Windows 10 and 11"
+              if [ -n "$WINDOWS_MSIX" ]; then
+                add_link "$WINDOWS_MSIX" "Microsoft Store package, unsigned: for Store submission, Windows installs it only from the Store"
+              fi
             )
             if [ -n "$BROWSER" ]; then
               printf '\n### Browser & Windows\n%s\n' "$BROWSER"
