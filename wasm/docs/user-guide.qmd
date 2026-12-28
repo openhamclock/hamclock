@@ -164,7 +164,7 @@ press **Done**, HamClock starts, and the next time it goes straight to the clock
 
 From here on it's HamClock as you may know it (@fig-hamclock). Everything about using it, from
 Setup's options to the panes and the map, is in the
-[HamClock User Guide](https://github.com/openhamclock/hamclock/blob/main/doc/HamClockUserGuide.pdf).
+[HamClock User Guide](https://github.com/openhamclock/hamclock/releases/latest/download/HamClockUserGuide.pdf).
 Click or tap where the guide says to touch the screen. In Setup, a long press or a right-click
 shows a tooltip for most fields.
 
