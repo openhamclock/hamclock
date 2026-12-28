@@ -5067,7 +5067,7 @@ static void initSetup()
 
     // last chance to insure some time source is active
     // N.B. see wifi.cpp::initSys()
-    if (!useGPSDTime() && !useNMEATime() && !useOSTime() && !useLocalNTPHost())
+    if (!useGPSDTime() && !useNMEATime() && getNTPStateCode() == NTPSC_NO)
         setEntangledValue (NTPA_BPR, NTPB_BPR, ntp_sn[ntp_default]);
 
 
