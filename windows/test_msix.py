@@ -40,8 +40,10 @@ def live():
 
 
 def processes(image):
-    """The paths of the programs running with this name"""
-    return ps("Get-Process -Name '%s' -ErrorAction Ignore | ForEach-Object Path" % image).splitlines()
+    """The paths of the programs running with this name. One that is just ending may still be listed, without a path"""
+    command = "Get-Process -Name '%s' -ErrorAction Ignore | ForEach-Object { $_.Path }" % image
+    return subprocess.run(['powershell', '-NoProfile', '-Command', command],
+                          timeout=60, stdout=subprocess.PIPE, text=True).stdout.split('\n')[:-1]
 
 
 def test(backend):
