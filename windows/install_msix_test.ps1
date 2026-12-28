@@ -33,11 +33,10 @@ if (-not $Msix) {
 }
 Uninstall
 
-# a package is a zip file
-$zip = "$env:TEMP\HamClock-msix-test.zip"
-Copy-Item $Msix $zip -Force
-Expand-Archive $zip $dir
-Remove-Item $zip
+# a package is a zip file. not Expand-Archive: started from PowerShell 7, Windows PowerShell gets 7's copy of it,
+# which fails there
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path $Msix).Path, $dir)
 # it stores some characters of file names encoded, + as %2B (msys-stdc++-6.dll), which Windows decodes when it
 # installs from the Store
 Get-ChildItem -LiteralPath $dir -Recurse -File | Where-Object Name -match '%[0-9A-Fa-f]{2}' | ForEach-Object {
