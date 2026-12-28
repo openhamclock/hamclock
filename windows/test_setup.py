@@ -141,7 +141,8 @@ def test_picker(backend):
     with open(log_path, 'w') as f:
         f.write('<EOH>\n<CALL:6>JA1ABC <QSO_DATE:8>20260101 <TIME_ON:4>0000 <BAND:3>20m <FREQ:6>14.074 <MODE:3>FT8 '
                 '<GRIDSQUARE:4>PM95 <EOR>\n')
-    engine, hc, log = run_engine(800, 480, 'test-picker', backend, setup=True, NV_NTPSET=None)
+    engine, hc, log = run_engine(800, 480, 'test-picker', backend, setup=True, NV_NTPSET=None,
+                                 NV_HAMALERT_PASSWD='not-for-the-log-1', NV_HAMSATKEY='not-for-the-log-2')
     live_tap((770, 17), (770, 17), (130, 148))              # next page twice, then ADIF? Yes
 
     user32 = ctypes.WinDLL('user32')
@@ -164,6 +165,8 @@ def test_picker(backend):
     assert re.search(r'file: = @PC:My_station_log\.adi\s', read(log)), 'Setup did not get the log'
     assert re.search(r'NTP\? = Computer\s', read(log)), 'the time is not from this PC by default'
     assert '#define NO_POST_DIAGS' in read(log), 'HamClock could send its log and settings to the data server'
+    assert 'not-for-the-log' not in read(log), 'a password or key is in the log'
+    assert 'COMPUTERNAME=' not in read(log) and 'HOME=' in read(log), 'the log has all of the environment'
     wait_ready(hc)
     hc.set_pane(1, 'ADIF')
     wait_for('the log', lambda: re.search(r'^ADIF_qsos +1\s', hc.text('/get_adif.txt'), re.M), 30)
