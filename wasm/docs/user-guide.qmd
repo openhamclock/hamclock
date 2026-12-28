@@ -1,0 +1,303 @@
+---
+title: "HamClock in Your Web Browser"
+subtitle: "A short guide to the HamClock Launcher (Universal/WebAssembly)"
+date: last-modified
+date-format: "MMMM YYYY"
+format:
+  typst:
+    papersize: us-letter
+    margin:
+      x: 0.9in
+      y: 0.8in
+    fontsize: 10.5pt
+    toc: true
+    toc-depth: 2
+    section-numbering: "1.1"
+    fig-format: png
+    include-before-body:
+      - text: |
+          #show link: it => {
+            if type(it.dest) == str {
+              set text(fill: rgb("#1a5fb4"))
+              underline(it)
+            } else {
+              it
+            }
+          }
+---
+
+<!--
+  Render with Quarto 1.5 or later:  quarto render wasm/docs/user-guide.qmd   (makes user-guide.pdf)
+
+  
+  architecture.png is made from architecture.dot (see the command at its top).
+
+  Web links are blue and underlined by the #show link rule in the front matter; links within the
+  document (the contents, figure references) keep the text's own style.
+-->
+
+# What this is
+
+HamClock is the ham radio clock and information display first written by Elwood Downey, WB0OEW,
+and now kept up by the Open HamClock project. The version in this guide is the same HamClock,
+built from the same code as the others, but compiled to *WebAssembly* so that it runs inside a web
+browser: Chrome, Edge, Firefox or Safari, on macOS, Windows or Linux.
+
+There is nothing to compile and no system packages to install. You need Python 3, which runs a
+small program on your own computer that hands HamClock to your browser, and a browser. The
+**launcher** is a little window that starts and stops HamClock, lets you choose its size and its
+data server (the *backend*), and gives you HamClock's upload pages and a few settings.
+
+It's also a good way to try HamClock, to run it on a computer that isn't set up for building software,
+or to keep it in a browser window next to your logging program. HamClock keeps its settings in the
+browser and scales to fit the window.
+
+# Installing
+
+## Python
+
+The launcher needs Python 3 with *tkinter*, the part of Python that draws windows.
+
+- **macOS**: install Python from [python.org/downloads](https://www.python.org/downloads/). Its
+  installer includes tkinter. If you use Homebrew's Python instead, also run
+  `brew install python-tk`.
+- **Windows**: install Python from [python.org/downloads](https://www.python.org/downloads/),
+  keeping the installer's standard options, which include tkinter and the `py` command. (Typing
+  `python3` on Windows often opens the Microsoft Store instead; use `py`.)
+- **Linux**: Python 3 is almost always there already; add tkinter from your distribution:
+  `sudo apt install python3-tk` (Debian, Ubuntu, Raspberry Pi OS), `sudo dnf install
+  python3-tkinter` (Fedora) or `sudo pacman -S tk` (Arch).
+
+Any recent Chrome, Edge or Firefox will do, or Safari 15.2 or later. Chrome and Firefox are the
+most tested; Safari may block the windows HamClock opens for links.
+
+## The HamClock bundle
+
+1. Open the [latest release](https://github.com/openhamclock/hamclock/releases/latest) of
+   HamClock on GitHub and download **`hamclock-wasm-<version>.zip`**, the *HamClock WebAssembly
+   (Browser) bundle*. Beta versions are on the
+   [releases page](https://github.com/openhamclock/hamclock/releases).
+2. Unzip it wherever you like to keep programs. You get a folder, `hamclock-wasm-<version>`,
+   with `launcher.py`, this guide (`user-guide.pdf`) and one folder for each of HamClock's four
+   sizes (`800x480`, `1600x960`, `2400x1440` and `3200x1920`).
+
+To update later, download the new zip and use its folder instead. Your HamClock settings are kept
+in the browser, not in the folder, so they carry over (see [Where your data is kept]).
+
+## Starting the launcher
+
+From the unzipped folder:
+
+- **macOS** and **Linux**: open Terminal, change to the folder and run the launcher:
+
+  ```sh
+  cd ~/Downloads/hamclock-wasm-<version>
+  python3 launcher.py
+  ```
+
+- **Windows**: double-click `launcher.py`, or open the folder in File Explorer, type `cmd` in the
+  address bar and press Enter, then run:
+
+  ```
+  py launcher.py
+  ```
+
+# The launcher window
+
+![The launcher, ready to start HamClock.](images/launcher-ready.png){#fig-launcher width=80%}
+
+From top to bottom (@fig-launcher):
+
+- **Select HamClock Version**: HamClock's size, in pixels. HamClock scales to fit its browser
+  window whatever you pick; a bigger size has more detail, so it looks sharper on a large or
+  high-resolution screen. `1600x960` suits most computers. Sizes missing from the folder are
+  greyed out.
+- **Backend Server**: where HamClock gets its maps, space weather, propagation and other data.
+  The **Open HamClock Backend** is the usual choice. **Custom** takes the `host:port` of another
+  one.
+- **Start HamClock** and **Stop HamClock**, explained in the next section.
+- **Open in Browser**: opens HamClock's tab again if you've closed it.
+- **Clear Output**: empties the output area below.
+- **Status**: whether HamClock is running, at which addresses, and how many browser tabs show it.
+- **HamClock Output**: what HamClock reports as it runs, the same lines HamClock prints on other
+  systems, plus the launcher's own notes. **Save Output…** saves it to a file, which is handy
+  when reporting a problem. **Show file requests** adds a line for each request the browser makes that
+  succeeds, which is normally hidden.
+
+The size and backend can be changed only while HamClock is stopped. The launcher remembers your
+choices.
+
+## Menus
+
+![The HamClock menu.](images/launcher-hamclock-menu.png){#fig-menu width=45%}
+
+- **Edit**: Cut, Copy, Paste and Select All, for the Host:Port box and the output.
+- **HamClock** (@fig-menu):
+  - **ADIF Log…**, **Hunted Parks…** and **Antennas…** show HamClock's own pages for these over
+    the clock; see [Uploading your log and hunted parks].
+  - **REST Server Settings…**: HamClock's *RESTful API*, the commands other programs and scripts
+    use to read and control HamClock, at `http://localhost:8080/` (as on the other versions of
+    HamClock). It's on, for this computer only. Here you can choose another port, turn it off, or
+    let other computers on your network use it. HamClock's API has no password, so allow that
+    only on a network you trust.
+  - **Local Devices…**: for rig control, a rotator, a GPS and WSJT-X; see [Radios, rotators and
+    WSJT-X].
+  - **Keep Screen On**: stops the screen saver and display sleep while HamClock's tab shows, so
+    it can be a wall display. It's on unless you uncheck it.
+- **Help**: **User Guide** opens this guide, then the browser version's README on GitHub, and About.
+
+# Running HamClock
+
+1. Choose a size and a backend.
+2. Click **Start HamClock**. HamClock opens in a new tab in your usual browser, at
+   `http://localhost:8000/`, and the status line says it's running (@fig-running).
+
+![The launcher while HamClock runs. Its output shows what HamClock is doing.](images/launcher-running.png){#fig-running width=80%}
+
+The first time, HamClock shows its **Setup** pages (@fig-setup), just as a new HamClock does on
+any computer: your call sign, your location (or a grid square) and your preferences. When you
+press **Done**, HamClock starts, and the next time it goes straight to the clock.
+
+![HamClock's Setup, the first time it starts.](images/hamclock-first-run.png){#fig-setup width=85%}
+
+![HamClock running in its browser tab.](images/hamclock-running.png){#fig-hamclock width=85%}
+
+From here on it's HamClock as you may know it (@fig-hamclock). Everything about using it, from
+Setup's options to the panes and the map, is in the
+[HamClock User Guide](https://github.com/openhamclock/hamclock/blob/main/doc/HamClockUserGuide.pdf).
+Click or tap where the guide says to touch the screen. In Setup, a long press or a right-click
+shows a tooltip for most fields.
+
+Good to know:
+
+- **Stopping**: **Stop HamClock** stops it; its tab says so. Start it again and the tab carries
+  on by itself. Closing the launcher asks first, then stops HamClock too.
+- **One tab at a time**: HamClock runs in one browser tab. If you open a second one, it waits
+  until the first is closed.
+- **Hidden tabs and sleep**: browsers pause tabs you can't see, and everything stops while the
+  computer sleeps. HamClock catches up by itself when it's back, but while paused it doesn't
+  follow a satellite, sound alarms or answer its RESTful API. For a HamClock display, give it its
+  own window, and leave **Keep Screen On** checked.
+
+## Radios, rotators and WSJT-X
+
+Rig control (rigctld or flrig), a rotator (rotctld), a GPS (gpsd) and WSJT-X spots are set up in
+HamClock's Setup, as on any HamClock. The browser can't make those connections itself, so the
+launcher's server makes them for HamClock.
+
+![The Local Devices window (HamClock > Local Devices…).](images/local-devices.png){#fig-devices width=55%}
+
+- rigctld, rotctld, flrig and gpsd on this computer or your network work as they are, on their
+  usual ports (4532, 4533, 12345 and 2947).
+- For one on another port, or a DX cluster node on your network, add its `host:port`, exactly as
+  you entered it in Setup, in **Local Devices** (@fig-devices). The launcher's output tells you
+  when one needs adding.
+- WSJT-X, JTDX and some loggers can send their decodes to HamClock's DX Cluster pane. In Setup,
+  set **Cluster?** and **UDP?** to Yes with WSJT-X's port (2237 unless you changed it). Spots from
+  another computer need **Accept UDP spots from other computers**.
+- On macOS, the first time HamClock reaches a device on your network, macOS may ask whether Python
+  may find devices on local networks: allow it.
+
+# Uploading your log and hunted parks
+
+HamClock can use your logbook to show which DXCC entities, bands and grids you still need, and
+your list of hunted POTA parks to point out parks you haven't worked. You give it these files
+through pages HamClock serves itself, which the launcher shows over the clock in HamClock's tab.
+
+1. Start HamClock, and leave its tab open.
+2. In the launcher, choose **HamClock > ADIF Log…** or **HamClock > Hunted Parks…**. The page
+   appears over the clock (@fig-adif). **Close** returns to the clock; **Open in new tab** moves
+   the page to a tab of its own.
+
+These pages come through HamClock's RESTful API, so it needs to be on, which it is unless you've
+turned it off in **REST Server Settings**. Any browser tab can also open them while HamClock runs,
+at `http://localhost:8080/adif.html`, `/parks.html` and `/antennas.html`.
+
+![The ADIF log page over the clock (HamClock > ADIF Log…).](images/upload-adif.png){#fig-adif width=85%}
+
+**ADIF log.** Export your logbook from your logging program as an ADIF file (`.adi` or `.adif`).
+On the page, click **Choose File** (or Browse), pick the file, and click **Upload**. HamClock's
+Next Up feature and its ADIF pane use the log. Uploading replaces the log HamClock had, so upload
+again whenever you want it brought up to date.
+
+![The hunted parks page over the clock (HamClock > Hunted Parks…).](images/upload-parks.png){#fig-parks width=85%}
+
+**Hunted parks.** pota.app has no log export for hunters, but its statistics page offers a list
+of the parks you've hunted. The page walks you through it (@fig-parks): log in at
+[pota.app](https://pota.app/#stats/), scroll to the bottom, choose the **Hunted Parks** tab and
+click **Export CSV (Hunted Parks)**. Then **Choose File**, pick that file and **Upload**. HamClock
+flags a park you haven't worked as a **NEW PARK** in Next Up and underlines it in the On The Air
+pane. A park counts as worked if it's in either this list or your ADIF log. Uploading replaces the
+previous list; download a fresh one now and then.
+
+![The antenna manager over the clock (HamClock > Antennas…).](images/antennas.png){#fig-antennas width=85%}
+
+**Antennas.** This page isn't an upload. It's HamClock's antenna manager (@fig-antennas): choose
+the antennas, and their headings, for your station (DE) and the far end (DX), from the backend's
+list. HamClock asks the backend for propagation predictions with them.
+
+# Where your data is kept
+
+HamClock in a browser keeps all its files in the browser's own storage for web pages (IndexedDB),
+not in the HamClock folder: your Setup settings, the data it has downloaded, and the log and parks
+list you've uploaded. In particular:
+
+- **They stay** when you reload the tab, stop and start HamClock, restart the computer, or
+  update to a new HamClock bundle.
+- **They're per browser**, and per address (`localhost:8000`). Opening HamClock in a different
+  browser, or a different browser profile, starts a fresh HamClock with its Setup. A private or
+  incognito window forgets everything when it's closed.
+- **Clearing your browsing data** for `localhost` (or all of it) erases HamClock's settings and
+  uploads too. HamClock then starts with Setup again, and the log and parks need uploading again.
+- **They stay on your computer.** The log and parks list are used by HamClock in your browser and
+  aren't sent anywhere. Like any HamClock, it asks its backend for data such as maps and space
+  weather.
+- **Moving to another computer**: settings and uploads don't come along. Go through Setup and
+  upload your files again there.
+
+The launcher's own choices (size, backend, REST and local devices settings) are in a small file,
+`settings.json`, in:
+
+- macOS: `~/Library/Application Support/HamClock WebAssembly Launcher/`
+- Windows: `%APPDATA%\HamClock WebAssembly Launcher\`
+- Linux: `~/.config/hamclock-wasm-launcher/`
+
+To remove HamClock completely, delete its folder and that file, and clear the browser's data for
+`localhost:8000`.
+
+# How it works
+
+![How the launcher, devserver.py, the browser and HamClock fit together.](images/architecture.png){#fig-arch width=85%}
+
+For the curious, and for anyone diagnosing a problem (@fig-arch):
+
+- **HamClock itself** is HamClock's C++, the same code as the other versions (its web-only
+  build, the one that draws into memory instead of onto a screen), compiled with
+  [Emscripten](https://emscripten.org) into `hamclock.wasm`. It runs in the browser on several
+  threads, as it does elsewhere, and the page (`index.html`) copies each new frame into a canvas
+  and passes your mouse, touch and keyboard to HamClock. HamClock's files live in the browser's
+  storage (Emscripten's IDBFS on top of IndexedDB).
+- **Why a local server**: browsers allow those threads only for pages served with particular
+  security headers (cross-origin isolation), so the page can't simply be opened as a file. And
+  browsers can't make some of the connections HamClock needs: requests to the backend and other web
+  services that don't send the permission headers such a page requires, raw TCP to a DX cluster or
+  rigctld, UDP from WSJT-X, or listening on a port for its RESTful API.
+- **`devserver.py`**, in each size's folder, does all of that. It uses only Python's standard
+  library. It serves the page with the right headers, passes HamClock's backend requests on
+  (`/ohb`), fetches web services browsers can't reach directly (hams.at, Meshtastic), relays TCP
+  connections to clusters, HamAlert, APRS-IS and your local devices, receives UDP spots, and
+  listens on port 8080 for HamClock's RESTful API, handing each request to HamClock in the tab and
+  its reply back. It listens on `127.0.0.1` only, so nothing else on your network can reach it
+  unless you allow it, and it serves its connections only to HamClock's own page. The relay goes
+  only to public servers and to the usual device ports on your network, plus anything you add in
+  **Local Devices**.
+- **The launcher** (`launcher.py`, tkinter) starts `devserver.py` for the size you chose, with
+  options from its settings (backend, RESTful API, local devices, Keep Screen On), shows its
+  output, and tells it what to do while it runs, such as showing the ADIF page in HamClock's tab.
+  You can also run `devserver.py` without the launcher and open `http://localhost:8000/`
+  yourself; `python3 devserver.py --help` lists its options.
+
+A few things differ from HamClock on other systems because of the browser: HamClock pauses with
+its tab, shows its local IP address as 0.0.0.0 (a web page can't see it), and runs in one tab at
+a time. The [browser version's README](https://github.com/openhamclock/hamclock/blob/main/wasm/README.md)
+has the details, how to build it yourself, and the tests.
