@@ -157,6 +157,7 @@ def test_picker(backend):
     user32.SendMessageW(user32.GetDlgItem(dialog(), 0x47c), 0x0c, 0, log_path)      # WM_SETTEXT to the file name
     user32.PostMessageW(dialog(), 0x111, 1, 0)                                      # WM_COMMAND IDOK
     wait_for('the Open dialog to close', lambda: not dialog(), 30)
+    wait_for('the picked log', lambda: 'ADIF: picked' in read(log), 30)
 
     live_tap((735, 418))                                    # Done
     wait_for('HamClock', lambda: 'Starting Arduino loop()' in read(log), 120)

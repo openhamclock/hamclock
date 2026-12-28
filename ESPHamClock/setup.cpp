@@ -245,6 +245,13 @@ static const char *ntp_sn[NTPSC_N] = {
 };
 #undef X
 
+// default NTP source when unset or falling back from turning off GPS/NMEA time
+#if defined(DEFAULT_NTP_OS)
+static const NTPStateCode ntp_default = NTPSC_OS;
+#else
+static const NTPStateCode ntp_default = NTPSC_DEF;
+#endif
+
 
 
 
@@ -4413,11 +4420,7 @@ static void initSetup()
         NVWriteUInt8 (NV_NTPSET, nv_ntp);
     } else {
         if (!NVReadUInt8 (NV_NTPSET, &nv_ntp) || nv_ntp >= NTPSC_N) {
-            #ifdef __CYGWIN__
-                nv_ntp = NTPSC_OS;              // Windows sets its own clock
-            #else
-                nv_ntp = NTPSC_DEF;
-            #endif
+            nv_ntp = ntp_default;
             NVWriteUInt8 (NV_NTPSET, nv_ntp);
         }
     }
@@ -5064,8 +5067,8 @@ static void initSetup()
 
     // last chance to insure some time source is active
     // N.B. see wifi.cpp::initSys()
-    if (!useGPSDTime() && !useNMEATime() && !useOSTime() && !useLocalNTPHost())
-        setEntangledValue (NTPA_BPR, NTPB_BPR, ntp_sn[NTPSC_DEF]);
+    if (!useGPSDTime() && !useNMEATime() && getNTPStateCode() == NTPSC_NO)
+        setEntangledValue (NTPA_BPR, NTPB_BPR, ntp_sn[ntp_default]);
 
 
     uint8_t qrz_id;
@@ -5342,7 +5345,7 @@ static void insureOneTimeSource (void)
 {
     // turn on NTP default if nothing else
     if (!bool_pr[GPSDON_BPR].state && !bool_pr[NMEAON_BPR].state && getNTPStateCode() == NTPSC_NO) {
-        setEntangledValue (NTPA_BPR, NTPB_BPR, ntp_sn[NTPSC_DEF]);
+        setEntangledValue (NTPA_BPR, NTPB_BPR, ntp_sn[ntp_default]);
         drawNTPPrompts ();
     }
 }
@@ -5673,7 +5676,7 @@ static void runSetup()
                 if (getNTPStateCode() == NTPSC_NO) {
                     // prevent NO if others also no
                     if (!bool_pr[GPSDON_BPR].state && !bool_pr[NMEAON_BPR].state) {
-                        setEntangledValue (NTPA_BPR, NTPB_BPR, ntp_sn[NTPSC_DEF]);
+                        setEntangledValue (NTPA_BPR, NTPB_BPR, ntp_sn[ntp_default]);
                         drawNTPPrompts();
                     }
                 } else {

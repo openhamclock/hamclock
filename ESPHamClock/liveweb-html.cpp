@@ -20,11 +20,11 @@ char live_html[] =  R"_raw_html_(
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" />
 
     <title>
-        HamClock)_raw_html_"
-#ifdef __CYGWIN__                       // on Windows this is the title of the program's own window
-        " for Windows"
+        )_raw_html_"
+#ifdef LIVEWEB_TITLE
+        LIVEWEB_TITLE
 #else
-        " Live!"
+        "HamClock Live!"
 #endif
         R"_raw_html_(
     </title>
@@ -333,9 +333,9 @@ char live_html[] =  R"_raw_html_(
             let win_w = document.documentElement.clientWidth || window.innerWidth;
             let win_h = document.documentElement.clientHeight || window.innerHeight;
 
-            // center if HC is smaller else shrink to fit. in its own window on Windows always fill it
+            // center if HC is smaller else shrink to fit (unless LIVEWEB_SCALE_FIT)
             if (hc_w < win_w && hc_h < win_h)_raw_html_"
-#ifdef __CYGWIN__
+#ifdef LIVEWEB_SCALE_FIT
             " && false"
 #endif
             R"_raw_html_() {

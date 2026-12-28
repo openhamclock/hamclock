@@ -982,7 +982,7 @@ function SettingField(props: {
         {editing ? (
           <TextInput
             autoFocus
-            accessibilityLabel={label}
+            aria-label={label}
             accessibilityHint={`Enter ${label}`}
             value={text}
             placeholder={placeholder}
@@ -1061,7 +1061,7 @@ function PanelSettings(props: {
 
   return (
     <ScrollView
-      style={{flex: 1, marginHorizontal: -12 * m.dp}}
+      style={[styles.panelSide, {marginHorizontal: -12 * m.dp}]}
       contentContainerStyle={{paddingHorizontal: 12 * m.dp}}
       showsVerticalScrollIndicator={false}>
       <Text style={[styles.panelTitle, {fontSize: 44 * m.dp}]}>Settings</Text>
