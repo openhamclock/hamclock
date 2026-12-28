@@ -17,6 +17,7 @@ char live_html[] =  R"_raw_html_(
     <!-- this might help iOS safari run full screen -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" />
 
     <title>
         HamClock)_raw_html_"
@@ -820,6 +821,16 @@ char live_html[] =  R"_raw_html_(
             cvs = document.getElementById('hamclock-cvs');
             ctx = cvs.getContext('2d', { alpha: false });       // faster w/o alpha
             ctx.translate(0.5, 0.5);                            // a tiny bit less blurry?
+
+            // keep one-finger touches for HamClock at 1x (touch-action: pinch-zoom); once pinched in,
+            // let one finger pan the view. Touches that move the view are not taps.
+            (function () {
+                var vv = window.visualViewport, cvs = document.getElementById('hamclock-cvs');
+                if (!vv || !cvs) return;
+                function fit() { cvs.style.touchAction = vv.scale > 1.01 ? 'pan-x pan-y pinch-zoom' : 'pinch-zoom'; }
+                vv.addEventListener('resize', fit);
+                fit();
+            })();
 
             function cancelLongPress() {
                 if (longpress_timer !== null) {
