@@ -538,7 +538,8 @@ static void trayMenu (void)
     AppendMenuW (m, MF_STRING, IDM_OPEN, L"&Open HamClock");
     AppendMenuW (m, MF_STRING, IDM_SETTINGS, L"&Settings...");
     AppendMenuW (m, MF_SEPARATOR, 0, NULL);
-    UINT up = MF_STRING | (engine_ready ? 0 : MF_GRAYED);   // HamClock's own pages, so only once it answers
+    // HamClock's own pages, on its RESTful port, which it opens only once its Setup is done
+    UINT up = MF_STRING | (engine_ready && ask (rest_port, "get_time.txt", 300) ? 0 : MF_GRAYED);
     AppendMenuW (m, up, IDM_ADIF, L"Upload &ADIF Log...");
     AppendMenuW (m, up, IDM_PARKS, L"Upload &POTA Hunted Parks...");
     AppendMenuW (m, up, IDM_ANTENNAS, L"VOACAP A&ntenna Settings...");
