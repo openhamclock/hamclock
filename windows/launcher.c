@@ -22,6 +22,10 @@
 #include <wchar.h>
 #include "resource.h"
 
+#ifndef KF_FLAG_RETURN_FILTER_REDIRECTION_TARGET
+#define KF_FLAG_RETURN_FILTER_REDIRECTION_TARGET 0x00040000     // Windows 10 1703, not in older MinGW headers
+#endif
+
 #define APP         L"HamClock"
 #define WCLASS      L"HamClockTray"
 #define MUTEX       L"HamClock.OneCopy"
@@ -533,6 +537,14 @@ static void trayMenu (void)
     AppendMenuW (m, MF_STRING, IDM_OPEN, L"&Open HamClock");
     AppendMenuW (m, MF_STRING, IDM_SETTINGS, L"&Settings...");
     AppendMenuW (m, MF_SEPARATOR, 0, NULL);
+    UINT up = MF_STRING | (engine_ready ? 0 : MF_GRAYED);   // HamClock's own pages, so only once it answers
+    AppendMenuW (m, up, IDM_ADIF, L"Upload &ADIF Log...");
+    AppendMenuW (m, up, IDM_PARKS, L"Upload &POTA Hunted Parks...");
+    AppendMenuW (m, up, IDM_ANTENNAS, L"VOACAP A&ntenna Settings...");
+    AppendMenuW (m, MF_SEPARATOR, 0, NULL);
+    AppendMenuW (m, MF_STRING, IDM_VIEWLOG, L"&View Log");
+    AppendMenuW (m, MF_STRING, IDM_LOGFOLDER, L"Open &Log Folder");
+    AppendMenuW (m, MF_SEPARATOR, 0, NULL);
     AppendMenuW (m, MF_STRING, IDM_QUIT, L"&Quit HamClock");
     SetMenuDefaultItem (m, IDM_OPEN, FALSE);
     POINT p;
@@ -705,6 +717,13 @@ static void check (void)
         if (ask (live_port, "live.html", 200)) {
             engine_ready = TRUE;
             showStarting (FALSE);
+
+            // once: Windows 11 hides a new notification area icon, so say where the menu is
+            if (!GetPrivateProfileIntW (APP, L"ToldMenu", 0, ini)) {
+                tray (NIM_MODIFY, L"HamClock is running. For Settings, the log and the upload pages, right-click its icon "
+                                  L"next to the clock. If it isn't there, click ^ first.");
+                WritePrivateProfileStringW (APP, L"ToldMenu", L"1", ini);
+            }
         } else if (now - engine_t0 > START_TO) {
             showStarting (FALSE);
             stopEngine (FALSE);
@@ -770,6 +789,26 @@ static LRESULT CALLBACK mainProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
         case IDM_SETTINGS:
             settings();
             break;
+        case IDM_ADIF:
+        case IDM_PARKS:
+        case IDM_ANTENNAS: {
+            // HamClock's page in the usual browser: the HamClock window has no address bar to go there
+            wchar_t url[100];
+            swprintf (url, 100, L"http://127.0.0.1:%d/%ls", rest_port, LOWORD(wp) == IDM_ADIF ? L"adif.html"
+                                        : LOWORD(wp) == IDM_PARKS ? L"parks.html" : L"antennas.html");
+            ShellExecuteW (NULL, L"open", url, NULL, NULL, SW_SHOWNORMAL);
+            break;
+        }
+        case IDM_VIEWLOG:
+        case IDM_LOGFOLDER: {
+            // in the program the user has for .txt files, or in File Explorer
+            wchar_t path[MAX_PATH];
+            swprintf (path, MAX_PATH, LOWORD(wp) == IDM_VIEWLOG ? L"%ls\\data\\diagnostic-log.txt" : L"%ls\\data",
+                                        data_dir);
+            if ((INT_PTR) ShellExecuteW (NULL, L"open", path, NULL, NULL, SW_SHOWNORMAL) <= 32)
+                say (MB_ICONINFORMATION, L"There is no log yet at\n%ls", path);
+            break;
+        }
         case IDM_QUIT:
             if (settings_w)
                 EndDialog (settings_w, 0);
@@ -818,8 +857,10 @@ int WINAPI wWinMain (HINSTANCE h, HINSTANCE prev, LPWSTR args, int show)
     packaged = GetCurrentPackageFullName (&name_len, NULL) != APPMODEL_ERROR_NO_PACKAGE;
     GetModuleFileNameW (NULL, prog_dir, MAX_PATH);
     PathRemoveFileSpecW (prog_dir);
+    // in a package, the folder Windows really uses for it, so File Explorer, Notepad and our messages find it too
     wchar_t *local = NULL;
-    if (SHGetKnownFolderPath (&FOLDERID_LocalAppData, KF_FLAG_CREATE, NULL, &local) != S_OK) {
+    if (SHGetKnownFolderPath (&FOLDERID_LocalAppData, KF_FLAG_CREATE | (packaged ? KF_FLAG_RETURN_FILTER_REDIRECTION_TARGET : 0),
+                                        NULL, &local) != S_OK) {
         say (MB_ICONERROR, L"Can not find your AppData folder.");
         return (1);
     }

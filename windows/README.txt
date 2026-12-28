@@ -14,7 +14,11 @@ To change the screen size, choose HamClock Settings in the Start menu.
 
 Closing the window stops HamClock. While it runs there is also a HamClock
 icon in the notification area, next to the clock. Right-click it for
-Settings, the same as in the Start menu, or Quit.
+Settings, the same as in the Start menu, the ADIF, POTA and antenna pages
+below, View Log, Open Log Folder, or Quit.
+Closing Settings leaves HamClock running. Windows 11 may hide the icon:
+click ^ next to the clock to see it, or drag it out to keep it in view.
+HamClock says so once, the first time it starts.
 
 Settings lets you change:
   - the screen size
@@ -33,6 +37,13 @@ Your HamClock setup and logs are in %LOCALAPPDATA%\HamClock\data
   eeprom                     your setup
   diagnostic-log.txt         the log since HamClock started
   diagnostic-log-0.txt       the log from the time before, and so on
+
+While HamClock runs, these pages work in your usual browser. HamClock's
+icon next to the clock opens them too:
+  http://127.0.0.1:8080/adif.html       upload your ADIF log
+  http://127.0.0.1:8080/parks.html      upload your POTA hunted parks CSV
+  http://127.0.0.1:8080/antennas.html   set up the antennas widget
+If HamClock had to use other ports, use 8090 in place of 8080, and so on.
 
 
 What is inside
