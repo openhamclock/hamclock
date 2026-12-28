@@ -33,19 +33,11 @@ function serverCandidates(raw) {
 }
 
 function getUrl(url, done) {
-    var finished = false;
-    var timer = typeof setTimeout === 'function' ? setTimeout(function () { finish(null); }, 15000) : null;
-    var finish = function (text) {
-        if (finished) return;
-        finished = true;
-        if (timer !== null && typeof clearTimeout === 'function') clearTimeout(timer);
-        done(text);
-    };
-    if (typeof fetch !== 'function') return finish(null);
+    if (typeof fetch !== 'function') return done(null);
     fetch(url).then(function (res) {
         return res.ok ? res.text() : null;
-    }).then(finish, function () {
-        finish(null);
+    }).then(done, function () {
+        done(null);
     });
 }
 

@@ -19,12 +19,13 @@ function loadPlugin(fixtures, storage = {}) {
             ? { ok: true, status: 200, text: async () => fixtures[key] }
             : { ok: false, status: 404, text: async () => '' };
     };
+    const throwTimer = () => { throw new Error('setTimeout is not available to plugins'); };
     const sandbox = {
         Pebble: { registerSourceHandler: (fn) => { handler = fn; } },
         localStorage,
         fetch,
-        setTimeout,
-        clearTimeout,
+        setTimeout: throwTimer,
+        clearTimeout: throwTimer,
         console,
         Date,
         Math,
