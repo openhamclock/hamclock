@@ -1,0 +1,36 @@
+// How the launcher, devserver.py, the browser and HamClock fit together (wasm/docs/user-guide.qmd).
+// Regenerate with: dot -Tpng -Gdpi=200 images/architecture.dot -o images/architecture.png
+digraph hc {
+  graph [rankdir=TB, fontname="Helvetica", fontsize=11, nodesep=0.45, ranksep=0.55, pad=0.2,
+         bgcolor="white", newrank=true];
+  node  [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, color="#556677",
+         fillcolor="#eef3f8", margin="0.15,0.08"];
+  edge  [fontname="Helvetica", fontsize=9, color="#556677", fontcolor="#334455"];
+
+  launcher [label="Launcher\nlauncher.py (tkinter)"];
+  scripts  [label="Scripts and\nother programs", fillcolor="#f4f4f4"];
+  devserver [label="devserver.py\nlocalhost:8000\nREST: localhost:8080", fillcolor="#fff4e0", color="#aa8844"];
+
+  subgraph cluster_browser {
+    label="Web browser tab"; labeljust=l; style="rounded,dashed"; color="#99aabb"; fontsize=11;
+    page  [label="the page (index.html)\ncanvas, mouse, keyboard"];
+    hc    [label="HamClock (hamclock.wasm)\nthe same C++ as\nthe other ports", fillcolor="#e6f4e6", color="#558855"];
+    store [label="browser storage\n(IndexedDB)", shape=cylinder, fillcolor="#f4f4f4"];
+  }
+  backend [label="HamClock backend\nohb.hamclock.app", fillcolor="#f4f4f4"];
+  net     [label="DX clusters, HamAlert,\nAPRS-IS, hams.at", fillcolor="#f4f4f4"];
+  devices [label="rigctld, rotctld, flrig,\ngpsd, WSJT-X", fillcolor="#f4f4f4"];
+
+  { rank=same; launcher; scripts; }
+  { rank=same; page; backend; net; devices; }
+
+  launcher  -> devserver [label="starts and stops it,\nshows its output"];
+  scripts   -> devserver [label="RESTful API\n(port 8080)"];
+  devserver -> page      [label="serves the page"];
+  page      -> hc        [dir=both, label="frames, input"];
+  hc        -> store     [dir=both, label="settings, cache,\nuploads"];
+  devserver -> hc        [dir=both, label="backend, relay,\nUDP, REST"];
+  devserver -> backend   [label="/ohb"];
+  devserver -> net       [label="TCP relay, HTTPS"];
+  devserver -> devices   [dir=both, label="TCP relay, UDP"];
+}

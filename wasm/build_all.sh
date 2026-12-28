@@ -80,6 +80,12 @@ for size in $sizes; do
 done
 
 cp "$HERE/launcher.py" "$DIST/"
+# the user guide, if rendered (quarto render wasm/docs/user-guide.qmd); Help > User Guide opens it
+if [ -f "$HERE/docs/user-guide.pdf" ]; then
+    cp "$HERE/docs/user-guide.pdf" "$DIST/"
+else
+    rm -f "$DIST/user-guide.pdf"
+fi
 
 echo
 echo "Built in $DIST:"

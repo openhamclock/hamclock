@@ -1,0 +1,51 @@
+name: Wasm user guide
+
+# Renders the browser version's user guide (wasm/docs/user-guide.qmd) to PDF when it changes, so a
+# problem shows on the pull request rather than at release time, and keeps the PDF as an artifact
+# to read. The release workflow renders it again for the WebAssembly bundle and the release.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'wasm/docs/**'
+      - '.github/workflows/wasm-docs.yml'
+  pull_request:
+    paths:
+      - 'wasm/docs/**'
+      - '.github/workflows/wasm-docs.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Render the user guide (PDF)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          lfs: true          # the guide's screenshots are in Git LFS
+
+      - name: Set up Quarto
+        uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: '1.9.38'      # also in .github/workflows/release.yml
+
+      - name: Render
+        run: quarto render wasm/docs/user-guide.qmd
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wasm-user-guide
+          path: wasm/docs/user-guide.pdf
+          retention-days: 14

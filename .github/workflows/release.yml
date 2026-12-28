@@ -286,6 +286,21 @@ jobs:
         with:
           version: '6.0.3'
 
+      # The launcher's user guide (wasm/docs/user-guide.qmd) as a PDF, in the bundle next to the
+      # launcher and as a release asset of its own. A problem here doesn't stop the release: the
+      # bundle then goes out without it, with a warning.
+      - name: Set up Quarto for the WebAssembly user guide
+        if: ${{ github.event.inputs.build_wasm != 'false' }}
+        continue-on-error: true
+        uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: '1.9.38'      # also in .github/workflows/wasm-docs.yml
+
+      - name: Render the WebAssembly user guide (PDF)
+        if: ${{ github.event.inputs.build_wasm != 'false' }}
+        continue-on-error: true
+        run: quarto render wasm/docs/user-guide.qmd
+
       - name: Build WebAssembly bundle (.zip)
         if: ${{ github.event.inputs.build_wasm != 'false' }}
         env:
@@ -296,7 +311,12 @@ jobs:
           HC_TAG="${HC_TAG#V}"
           sed -i 's/\(hc_version = "\)[^"]\+\(".*\)/\1'$HC_TAG'\2/' ESPHamClock/version.cpp
 
-          ./wasm/build_all.sh
+          ./wasm/build_all.sh                 # puts wasm/docs/user-guide.pdf in wasm/dist if rendered
+          if [ -f wasm/docs/user-guide.pdf ]; then
+            cp wasm/docs/user-guide.pdf "dist/hamclock-wasm-$TAG-user-guide.pdf"
+          else
+            echo "::warning::No WebAssembly user guide PDF (see the render step); the bundle goes out without it"
+          fi
           rm -rf "dist/hamclock-wasm-$TAG" "dist/hamclock-wasm-$TAG.zip"
           cp -r wasm/dist "dist/hamclock-wasm-$TAG"
           (cd dist && zip -r "hamclock-wasm-$TAG.zip" "hamclock-wasm-$TAG")
@@ -427,6 +447,9 @@ jobs:
           if [ -f "dist/hamclock-wasm-$TAG.zip" ]; then
             ASSETS+=("dist/hamclock-wasm-$TAG.zip#HamClock WebAssembly (Browser) bundle")
           fi
+          if [ -f "dist/hamclock-wasm-$TAG-user-guide.pdf" ]; then
+            ASSETS+=("dist/hamclock-wasm-$TAG-user-guide.pdf#HamClock WebAssembly (Browser) user guide (PDF)")
+          fi
           if [ -f "dist/HamClock-Setup.exe" ]; then
             ASSETS+=("dist/HamClock-Setup.exe#HamClock for Windows (installer)")
           fi
@@ -477,6 +500,7 @@ jobs:
 
             BROWSER=$(
               add_link "dist/hamclock-wasm-$TAG.zip" "WebAssembly (Browser) bundle"
+              add_link "dist/hamclock-wasm-$TAG-user-guide.pdf" "WebAssembly (Browser) user guide (PDF)"
               add_link "dist/HamClock-Setup.exe" "Installer for 64-bit Windows 10 and 11"
             )
             if [ -n "$BROWSER" ]; then

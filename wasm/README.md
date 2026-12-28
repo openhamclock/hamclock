@@ -47,6 +47,14 @@ that isn't set up for development, or keeping it in a tab next to other work all
 
 ## Download and Run
 
+A short user guide for the launcher, with screenshots, is in
+[docs/user-guide.qmd](docs/user-guide.qmd). Releases include it as a PDF, in the zip next to the
+launcher (Help > User Guide opens it) and as a download of its own. `quarto render
+wasm/docs/user-guide.qmd` makes the PDF (the screenshots are in Git LFS, so a clone needs
+[Git LFS](https://git-lfs.com) installed to have them); `wasm/build_all.sh` then copies it into
+`wasm/dist`. The
+*Wasm user guide* workflow renders it on each change to `wasm/docs`, with the PDF as an artifact.
+
 ### Prerequisites
 
 - Python 3, and a recent Chrome, Edge, Firefox or Safari (15.2 or later). The launcher also needs

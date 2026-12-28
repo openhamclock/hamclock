@@ -11,7 +11,7 @@ Run it from the folder holding the size folders (800x480/, 1600x960/, ...):
     python3 launcher.py
 """
 
-import json, os, queue, re, runpy, subprocess, sys, threading, time, webbrowser
+import json, os, pathlib, queue, re, runpy, subprocess, sys, threading, time, webbrowser
 
 MISSING_TK = """\
 This launcher needs Python's tkinter, which this Python doesn't have.
@@ -31,6 +31,7 @@ except ImportError:
 APP = 'HamClock Launcher (Universal/WebAssembly)'
 REPO = 'https://github.com/openhamclock/hamclock'
 README = REPO + '/blob/main/wasm/README.md'      # the browser build's guide
+LATEST_RELEASE = REPO + '/releases/latest'        # has the user guide as a PDF of its own
 SIZES = ['800x480', '1600x960', '2400x1440', '3200x1920']
 BACKENDS = [                                # (setting, label, host:port)
     ('ohb', 'Open HamClock Backend (ohb.hamclock.app:80)', 'ohb.hamclock.app:80'),
@@ -179,6 +180,7 @@ class Launcher:
         bar.add_cascade(label='HamClock', menu=self.hcmenu, underline=0)
 
         helpm = tk.Menu(bar, tearoff=False)
+        helpm.add_command(label='User Guide', command=self.open_user_guide)
         helpm.add_command(label='README on GitHub', command=lambda: webbrowser.open(README))
         helpm.add_command(label='About ' + APP, command=self.about)
         bar.add_cascade(label='Help', menu=helpm, underline=0)
@@ -707,6 +709,16 @@ class Launcher:
             return                  # server_exited() closes the window
         self.save_settings()
         self.root.destroy()
+
+    def open_user_guide(self):
+        """the user guide next to the launcher (the release zip has it), or rendered in a source
+        checkout, else the latest release, which has it as a download of its own"""
+        for path in (os.path.join(HERE, 'user-guide.pdf'), os.path.join(HERE, 'docs', 'user-guide.pdf')):
+            if os.path.isfile(path):
+                webbrowser.open(pathlib.Path(path).as_uri())
+                return
+        self.say('No user-guide.pdf next to the launcher; opening the latest release, which has it.')
+        webbrowser.open(LATEST_RELEASE)
 
     def about(self):
         version = ''
