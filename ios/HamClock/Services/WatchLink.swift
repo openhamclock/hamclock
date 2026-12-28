@@ -34,6 +34,24 @@ final class WatchLink: NSObject, ObservableObject, WCSessionDelegate {
         }
     }
 
+    /// Send HamClock's home location (DE) if it moved, for when the watch has no location of its own.
+    /// Call from the main thread
+    func sendHome() {
+        let port = EngineController.shared.restPort
+        guard supported, port > 0, let url = URL(string: "http://127.0.0.1:\(port)/get_de.txt") else { return }
+        URLSession.shared.dataTask(with: URLRequest(url: url, timeoutInterval: 5)) { data, _, _ in
+            guard let home = data.flatMap({ WatchSettings.home(fromDE: String(decoding: $0, as: UTF8.self)) })
+            else { return }
+            DispatchQueue.main.async {
+                var settings = WatchSettings(.standard)
+                guard settings.home != home else { return }
+                settings.home = home
+                settings.save(to: .standard)
+                self.send()
+            }
+        }.resume()
+    }
+
     private func refresh() {
         let (p, i) = (WCSession.default.isPaired, WCSession.default.isWatchAppInstalled)
         DispatchQueue.main.async { (self.paired, self.installed) = (p, i) }

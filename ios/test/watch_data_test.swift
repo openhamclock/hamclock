@@ -1,5 +1,5 @@
 // Checks that the watch app takes the same values as HamClock from the server's files. On a Mac:
-//   swiftc -parse-as-library Watch/Shared/WatchSettings.swift Watch/App/{SpaceWeather,Spots}.swift \
+//   swiftc -parse-as-library Watch/Shared/{WatchSettings,SpaceWeather}.swift Watch/App/Spots.swift \
 //       test/watch_data_test.swift -o watch_data_test && ./watch_data_test
 
 @main
@@ -44,6 +44,17 @@ enum WatchDataTest {
             """, latitude: 40.7608, longitude: -111.891)
         precondition(spots.map(\.band) == ["20", "40"] && spots.map(\.count) == [2, 1])
         precondition(abs(spots[0].farthest - 12900) < 150)          // Salt Lake City to Sydney
+        // HamClock's home location, as get_de.txt gives it, on to the watch
+        let de = "DE_lat        40.76 deg\nDE_lng        -111.89 deg\nDE_grid       DN40bs\n"
+        precondition(WatchSettings.home(fromDE: de) == [40.76, -111.89])
+        precondition(WatchSettings.home(fromDE: "DE_lat 95 deg\nDE_lng 0 deg") == nil)
+        precondition(WatchSettings.home(fromDE: "DX_lat 40 deg\nDX_lng 0 deg") == nil)
+        var settings = WatchSettings(context: [:])
+        precondition(settings.home == nil && settings.context["watch_home"] == nil)
+        settings.home = [40.76, -111.89]
+        precondition(WatchSettings(context: settings.context) == settings)
+        precondition(WatchSettings(context: ["watch_home": [91.0, 0.0]]).home == nil)
+
         print("ok")
     }
 }

@@ -68,8 +68,7 @@ final class WatchModel: NSObject, ObservableObject, CLLocationManagerDelegate, W
     @Published private(set) var satellites: [Satellite] = []
     /// in the next day, soonest first
     @Published private(set) var passes: [Pass] = []
-    @Published private(set) var weather = WatchStore.defaults.data(forKey: "weather")
-        .flatMap { try? JSONDecoder().decode(SpaceWeather.self, from: $0) }
+    @Published private(set) var weather = WatchStore.weather
     /// why there are no satellites to show, or no Live Spots if the place is missing
     @Published private(set) var problem: String?
     /// the one on the scope; nil for the one with the next pass
@@ -103,20 +102,12 @@ final class WatchModel: NSObject, ObservableObject, CLLocationManagerDelegate, W
         update()
         Task { @MainActor in
             async let orbits: Void = WatchStore.refreshOrbits()
-            await refreshWeather()
+            await WatchStore.refreshWeather()
+            weather = WatchStore.weather
             await orbits
             downloading = false
             update()
         }
-    }
-
-    /// if it is 10 minutes old, as often as HamClock gets the X-ray level
-    @MainActor private func refreshWeather() async {
-        if let weather = weather, abs(weather.date.timeIntervalSinceNow) < 600 { return }
-        let new = await SpaceWeather.download()
-        guard !new.isEmpty else { return }
-        weather = new
-        WatchStore.defaults.set(try? JSONEncoder().encode(new), forKey: "weather")
     }
 
     func showNextSatellite() {
@@ -134,7 +125,7 @@ final class WatchModel: NSObject, ObservableObject, CLLocationManagerDelegate, W
         passes = WatchStore.passes(from: Date())
         if place == nil {
             problem = [.denied, .restricted].contains(location.authorizationStatus)
-                ? "HamClock needs your location for satellite passes and Live Spots. Allow it in the watch’s Settings > Privacy & Security."
+                ? "HamClock needs your location for satellite passes and Live Spots. Allow it in the watch’s Settings > Privacy & Security, or open HamClock on your iPhone to use its home location."
                 : "Finding your location…"
         } else if WatchStore.orbitsDate == nil {
             problem = downloading ? "Getting satellite orbits…" : "Could not get the satellite orbits. Check the connection."
@@ -157,7 +148,7 @@ final class WatchModel: NSObject, ObservableObject, CLLocationManagerDelegate, W
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let found = locations.last?.coordinate else { return }
-        WatchStore.place = Place(latitude: found.latitude, longitude: found.longitude)
+        WatchStore.ownPlace = Place(latitude: found.latitude, longitude: found.longitude)
         update()
     }
 

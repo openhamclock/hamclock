@@ -43,11 +43,14 @@ What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
 
 A small app of its own (watchOS 10 or later), not HamClock's screen: a watch can't show that or run the
 engine. It has a satellite scope, like HamClock's, a list of the next passes, space weather, HF band
-conditions, On The Air, Live Spots (PSK Reporter, sent from your grid square in the last half hour), and a
-"Next Pass" complication. The iPhone app's settings panel > **Apple Watch** chooses its satellites and screens.
+conditions, On The Air, Live Spots (PSK Reporter, sent from your grid square in the last half hour), and
+"Next Pass" and "Space Weather" complications. The iPhone app's settings panel > **Apple Watch** chooses its
+satellites and screens.
 
 The watch finds its own location and downloads the orbits from `ohb.hamclock.app` when they are half a
-day old, so it works without the iPhone, and for days without a network. The passes come from HamClock's
+day old, so it works without the iPhone, and for days without a network. Without a location of its own, it
+uses HamClock's home location (DE), which the iPhone app sends it (`get_de.txt`) when HamClock starts and
+when the app goes to the background. The passes come from HamClock's
 own orbit code, `../ESPHamClock/P13.cpp`; `test/passes_test.cpp` checks them.
 
 The app and the complication share their data through the app group `group.<your bundle ID>`. The archive is

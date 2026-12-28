@@ -36,5 +36,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
+        WatchLink.shared.sendHome()     // the home location may have moved on HamClock's map or in its Setup
     }
 }

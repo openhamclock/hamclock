@@ -60,7 +60,13 @@ enum WatchStore {
     static let defaults = UserDefaults(
         suiteName: Bundle.main.object(forInfoDictionaryKey: "HCAppGroup") as? String) ?? .standard
 
+    /// the watch's own location, else HamClock's home location on the iPhone
     static var place: Place? {
+        ownPlace ?? WatchSettings(defaults).home.map { Place(latitude: $0[0], longitude: $0[1]) }
+    }
+
+    /// the watch's last location
+    static var ownPlace: Place? {
         get {
             guard defaults.object(forKey: "latitude") != nil else { return nil }
             return Place(latitude: defaults.double(forKey: "latitude"),
@@ -70,6 +76,20 @@ enum WatchStore {
             defaults.set(newValue?.latitude, forKey: "latitude")
             defaults.set(newValue?.longitude, forKey: "longitude")
         }
+    }
+
+    /// the last space weather downloaded
+    static var weather: SpaceWeather? {
+        defaults.data(forKey: "weather").flatMap { try? JSONDecoder().decode(SpaceWeather.self, from: $0) }
+    }
+
+    /// Get new space weather if this is 10 minutes old, as often as HamClock gets the X-ray level.
+    /// The old one stays if that fails.
+    static func refreshWeather() async {
+        if let weather = weather, abs(weather.date.timeIntervalSinceNow) < 600 { return }
+        let new = await SpaceWeather.download()
+        guard !new.isEmpty else { return }
+        defaults.set(try? JSONEncoder().encode(new), forKey: "weather")
     }
 
     /// when the orbits were downloaded

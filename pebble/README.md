@@ -53,8 +53,8 @@ shown as the placeholder), or set a custom data server (`host[:port]` tries HTTP
   Apple Watch app, works out satellite passes, and sends the watch short rows of text.
   - `sat_math.js` is HamClock's own orbit code (`../ESPHamClock/P13.cpp`) and the Apple Watch's pass finder
     (`../ios/Watch/Shared/hc_passes.cpp`) in JavaScript, so the times match HamClock.
-  - `parsers.js` takes the same values from the server's files as `../ios/Watch/App/SpaceWeather.swift` and
-    `Spots.swift`.
+  - `parsers.js` takes the same values from the server's files as `../ios/Watch/Shared/SpaceWeather.swift` and
+    `../ios/Watch/App/Spots.swift`.
   - `config.js` is the settings page: screens, satellites, grid square, data server. It is a small page of its
     own because pebble-clay (last updated 2022) does not support the new watches.
 - `src/c/` is the watch app: `main.c` (menu, messages, storage) and `screens.c` (the six screens, laid out

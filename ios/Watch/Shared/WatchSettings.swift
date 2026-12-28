@@ -29,28 +29,43 @@ struct WatchSettings: Equatable {
     var satellites = ["ISS", "SO-50", "RS-44"]
     /// in the order shown
     var screens = WatchScreen.allCases
+    /// HamClock's home location (DE) on the iPhone, [latitude, longitude]: for when the watch has no location
+    var home: [Double]?
 
     init(_ saved: UserDefaults) {
-        read { saved.stringArray(forKey: $0) }
+        read(saved.object(forKey:))
     }
 
     init(context: [String: Any]) {
-        read { context[$0] as? [String] }
+        read { context[$0] }
     }
 
     /// for WCSession
     var context: [String: Any] {
-        ["watch_satellites": satellites, "watch_screens": screens.map(\.rawValue)]
+        var c: [String: Any] = ["watch_satellites": satellites, "watch_screens": screens.map(\.rawValue)]
+        if let home = home { c["watch_home"] = home }
+        return c
     }
 
     func save(to defaults: UserDefaults) {
         for (key, value) in context { defaults.set(value, forKey: key) }
     }
 
-    private mutating func read(_ list: (String) -> [String]?) {
-        if let names = list("watch_satellites"), !names.isEmpty { satellites = names }
-        let known = (list("watch_screens") ?? []).compactMap(WatchScreen.init)
+    private mutating func read(_ value: (String) -> Any?) {
+        if let names = value("watch_satellites") as? [String], !names.isEmpty { satellites = names }
+        let known = (value("watch_screens") as? [String] ?? []).compactMap(WatchScreen.init)
         if !known.isEmpty { screens = known }
+        if let ll = value("watch_home") as? [Double], ll.count == 2, abs(ll[0]) <= 90, abs(ll[1]) <= 180 { home = ll }
+    }
+
+    /// [latitude, longitude] from HamClock's get_de.txt, which has lines like "DE_lat        40.76 deg"
+    static func home(fromDE text: String) -> [Double]? {
+        func value(_ name: String) -> Double? {
+            text.split(whereSeparator: \.isNewline).lazy.map { $0.split(separator: " ") }
+                .first { $0.first == Substring(name) && $0.count >= 2 }.flatMap { Double($0[1]) }
+        }
+        guard let lat = value("DE_lat"), let lng = value("DE_lng"), abs(lat) <= 90, abs(lng) <= 180 else { return nil }
+        return [lat, lng]
     }
 }
 

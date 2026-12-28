@@ -219,6 +219,7 @@ final class EngineController: ObservableObject {
                     self.status = .running
                     self.showPage()
                     self.announce()
+                    WatchLink.shared.sendHome()
                 }
             }
         }
