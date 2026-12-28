@@ -62,7 +62,8 @@ them in its backups. Deleting the app deletes them from the device.
 ## The Apple Watch app
 
 The watch app works out satellite passes on the watch, and its location stays there, except that Live Spots sends
-your 4-character grid square to the data server. It downloads satellite orbits, space weather and On The Air spots
+your 4-character grid square to the data server. If the watch has no location of its own, the iPhone app gives it
+HamClock's home location, directly and not through any server, to use the same way. It downloads satellite orbits, space weather and On The Air spots
 from the data server over an encrypted connection, and sends no install number.
 
 ## Children in the iPhone and iPad app

@@ -2,13 +2,20 @@
 //  NextPassWidget.swift
 //  HamClockWatchWidgets
 //
-//  The next satellite pass on the watch face.
+//  The next satellite pass on the watch face, and the widgets' entry point.
 //
 
 import SwiftUI
 import WidgetKit
 
 @main
+struct HamClockWidgets: WidgetBundle {
+    var body: some Widget {
+        NextPassWidget()
+        SpaceWeatherWidget()        // SpaceWeatherWidget.swift
+    }
+}
+
 struct NextPassWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "NextPass", provider: NextPassProvider()) { entry in

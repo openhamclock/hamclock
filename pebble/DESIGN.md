@@ -69,7 +69,7 @@ flowchart LR
 
 ### Data Sources & Caching (JS side)
 
-Same endpoints as [`SpaceWeather.swift`](../ios/Watch/App/SpaceWeather.swift), [`Spots.swift`](../ios/Watch/App/Spots.swift), and [`WatchSettings.swift`](../ios/Watch/Shared/WatchSettings.swift), defaulting to `https://ohb.hamclock.app/ham/HamClock/` (configurable in Clay settings):
+Same endpoints as [`SpaceWeather.swift`](../ios/Watch/Shared/SpaceWeather.swift), [`Spots.swift`](../ios/Watch/App/Spots.swift), and [`WatchSettings.swift`](../ios/Watch/Shared/WatchSettings.swift), defaulting to `https://ohb.hamclock.app/ham/HamClock/` (configurable in Clay settings):
 
 | Data | Endpoint(s) | Refresh TTL | Payload sent to watch |
 | :--- | :--- | :--- | :--- |

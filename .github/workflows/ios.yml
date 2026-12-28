@@ -77,7 +77,7 @@ jobs:
         run: |
           clang++ -std=c++17 -Iios/Watch/Shared ios/Watch/Shared/hc_passes.cpp ios/test/passes_test.cpp -o passes_test
           ./passes_test
-          swiftc -parse-as-library ios/Watch/Shared/WatchSettings.swift ios/Watch/App/{SpaceWeather,Spots}.swift ios/test/watch_data_test.swift -o watch_data_test
+          swiftc -parse-as-library ios/Watch/Shared/WatchSettings.swift ios/Watch/Shared/SpaceWeather.swift ios/Watch/App/Spots.swift ios/test/watch_data_test.swift -o watch_data_test
           ./watch_data_test
 
       # before the long build, to fail early

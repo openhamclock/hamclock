@@ -1,5 +1,5 @@
 // The server's files into what the watch shows, taking the same values as HamClock and the Apple Watch app
-// (ios/Watch/App/SpaceWeather.swift and Spots.swift). Missing or broken data gives null, not wrong numbers.
+// (ios/Watch/Shared/SpaceWeather.swift and ios/Watch/App/Spots.swift). Missing or broken data gives null, not wrong numbers.
 
 function lines(text) {
     return String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
