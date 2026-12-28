@@ -52,3 +52,10 @@ def build(ctx):
                                          'src/pkjs/**/*.json',
                                          'src/common/**/*.js']),
                    js_entry_file='src/pkjs/index.js')
+    # config.js reads version from package.json; make incremental builds re-bundle JS when it changes
+    pkg = ctx.path.find_node('package.json')
+    if pkg:
+        for tg in ctx.get_group('bundle'):
+            for task in getattr(tg, 'tasks', ()):
+                if task.__class__.__name__ == 'merge_js':
+                    task.dep_nodes.append(pkg)
