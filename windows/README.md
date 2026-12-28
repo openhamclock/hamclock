@@ -36,7 +36,8 @@ That file is installed along with HamClock.
   counting up by 10
 - opens `live.html` in Edge, or Chrome, as an app window with no tabs or address bar. If neither is
   there it uses the usual browser
-- adds an icon in the notification area with Open, Settings and Quit
+- adds an icon in the notification area with Open, Settings, View Log, Open Log Folder and Quit. Closing Settings
+  leaves HamClock running
 - stops HamClock when its window is closed, unless Settings says to keep it running
 - makes sure HamClock is never left running on its own, even if `HamClock.exe` itself is stopped.
 

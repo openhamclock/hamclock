@@ -3,11 +3,11 @@
     python windows\\test_msix.py windows\\dist\\HamClock-4.35.100.0.msix
 
 Turns on Developer Mode, which an unsigned package needs, installs the package file with install_msix_test.ps1,
-starts HamClock from the Start menu entry, checks that it runs from the package and keeps its settings there, quits
-it and removes the package. Needs no outside servers. Run test_setup.py first, or on a PC without HamClock: both use
+starts HamClock from the Start menu entry, checks that it runs from the package and keeps its settings there, that View
+Log opens the log there and that closing Settings leaves HamClock running, quits it and removes the package. Needs no outside servers. Run test_setup.py first, or on a PC without HamClock: both use
 the same ports."""
 
-import os, subprocess, sys, time, xml.etree.ElementTree as ET
+import ctypes, os, subprocess, sys, time, xml.etree.ElementTree as ET
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
@@ -74,6 +74,29 @@ def test(backend):
         wait_for('its log in the package', lambda: os.path.exists(os.path.join(local, log)), 60)
         outside = os.path.join(os.environ['LOCALAPPDATA'], 'HamClock', log)
         assert not os.path.exists(outside), 'it wrote outside the package'
+
+        print('View Log opens the log in the package')
+        user32 = ctypes.WinDLL('user32')
+        user32.FindWindowW.restype = ctypes.c_void_p
+        user32.FindWindowW.argtypes = ctypes.c_wchar_p, ctypes.c_wchar_p
+        user32.PostMessageW.argtypes = ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t
+        user32.PostMessageW(user32.FindWindowW('HamClockTray', None), 0x8002, 2004, 0)   # WM_COMMAND2, IDM_VIEWLOG
+        viewers = []                                        # Notepad, or Windows asking which program to use
+        wait_for('a program showing the log', lambda: viewers.extend(ps(
+            "Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like "
+            "'*diagnostic-log.txt*' } | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }").splitlines()) or viewers, 30)
+        for v in viewers:
+            subprocess.run(['taskkill', '/f', '/pid', v.split()[0]], capture_output=True)
+        assert all(os.path.normcase(os.path.join(local, log)) in os.path.normcase(v) for v in viewers), \
+            'View Log opened a log outside the package: %s' % viewers
+
+        print('closing Settings leaves HamClock running')
+        subprocess.run([launchers[0], '--settings'], check=True, timeout=60)
+        wait_for('Settings', lambda: user32.FindWindowW('#32770', 'HamClock Settings'), 30)
+        user32.PostMessageW(user32.FindWindowW('#32770', 'HamClock Settings'), 0x0010, 0, 0)     # WM_CLOSE
+        wait_for('Settings to close', lambda: not user32.FindWindowW('#32770', 'HamClock Settings'), 30)
+        time.sleep(3)
+        assert live() and processes('hamclock-web-1600x960'), 'closing Settings stopped HamClock'
 
         print('quit')
         subprocess.run([launchers[0], '--quit'], check=True, timeout=60)

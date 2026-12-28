@@ -10,3 +10,5 @@
 #define IDM_OPEN        2001
 #define IDM_SETTINGS    2002
 #define IDM_QUIT        2003
+#define IDM_VIEWLOG     2004
+#define IDM_LOGFOLDER   2005

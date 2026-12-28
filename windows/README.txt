@@ -14,7 +14,8 @@ To change the screen size, choose HamClock Settings in the Start menu.
 
 Closing the window stops HamClock. While it runs there is also a HamClock
 icon in the notification area, next to the clock. Right-click it for
-Settings, the same as in the Start menu, or Quit.
+Settings, the same as in the Start menu, View Log, Open Log Folder, or Quit.
+Closing Settings leaves HamClock running.
 
 Settings lets you change:
   - the screen size

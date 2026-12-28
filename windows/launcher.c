@@ -22,6 +22,10 @@
 #include <wchar.h>
 #include "resource.h"
 
+#ifndef KF_FLAG_RETURN_FILTER_REDIRECTION_TARGET
+#define KF_FLAG_RETURN_FILTER_REDIRECTION_TARGET 0x00040000     // Windows 10 1703, not in older MinGW headers
+#endif
+
 #define APP         L"HamClock"
 #define WCLASS      L"HamClockTray"
 #define MUTEX       L"HamClock.OneCopy"
@@ -533,6 +537,9 @@ static void trayMenu (void)
     AppendMenuW (m, MF_STRING, IDM_OPEN, L"&Open HamClock");
     AppendMenuW (m, MF_STRING, IDM_SETTINGS, L"&Settings...");
     AppendMenuW (m, MF_SEPARATOR, 0, NULL);
+    AppendMenuW (m, MF_STRING, IDM_VIEWLOG, L"&View Log");
+    AppendMenuW (m, MF_STRING, IDM_LOGFOLDER, L"Open &Log Folder");
+    AppendMenuW (m, MF_SEPARATOR, 0, NULL);
     AppendMenuW (m, MF_STRING, IDM_QUIT, L"&Quit HamClock");
     SetMenuDefaultItem (m, IDM_OPEN, FALSE);
     POINT p;
@@ -770,6 +777,16 @@ static LRESULT CALLBACK mainProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
         case IDM_SETTINGS:
             settings();
             break;
+        case IDM_VIEWLOG:
+        case IDM_LOGFOLDER: {
+            // in the program the user has for .txt files, or in File Explorer
+            wchar_t path[MAX_PATH];
+            swprintf (path, MAX_PATH, LOWORD(wp) == IDM_VIEWLOG ? L"%ls\\data\\diagnostic-log.txt" : L"%ls\\data",
+                                        data_dir);
+            if ((INT_PTR) ShellExecuteW (NULL, L"open", path, NULL, NULL, SW_SHOWNORMAL) <= 32)
+                say (MB_ICONINFORMATION, L"There is no log yet at\n%ls", path);
+            break;
+        }
         case IDM_QUIT:
             if (settings_w)
                 EndDialog (settings_w, 0);
@@ -818,8 +835,10 @@ int WINAPI wWinMain (HINSTANCE h, HINSTANCE prev, LPWSTR args, int show)
     packaged = GetCurrentPackageFullName (&name_len, NULL) != APPMODEL_ERROR_NO_PACKAGE;
     GetModuleFileNameW (NULL, prog_dir, MAX_PATH);
     PathRemoveFileSpecW (prog_dir);
+    // in a package, the folder Windows really uses for it, so File Explorer, Notepad and our messages find it too
     wchar_t *local = NULL;
-    if (SHGetKnownFolderPath (&FOLDERID_LocalAppData, KF_FLAG_CREATE, NULL, &local) != S_OK) {
+    if (SHGetKnownFolderPath (&FOLDERID_LocalAppData, KF_FLAG_CREATE | (packaged ? KF_FLAG_RETURN_FILTER_REDIRECTION_TARGET : 0),
+                                        NULL, &local) != S_OK) {
         say (MB_ICONERROR, L"Can not find your AppData folder.");
         return (1);
     }
