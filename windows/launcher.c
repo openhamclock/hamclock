@@ -537,6 +537,11 @@ static void trayMenu (void)
     AppendMenuW (m, MF_STRING, IDM_OPEN, L"&Open HamClock");
     AppendMenuW (m, MF_STRING, IDM_SETTINGS, L"&Settings...");
     AppendMenuW (m, MF_SEPARATOR, 0, NULL);
+    UINT up = MF_STRING | (engine_ready ? 0 : MF_GRAYED);   // HamClock's own pages, so only once it answers
+    AppendMenuW (m, up, IDM_ADIF, L"Upload &ADIF Log...");
+    AppendMenuW (m, up, IDM_PARKS, L"Upload &POTA Hunted Parks...");
+    AppendMenuW (m, up, IDM_ANTENNAS, L"VOACAP A&ntenna Settings...");
+    AppendMenuW (m, MF_SEPARATOR, 0, NULL);
     AppendMenuW (m, MF_STRING, IDM_VIEWLOG, L"&View Log");
     AppendMenuW (m, MF_STRING, IDM_LOGFOLDER, L"Open &Log Folder");
     AppendMenuW (m, MF_SEPARATOR, 0, NULL);
@@ -777,6 +782,16 @@ static LRESULT CALLBACK mainProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
         case IDM_SETTINGS:
             settings();
             break;
+        case IDM_ADIF:
+        case IDM_PARKS:
+        case IDM_ANTENNAS: {
+            // HamClock's page in the usual browser: the HamClock window has no address bar to go there
+            wchar_t url[100];
+            swprintf (url, 100, L"http://127.0.0.1:%d/%ls", rest_port, LOWORD(wp) == IDM_ADIF ? L"adif.html"
+                                        : LOWORD(wp) == IDM_PARKS ? L"parks.html" : L"antennas.html");
+            ShellExecuteW (NULL, L"open", url, NULL, NULL, SW_SHOWNORMAL);
+            break;
+        }
         case IDM_VIEWLOG:
         case IDM_LOGFOLDER: {
             // in the program the user has for .txt files, or in File Explorer

@@ -36,7 +36,8 @@ That file is installed along with HamClock.
   counting up by 10
 - opens `live.html` in Edge, or Chrome, as an app window with no tabs or address bar. If neither is
   there it uses the usual browser
-- adds an icon in the notification area with Open, Settings, View Log, Open Log Folder and Quit. Closing Settings
+- adds an icon in the notification area with Open, Settings, the upload and antenna pages below, View Log, Open Log
+  Folder and Quit. Closing Settings
   leaves HamClock running
 - stops HamClock when its window is closed, unless Settings says to keep it running
 - makes sure HamClock is never left running on its own, even if `HamClock.exe` itself is stopped.
@@ -72,9 +73,9 @@ HamClock's Setup.
   under Ports (COM & LPT).
 - **ADIF log**: click the file in Setup to choose it. If its path is too long for HamClock, or has spaces, Setup shows
   `@PC:` and the file's name. From another computer or a phone, type a path such as `C:\Users\me\log.adi` instead.
-- **Uploads and antennas in a browser**: while HamClock runs, open these in your usual browser. The HamClock window
-  has no address bar, and HamClock's screen doesn't link to them. Use 8090 in place of 8080 if HamClock had to move
-  to the next ports.
+- **Uploads and antennas in a browser**: while HamClock runs, right-click its icon next to the clock for these, or
+  open them in your usual browser. The HamClock window has no address bar, and HamClock's screen doesn't link to
+  them. Use 8090 in place of 8080 if HamClock had to move to the next ports.
   - [http://127.0.0.1:8080/adif.html](http://127.0.0.1:8080/adif.html) uploads your ADIF log
   - [http://127.0.0.1:8080/parks.html](http://127.0.0.1:8080/parks.html) uploads your POTA hunted parks CSV from
     pota.app

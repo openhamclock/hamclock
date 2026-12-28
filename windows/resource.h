@@ -12,3 +12,6 @@
 #define IDM_QUIT        2003
 #define IDM_VIEWLOG     2004
 #define IDM_LOGFOLDER   2005
+#define IDM_ADIF        2006
+#define IDM_PARKS       2007
+#define IDM_ANTENNAS    2008

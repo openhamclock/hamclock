@@ -4,7 +4,7 @@
 
 Turns on Developer Mode, which an unsigned package needs, installs the package file with install_msix_test.ps1,
 starts HamClock from the Start menu entry, checks that it runs from the package and keeps its settings there, that View
-Log opens the log there and that closing Settings leaves HamClock running, quits it and removes the package. Needs no outside servers. Run test_setup.py first, or on a PC without HamClock: both use
+Log opens the log there, that Upload ADIF Log opens its page in the browser and that closing Settings leaves HamClock running, quits it and removes the package. Needs no outside servers. Run test_setup.py first, or on a PC without HamClock: both use
 the same ports."""
 
 import ctypes, os, subprocess, sys, time, xml.etree.ElementTree as ET
@@ -89,6 +89,15 @@ def test(backend):
             subprocess.run(['taskkill', '/f', '/pid', v.split()[0]], capture_output=True)
         assert all(os.path.normcase(os.path.join(local, log)) in os.path.normcase(v) for v in viewers), \
             'View Log opened a log outside the package: %s' % viewers
+
+        print('Upload ADIF Log opens its page in the usual browser')
+        user32.PostMessageW(user32.FindWindowW('HamClockTray', None), 0x8002, 2006, 0)   # WM_COMMAND2, IDM_ADIF
+        browsers = []
+        wait_for('a browser showing adif.html', lambda: browsers.extend(ps(
+            "Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like "
+            "'*127.0.0.1:8080/adif.html*' } | ForEach-Object { $_.ProcessId }").split()) or browsers, 60)
+        for pid in browsers:
+            subprocess.run(['taskkill', '/f', '/t', '/pid', pid], capture_output=True)
 
         print('closing Settings leaves HamClock running')
         subprocess.run([launchers[0], '--settings'], check=True, timeout=60)
