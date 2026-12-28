@@ -72,6 +72,10 @@ def test(backend):
         assert engines, 'not running the 1600x960 HamClock from the package, as it must: %s' % processes('hamclock-web')
         log = os.path.join('data', 'diagnostic-log.txt')
         wait_for('its log in the package', lambda: os.path.exists(os.path.join(local, log)), 60)
+        def told():
+            with open(os.path.join(local, 'HamClock.ini')) as ini:
+                return 'ToldMenu=1' in ini.read()
+        wait_for('the first-start notice about the menu', told, 10)
         outside = os.path.join(os.environ['LOCALAPPDATA'], 'HamClock', log)
         assert not os.path.exists(outside), 'it wrote outside the package'
 

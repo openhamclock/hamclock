@@ -717,6 +717,13 @@ static void check (void)
         if (ask (live_port, "live.html", 200)) {
             engine_ready = TRUE;
             showStarting (FALSE);
+
+            // once: Windows 11 hides a new notification area icon, so say where the menu is
+            if (!GetPrivateProfileIntW (APP, L"ToldMenu", 0, ini)) {
+                tray (NIM_MODIFY, L"HamClock is running. For Settings, the log and the upload pages, right-click its icon "
+                                  L"next to the clock. If it isn't there, click ^ first.");
+                WritePrivateProfileStringW (APP, L"ToldMenu", L"1", ini);
+            }
         } else if (now - engine_t0 > START_TO) {
             showStarting (FALSE);
             stopEngine (FALSE);

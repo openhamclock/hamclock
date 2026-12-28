@@ -16,7 +16,9 @@ Closing the window stops HamClock. While it runs there is also a HamClock
 icon in the notification area, next to the clock. Right-click it for
 Settings, the same as in the Start menu, the ADIF, POTA and antenna pages
 below, View Log, Open Log Folder, or Quit.
-Closing Settings leaves HamClock running.
+Closing Settings leaves HamClock running. Windows 11 may hide the icon:
+click ^ next to the clock to see it, or drag it out to keep it in view.
+HamClock says so once, the first time it starts.
 
 Settings lets you change:
   - the screen size
