@@ -12,18 +12,17 @@ function loadPlugin(fixtures, storage = {}) {
         getItem: (k) => (store.has(k) ? store.get(k) : null),
         setItem: (k, v) => store.set(k, String(v)),
     };
-    class XMLHttpRequest {
-        open(_method, url) { this.url = url; }
-        send() {
-            const key = Object.keys(fixtures).find((k) => this.url.endsWith(k));
-            if (key) { this.status = 200; this.responseText = fixtures[key]; this.onload(); }
-            else { this.status = 404; this.onload(); }
-        }
-    }
+    // Omit XMLHttpRequest to match PebbleOS plugin runtime, which forbids it in favor of fetch().
+    const fetch = async (url) => {
+        const key = Object.keys(fixtures).find((k) => url.endsWith(k));
+        return key
+            ? { ok: true, status: 200, text: async () => fixtures[key] }
+            : { ok: false, status: 404, text: async () => '' };
+    };
     const sandbox = {
         Pebble: { registerSourceHandler: (fn) => { handler = fn; } },
         localStorage,
-        XMLHttpRequest,
+        fetch,
         setTimeout,
         clearTimeout,
         console,
@@ -32,7 +31,9 @@ function loadPlugin(fixtures, storage = {}) {
     };
     const code = fs.readFileSync(new URL('../src/plugin/index.js', import.meta.url), 'utf8');
     vm.runInNewContext(code, sandbox);
-    return (request) => new Promise((resolve) => handler(request, { data: resolve }));
+    const query = (request) => new Promise((resolve) => handler(request, { data: resolve }));
+    query.store = store;
+    return query;
 }
 
 test('plugin serves spacewx/current reading', async () => {
@@ -54,9 +55,10 @@ test('plugin serves spacewx/current reading', async () => {
     assert.equal(p.kp.numericValue.value, 2.7);
     assert.equal(p.xray.shortText.text, 'C2.4');
     assert.equal(p.storms.shortText.text, 'R1 S0 G2');
+    assert.ok(query.store.has('spacewx_cache'));
 });
 
-test('plugin serves satellites/next reading', async () => {
+test('plugin serves satellites/next reading with cold orbits cache', async () => {
     const tle = [
         'ISS',
         '1 25544U 98067A   26100.50000000  .00016717  00000-0  29812-3 0  9999',
@@ -66,8 +68,6 @@ test('plugin serves satellites/next reading', async () => {
         { 'esats/esats.txt': tle },
         {
             settings: JSON.stringify({ satellites: 'ISS', grid: 'CM87', server: 'ohb.hamclock.app' }),
-            orbits: tle,
-            orbits_date: String(Date.now()),
         },
     );
     const res = await query({ kind: 'source', category: 'satellites', item: 'next' });
@@ -77,4 +77,6 @@ test('plugin serves satellites/next reading', async () => {
     assert.ok(p.peakEl.shortText.text.endsWith('°'));
     assert.ok(p.direction.shortText.text.includes('>'));
     assert.ok(p.status.shortText.text.length > 0);
+    assert.equal(query.store.get('orbits'), tle);
+    assert.ok(Number(query.store.get('orbits_date')) > 0);
 });

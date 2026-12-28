@@ -33,7 +33,7 @@ function serverCandidates(raw) {
 }
 
 function getUrl(url, done) {
-    var xhr = new XMLHttpRequest(), finished = false;
+    var finished = false;
     var timer = typeof setTimeout === 'function' ? setTimeout(function () { finish(null); }, 15000) : null;
     var finish = function (text) {
         if (finished) return;
@@ -41,10 +41,12 @@ function getUrl(url, done) {
         if (timer !== null && typeof clearTimeout === 'function') clearTimeout(timer);
         done(text);
     };
-    xhr.onload = function () { finish(xhr.status === 200 ? xhr.responseText : null); };
-    xhr.onerror = function () { finish(null); };
-    xhr.open('GET', url);
-    xhr.send();
+    if (typeof fetch !== 'function') return finish(null);
+    fetch(url).then(function (res) {
+        return res.ok ? res.text() : null;
+    }).then(finish, function () {
+        finish(null);
+    });
 }
 
 function get(page, done) {
