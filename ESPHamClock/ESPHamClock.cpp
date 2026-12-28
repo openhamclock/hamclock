@@ -228,6 +228,10 @@ static void showDefines(void)
         _PR_MAC(_IS_NETBSD);
     #endif
 
+    #if defined(_IS_WINDOWS)
+        _PR_MAC(_IS_WINDOWS);
+    #endif
+
     #if defined(_IS_LINUX_RPI)
         _PR_MAC(_IS_LINUX_RPI);
     #endif
@@ -294,6 +298,10 @@ static void showDefines(void)
 
     #if defined(OPEN_URL_VIA_LIVEWEB)
         _PR_MAC(OPEN_URL_VIA_LIVEWEB);
+    #endif
+
+    #if defined(LIVEWEB_SCALE_FIT)
+        _PR_MAC(LIVEWEB_SCALE_FIT);
     #endif
 
     #if defined(_SUPPORT_KX3)

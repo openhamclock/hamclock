@@ -76,9 +76,7 @@ cat > build/version.nsh <<EOF
 !define VERSION_NUMBERS "$numbers"
 EOF
 
-# HamClock at each size. NO_UPGRADE because it can't update itself here, the installer does that, and
-# VIRTUAL_MAC because there is no /sbin/ip to ask for a real one, and NO_SYSTEM_CONTROLS because it can't
-# reboot or shut down Windows, and NO_POST_DIAGS because the log and settings hold personal data
+# HamClock at each size. Platform capability defaults live under _IS_WINDOWS in ESPHamClock/ArduinoLib.h.
 (
     export PATH="/usr/bin:$PATH"
     gcc -O2 -Wall -Wextra -c -o build/engine_unix.o engine_unix.c
@@ -91,7 +89,7 @@ EOF
         mkdir -p build/$size
         cp -Ru --preserve=timestamps $SRC build/$size/
         make -C build/$size/ESPHamClock -j"$(nproc)" hamclock-web-$size \
-            CPPFLAGS="-MMD -MP -DNO_UPGRADE -DVIRTUAL_MAC -DNO_SYSTEM_CONTROLS -DNO_POST_DIAGS" LDXXFLAGS="$link"
+            CPPFLAGS="-MMD -MP" LDXXFLAGS="$link"
         cp build/$size/ESPHamClock/hamclock-web-$size.exe $BIN/
     done
 )

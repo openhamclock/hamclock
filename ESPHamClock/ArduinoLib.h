@@ -43,6 +43,10 @@
   #define _IS_NETBSD
 #endif
 
+#if defined(__CYGWIN__)
+  #define _IS_WINDOWS
+#endif
+
 
 #if defined (__APPLE__) && !defined(_IS_IOS)
     #define _IS_APPLE
@@ -130,6 +134,8 @@
   #define HC_PLATFORM_NAME "HamClock-FreeBSD"
 #elif defined(_IS_NETBSD)
   #define HC_PLATFORM_NAME "HamClock-NetBSD"
+#elif defined(_IS_WINDOWS)
+  #define HC_PLATFORM_NAME "HamClock-windows"
 #else
   #define HC_PLATFORM_NAME "HamClock-UNIX"
 #endif
@@ -194,9 +200,27 @@
   #ifndef DEFAULT_NTP_OS
     #define DEFAULT_NTP_OS
   #endif
-#elif defined(__CYGWIN__)
+#elif defined(_IS_WINDOWS)
+  #ifndef NO_POST_DIAGS
+    #define NO_POST_DIAGS       // the log and settings hold personal data
+  #endif
+  #ifndef NO_UPGRADE
+    #define NO_UPGRADE
+  #endif
+  #ifndef NO_SYSTEM_CONTROLS
+    #define NO_SYSTEM_CONTROLS
+  #endif
+  #ifndef VIRTUAL_MAC
+    #define VIRTUAL_MAC
+  #endif
   #ifndef DEFAULT_NTP_OS
     #define DEFAULT_NTP_OS
+  #endif
+  #ifndef LIVEWEB_SCALE_FIT
+    #define LIVEWEB_SCALE_FIT
+  #endif
+  #ifndef LIVEWEB_TITLE
+    #define LIVEWEB_TITLE "HamClock for Windows"
   #endif
 #endif
 
