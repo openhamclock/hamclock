@@ -72,6 +72,14 @@ HamClock's Setup.
   under Ports (COM & LPT).
 - **ADIF log**: click the file in Setup to choose it. If its path is too long for HamClock, or has spaces, Setup shows
   `@PC:` and the file's name. From another computer or a phone, type a path such as `C:\Users\me\log.adi` instead.
+- **Uploads and antennas in a browser**: while HamClock runs, open these in your usual browser. The HamClock window
+  has no address bar, and HamClock's screen doesn't link to them. Use 8090 in place of 8080 if HamClock had to move
+  to the next ports.
+  - [http://127.0.0.1:8080/adif.html](http://127.0.0.1:8080/adif.html) uploads your ADIF log
+  - [http://127.0.0.1:8080/parks.html](http://127.0.0.1:8080/parks.html) uploads your POTA hunted parks CSV from
+    pota.app
+  - [http://127.0.0.1:8080/antennas.html](http://127.0.0.1:8080/antennas.html) sets up the antennas for the
+    antenna widget
 - **Satellite alerts and Meshtastic** use `curl.exe`, which is part of Windows.
 
 What HamClock does through a Raspberry Pi's pins isn't available: GPIO, KX3 control and I2C sensors.

@@ -35,6 +35,12 @@ Your HamClock setup and logs are in %LOCALAPPDATA%\HamClock\data
   diagnostic-log.txt         the log since HamClock started
   diagnostic-log-0.txt       the log from the time before, and so on
 
+While HamClock runs, these pages work in your usual browser:
+  http://127.0.0.1:8080/adif.html       upload your ADIF log
+  http://127.0.0.1:8080/parks.html      upload your POTA hunted parks CSV
+  http://127.0.0.1:8080/antennas.html   set up the antennas widget
+If HamClock had to use other ports, use 8090 in place of 8080, and so on.
+
 
 What is inside
 --------------
