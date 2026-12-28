@@ -7,6 +7,7 @@
 #define IDC_KEEP        1004
 #define IDC_LAN         1005
 #define IDC_MSG         1006
+#define IDC_LOG         1007
 #define IDM_OPEN        2001
 #define IDM_SETTINGS    2002
 #define IDM_QUIT        2003
