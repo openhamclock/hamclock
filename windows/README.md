@@ -19,7 +19,8 @@ Store app, "HamClock": see [Microsoft Store package](#microsoft-store-package).
 - `installer.nsi`, `installer.bmp`: the installer, for [NSIS](https://nsis.sourceforge.io).
 - `test_setup.py`: installs it, runs HamClock at every size, checks its links to other programs, updates it and
   uninstalls it.
-- `build_msix.ps1`, `AppxManifest.xml`, `test_msix.py`: the same program as a Microsoft Store package.
+- `build_msix.ps1`, `AppxManifest.xml`, `install_msix_test.ps1`, `test_msix.py`: the same program as a Microsoft Store
+  package.
 - `README.txt`, `licenses/`: installed with it. `PRIVACY.txt` is shown by the installer.
 - `build/`, `dist/`: build output, ignored by git.
 
@@ -116,6 +117,15 @@ Microsoft Store. Its version is HamClock's with the last part 0, as the Store wa
 `MSIX_*` variables set as Partner Center shows under Product identity, it keeps it as the
 `HamClock-Windows-msix` artifact, and the release attaches it as `HamClock-Windows-<tag>.msix`. The package
 isn't signed: the Store signs it, and Windows installs it only from the Store.
+
+To try a package on your own PC, turn on Developer Mode (Settings > System > For developers), then in PowerShell:
+
+```powershell
+windows\install_msix_test.ps1 -Msix HamClock-4.35.100.0.msix     # HamClock and HamClock Settings are in the Start menu
+windows\install_msix_test.ps1 -Remove                             # remove it and its settings
+```
+
+`test_msix.py` installs it the same way.
 
 In the package:
 

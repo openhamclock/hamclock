@@ -1,11 +1,11 @@
 """Check the Microsoft Store package made by build_msix.ps1, on Windows, as an administrator:
 
-    python windows\\test_msix.py windows\\build\\msix
+    python windows\\test_msix.py windows\\dist\\HamClock-4.35.100.0.msix
 
-Registers the package's folder, as Windows does a package from the Store, starts HamClock from the Start menu entry,
-checks that it runs from the package and keeps its settings there, quits it and removes the package. Turns on
-Developer Mode, which registering an unsigned package needs. Needs no outside servers. Run test_setup.py first, or
-on a PC without HamClock: both use the same ports."""
+Turns on Developer Mode, which an unsigned package needs, installs the package file with install_msix_test.ps1,
+starts HamClock from the Start menu entry, checks that it runs from the package and keeps its settings there, quits
+it and removes the package. Needs no outside servers. Run test_setup.py first, or on a PC without HamClock: both use
+the same ports."""
 
 import os, subprocess, sys, time, xml.etree.ElementTree as ET
 
@@ -15,13 +15,14 @@ sys.path[:0] = os.path.join(REPO, 'wasm', 'test'), os.path.join(REPO, 'ESPHamClo
 from hamclock_targets import Backend                                # noqa: E402
 from hctest import HamClock, HCError                                # noqa: E402
 
-FOLDER = os.path.abspath(sys.argv[1])
-NAME = ET.parse(os.path.join(FOLDER, 'AppxManifest.xml')).getroot().find(
-    '{http://schemas.microsoft.com/appx/manifest/foundation/windows10}Identity').get('Name')
+MSIX = os.path.abspath(sys.argv[1])
+INSTALL = os.path.join(REPO, 'windows', 'install_msix_test.ps1')
+FOLDER = os.path.join(os.environ['LOCALAPPDATA'], 'HamClock-msix-test')      # where install_msix_test.ps1 puts it
 
 
 def ps(command):
-    return subprocess.run(['powershell', '-NoProfile', '-Command', "$ErrorActionPreference='Stop'; " + command],
+    return subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+                           "$ErrorActionPreference='Stop'; " + command],
                           check=True, timeout=300, stdout=subprocess.PIPE, text=True).stdout.strip()
 
 
@@ -49,9 +50,11 @@ def processes(image):
 def test(backend):
     ps("New-ItemProperty -Force -Path HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock "
        "-Name AllowDevelopmentWithoutDevLicense -PropertyType DWord -Value 1 | Out-Null")
-    print('register')
-    ps("Add-AppxPackage -Register '%s'" % os.path.join(FOLDER, 'AppxManifest.xml'))
-    family = ps("(Get-AppxPackage -Name '%s').PackageFamilyName" % NAME)
+    print('install')
+    ps("& '%s' -Msix '%s'" % (INSTALL, MSIX))
+    name = ET.parse(os.path.join(FOLDER, 'AppxManifest.xml')).getroot().find(
+        '{http://schemas.microsoft.com/appx/manifest/foundation/windows10}Identity').get('Name')
+    family = ps("(Get-AppxPackage -Name '%s').PackageFamilyName" % name)
     assert family, 'not registered'
     # the package keeps what HamClock.exe writes to %LOCALAPPDATA% in a folder of its own
     local = os.path.join(os.environ['LOCALAPPDATA'], 'Packages', family, 'LocalCache', 'Local', 'HamClock')
@@ -84,7 +87,7 @@ def test(backend):
         raise
     finally:
         print('remove')
-        ps("Get-AppxPackage -Name '%s' | Remove-AppxPackage" % NAME)
+        ps("& '%s' -Remove" % INSTALL)
     mine = os.path.join(os.environ['LOCALAPPDATA'], 'Packages', family)
     wait_for('its settings to go with it', lambda: not os.path.exists(mine), 60)
 

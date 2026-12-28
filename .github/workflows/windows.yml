@@ -101,11 +101,11 @@ jobs:
             windows\build_msix.ps1
           }
 
-      # registers it as the Store would install it, starts HamClock from it, quits and removes it
+      # installs the package file, starts HamClock from it, quits and removes it
       - name: Test the Store package
         if: ${{ inputs.tag == '' }}
         shell: pwsh
-        run: python -u windows\test_msix.py windows\build\msix
+        run: python -u windows\test_msix.py (Get-ChildItem windows\dist\HamClock-*.msix).FullName
 
       - uses: actions/upload-artifact@v7
         if: ${{ vars.MSIX_IDENTITY != '' }}
