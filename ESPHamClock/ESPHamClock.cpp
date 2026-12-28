@@ -288,6 +288,10 @@ static void showDefines(void)
         _PR_MAC(NO_NTP);
     #endif
 
+    #if defined(DEFAULT_NTP_OS)
+        _PR_MAC(DEFAULT_NTP_OS);
+    #endif
+
     #if defined(OPEN_URL_VIA_LIVEWEB)
         _PR_MAC(OPEN_URL_VIA_LIVEWEB);
     #endif

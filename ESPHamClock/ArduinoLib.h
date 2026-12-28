@@ -167,6 +167,9 @@
   #ifndef NO_SYSTEM_CONTROLS
     #define NO_SYSTEM_CONTROLS
   #endif
+  #ifndef DEFAULT_NTP_OS
+    #define DEFAULT_NTP_OS
+  #endif
   #if defined(_IS_ANDROID) && !defined(NO_MAIN)
     #define NO_MAIN
   #endif
@@ -187,6 +190,13 @@
   #endif
   #ifndef VIRTUAL_MAC
     #define VIRTUAL_MAC
+  #endif
+  #ifndef DEFAULT_NTP_OS
+    #define DEFAULT_NTP_OS
+  #endif
+#elif defined(__CYGWIN__)
+  #ifndef DEFAULT_NTP_OS
+    #define DEFAULT_NTP_OS
   #endif
 #endif
 
