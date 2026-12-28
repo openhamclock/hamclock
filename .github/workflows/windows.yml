@@ -84,6 +84,36 @@ jobs:
           path: windows/dist/HamClock-Setup.exe
           if-no-files-found: error
 
+      # the same program as a Microsoft Store package, see build_msix.ps1. Without the MSIX_* variables, set as
+      # Partner Center shows under Product identity, only a test package that is not kept
+      - name: Build the Store package
+        shell: pwsh
+        env:
+          MSIX_IDENTITY: ${{ vars.MSIX_IDENTITY }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_NAME }}
+          MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}
+        run: |
+          if ($env:MSIX_IDENTITY) {
+            windows\build_msix.ps1 -Identity $env:MSIX_IDENTITY -Publisher $env:MSIX_PUBLISHER `
+              -PublisherName $env:MSIX_PUBLISHER_NAME -DisplayName $env:MSIX_DISPLAY_NAME
+          } else {
+            windows\build_msix.ps1
+          }
+
+      # installs the package file, starts HamClock from it, quits and removes it
+      - name: Test the Store package
+        if: ${{ inputs.tag == '' }}
+        shell: pwsh
+        run: python -u windows\test_msix.py (Get-ChildItem windows\dist\HamClock-*.msix).FullName
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ vars.MSIX_IDENTITY != '' }}
+        with:
+          name: HamClock-Windows-msix
+          path: windows/dist/*.msix
+          if-no-files-found: error
+
   # the same installer on Windows 11 for ARM, which runs it with its Intel emulation. nothing is built here, so
   # this also shows the installer has all it needs. not for releases, they must not wait for it
   arm:

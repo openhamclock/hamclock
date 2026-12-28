@@ -13,6 +13,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <appmodel.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
@@ -50,6 +51,7 @@ static HINSTANCE inst;
 static HWND main_w, start_w, settings_w;
 static UINT taskbar_msg;                // Explorer sends this when it restarts
 static wchar_t prog_dir[MAX_PATH], data_dir[MAX_PATH], ini[MAX_PATH];
+static BOOL packaged;                   // installed from the Microsoft Store package: its folder is read-only
 static wchar_t cfg_size[32], cfg_backend[128];
 static BOOL cfg_keep;
 static HANDLE job;                      // holds the engine and anything it starts, NULL when not running
@@ -266,8 +268,10 @@ static BOOL startEngine (void)
     wchar_t exe[MAX_PATH], sized[MAX_PATH], data[MAX_PATH], udata[MAX_PATH], log[MAX_PATH], cmd[2048], path[2048];
     swprintf (sized, MAX_PATH, L"%ls\\engine\\usr\\bin\\hamclock-web-%ls.exe", prog_dir, cfg_size);
     swprintf (exe, MAX_PATH, L"%ls\\engine\\usr\\bin\\hamclock-web.exe", prog_dir);
-    BOOL copied = CopyFileW (sized, exe, FALSE);
-    for (int i = 0; i < 10 && !copied; i++) {           // the last one might still be letting go of it
+    // shortcut: a package's folder is read-only, so there it runs each size as it is and Windows Firewall asks
+    // about each one. Declare desktop2:FirewallRules in AppxManifest.xml if people find that a bother
+    BOOL copied = !packaged && CopyFileW (sized, exe, FALSE);
+    for (int i = 0; i < 10 && !copied && !packaged; i++) {      // the last one might still be letting go of it
         Sleep (200);
         copied = CopyFileW (sized, exe, FALSE);
     }
@@ -582,7 +586,11 @@ static INT_PTR CALLBACK settingsProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
         for (int i = 0; i < (int)(sizeof(backends)/sizeof(backends[0])); i++)
             SendDlgItemMessageW (w, IDC_BACKEND, CB_ADDSTRING, 0, (LPARAM) backends[i]);
         SetDlgItemTextW (w, IDC_BACKEND, cfg_backend);
-        CheckDlgButton (w, IDC_AUTOSTART, getAutostart());
+        if (packaged) {                                 // a package can't use the Run key: AppxManifest.xml's StartupTask
+            SetDlgItemTextW (w, IDC_AUTOSTART, L"Start at sign-in: in Windows Settings > Apps > Startup");
+            EnableWindow (GetDlgItem (w, IDC_AUTOSTART), FALSE);
+        } else
+            CheckDlgButton (w, IDC_AUTOSTART, getAutostart());
         CheckDlgButton (w, IDC_KEEP, cfg_keep);
         {
             wchar_t ip[40], t[400];
@@ -621,7 +629,8 @@ static INT_PTR CALLBACK settingsProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
             wcscpy (cfg_backend, be);
             cfg_keep = IsDlgButtonChecked (w, IDC_KEEP) == BST_CHECKED;
             saveSettings();
-            setAutostart (IsDlgButtonChecked (w, IDC_AUTOSTART) == BST_CHECKED);
+            if (!packaged)
+                setAutostart (IsDlgButtonChecked (w, IDC_AUTOSTART) == BST_CHECKED);
             EndDialog (w, restart ? 2 : 1);
             return (TRUE);
         }
@@ -805,6 +814,8 @@ int WINAPI wWinMain (HINSTANCE h, HINSTANCE prev, LPWSTR args, int show)
         return (0);
 
     // where things are
+    UINT32 name_len = 0;
+    packaged = GetCurrentPackageFullName (&name_len, NULL) != APPMODEL_ERROR_NO_PACKAGE;
     GetModuleFileNameW (NULL, prog_dir, MAX_PATH);
     PathRemoveFileSpecW (prog_dir);
     wchar_t *local = NULL;

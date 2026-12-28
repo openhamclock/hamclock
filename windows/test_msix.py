@@ -1,0 +1,101 @@
+"""Check the Microsoft Store package made by build_msix.ps1, on Windows, as an administrator:
+
+    python windows\\test_msix.py windows\\dist\\HamClock-4.35.100.0.msix
+
+Turns on Developer Mode, which an unsigned package needs, installs the package file with install_msix_test.ps1,
+starts HamClock from the Start menu entry, checks that it runs from the package and keeps its settings there, quits
+it and removes the package. Needs no outside servers. Run test_setup.py first, or on a PC without HamClock: both use
+the same ports."""
+
+import os, subprocess, sys, time, xml.etree.ElementTree as ET
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+sys.path[:0] = os.path.join(REPO, 'wasm', 'test'), os.path.join(REPO, 'ESPHamClock', 'test')
+from hamclock_targets import Backend                                # noqa: E402
+from hctest import HamClock, HCError                                # noqa: E402
+
+MSIX = os.path.abspath(sys.argv[1])
+INSTALL = os.path.join(REPO, 'windows', 'install_msix_test.ps1')
+FOLDER = os.path.join(os.environ['LOCALAPPDATA'], 'HamClock-msix-test')      # where install_msix_test.ps1 puts it
+
+
+def ps(command):
+    return subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+                           "$ErrorActionPreference='Stop'; " + command],
+                          check=True, timeout=300, stdout=subprocess.PIPE, text=True).stdout.strip()
+
+
+def wait_for(what, check, timeout=90):
+    end = time.time() + timeout
+    while not check():
+        assert time.time() < end, 'waited %d s for %s' % (timeout, what)
+        time.sleep(0.5)
+
+
+def live():
+    try:
+        return b'HamClock' in HamClock('http://127.0.0.1:8081', timeout=10).get('/live.html', tries=1)
+    except HCError:
+        return False
+
+
+def processes(image):
+    """The paths of the programs running with this name. One that is just ending may still be listed, without a path"""
+    command = "Get-Process -Name '%s' -ErrorAction Ignore | ForEach-Object { $_.Path }" % image
+    return subprocess.run(['powershell', '-NoProfile', '-Command', command],
+                          timeout=60, stdout=subprocess.PIPE, text=True).stdout.split('\n')[:-1]
+
+
+def test(backend):
+    ps("New-ItemProperty -Force -Path HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock "
+       "-Name AllowDevelopmentWithoutDevLicense -PropertyType DWord -Value 1 | Out-Null")
+    print('install')
+    ps("& '%s' -Msix '%s'" % (INSTALL, MSIX))
+    name = ET.parse(os.path.join(FOLDER, 'AppxManifest.xml')).getroot().find(
+        '{http://schemas.microsoft.com/appx/manifest/foundation/windows10}Identity').get('Name')
+    family = ps("(Get-AppxPackage -Name '%s').PackageFamilyName" % name)
+    assert family, 'not registered'
+    # the package keeps what HamClock.exe writes to %LOCALAPPDATA% in a folder of its own
+    local = os.path.join(os.environ['LOCALAPPDATA'], 'Packages', family, 'LocalCache', 'Local', 'HamClock')
+    try:
+        os.makedirs(local, exist_ok=True)
+        with open(os.path.join(local, 'HamClock.ini'), 'w') as ini:
+            ini.write('[HamClock]\nBackend=%s\nKeepRunning=1\n' % backend)      # in case Edge can't run here
+
+        print('start from the Start menu entry')
+        subprocess.run(['explorer.exe', 'shell:AppsFolder\\%s!HamClock' % family], timeout=60)
+        wait_for('Live Web', live)
+        launchers = [p for p in processes('HamClock') if os.path.normcase(p).startswith(os.path.normcase(FOLDER))]
+        assert launchers, 'HamClock.exe is not running from the package: %s' % processes('HamClock')
+        engines = processes('hamclock-web-1600x960')
+        assert engines, 'not running the 1600x960 HamClock from the package, as it must: %s' % processes('hamclock-web')
+        log = os.path.join('data', 'diagnostic-log.txt')
+        wait_for('its log in the package', lambda: os.path.exists(os.path.join(local, log)), 60)
+        outside = os.path.join(os.environ['LOCALAPPDATA'], 'HamClock', log)
+        assert not os.path.exists(outside), 'it wrote outside the package'
+
+        print('quit')
+        subprocess.run([launchers[0], '--quit'], check=True, timeout=60)
+        wait_for('it to stop', lambda: not live() and not processes('hamclock-web-1600x960'), 30)
+    except BaseException:
+        for top, _, files in os.walk(local):                # show what HamClock had to say
+            for name in files:
+                if name.endswith('log.txt'):
+                    with open(os.path.join(top, name), errors='replace') as f:
+                        print('=== %s\n%s' % (os.path.join(top, name), f.read()[-5000:]))
+        raise
+    finally:
+        print('remove')
+        ps("& '%s' -Remove" % INSTALL)
+    mine = os.path.join(os.environ['LOCALAPPDATA'], 'Packages', family)
+    wait_for('its settings to go with it', lambda: not os.path.exists(mine), 60)
+
+
+try:
+    test('127.0.0.1:%d' % Backend().port)
+except BaseException:
+    for image in 'HamClock', 'hamclock-web-1600x960':
+        subprocess.run(['taskkill', '/f', '/im', image + '.exe'], capture_output=True)
+    raise
+print('ok')
