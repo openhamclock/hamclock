@@ -59,14 +59,18 @@ fi
 
 mkdir -p dist $BIN $APP/engine/etc $APP/licenses
 
-# Windows wants a version of four numbers: 4.35b07.1 is 4.35.7.1, and 4.35.1 is 4.35.100.1 to come after its betas
+# Windows/Store wants four numbers ending in 0: 4.35b07 is 4.35.7.0, 4.35.0 is 4.35.100.0, 4.35.1 is 4.35.101.0
 version=$(sed -n 's/.*hc_version = "\([^"]*\)".*/\1/p' $SRC/version.cpp)
 beta=${version#*b}
-[ "$beta" != "$version" ] || beta=100
 tag=${TAG:-}
 patch=${tag##*.}
 [[ "$tag" == *.*.* && "$patch" =~ ^[0-9]+$ ]] || patch=0
-numbers=${version%b*}.$((10#$beta)).$patch
+if [ "$beta" != "$version" ]; then
+    third=$((10#$beta))
+else
+    third=$((100 + 10#$patch))
+fi
+numbers=${version%b*}.$third.0
 cat > build/version.h <<EOF
 #define VERSION         "$version"
 #define VERSION_NUMBERS ${numbers//./,}
