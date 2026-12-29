@@ -5,7 +5,7 @@
 #
 #   windows/build.sh                # everything
 #   windows/build.sh 1600x960       # just this size, no installer: run windows/build/app/HamClock.exe
-#   windows/build.sh --clean        # remove windows/build/ and windows/dist/
+#   windows/build.sh --clean        # remove windows/build/, windows/dist/, and __pycache__/
 #
 # Run it in the "MSYS2 MSYS" shell from https://www.msys2.org after
 #
@@ -30,7 +30,7 @@ BIN=$APP/engine/usr/bin
 sizes=""
 for arg in "$@"; do
     case "$arg" in
-        --clean)    rm -rf build dist; exit 0 ;;
+        --clean)    rm -rf build dist __pycache__; exit 0 ;;
         -h|--help)  sed -n '2,17p' build.sh | sed 's/^# \{0,1\}//'; exit 0 ;;
         800x480|1600x960|2400x1440|3200x1920) sizes="$sizes $arg" ;;
         *) echo "unknown size or option: $arg (sizes: $ALL_SIZES)" >&2; exit 2 ;;
