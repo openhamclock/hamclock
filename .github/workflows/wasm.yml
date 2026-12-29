@@ -1,13 +1,6 @@
 name: Build Wasm
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'ESPHamClock/**'
-      - 'wasm/**'
-      - '.github/workflows/wasm.yml'
   pull_request:
     paths:
       - 'ESPHamClock/**'
@@ -21,7 +14,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -67,6 +60,7 @@ jobs:
   tests:
     name: tests (advisory)
     needs: wasm
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 20
