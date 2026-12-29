@@ -36,6 +36,7 @@ That file is installed along with HamClock.
   counting up by 10
 - opens `live.html` in Edge, or Chrome, as an app window with no tabs or address bar. If neither is
   there it uses the usual browser
+- gives that window its own icon. Edge and Chrome only use the page's 16x16 one, which looks blurry on the taskbar
 - adds an icon in the notification area with Open, Settings, the upload and antenna pages below, View Log, Open Log
   Folder and Quit. Closing Settings leaves HamClock running. Windows 11 hides a new icon behind ^, so the first time
   HamClock starts it shows a notification saying where the menu is

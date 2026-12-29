@@ -400,15 +400,42 @@ static BOOL viewAlive (void)
     return (TRUE);
 }
 
-/* call with each visible top level window that belongs to our view: lParam 0 to bring to front, 1 to close
+/* Edge and Chrome only give a window its page's 16x16 icon, stretched, which looks blurry on the taskbar. So give
+ * HamClock's window ours, unless it still has it: they set theirs again whenever the page loads.
  */
-static BOOL CALLBACK eachView (HWND w, LPARAM closing)
+static void setViewIcon (HWND w)
+{
+    static const int types[2] = { ICON_BIG, ICON_SMALL }, metrics[2] = { SM_CXICON, SM_CXSMICON };
+    static HICON icons[2];
+
+    // but not a window that HamClock opened for some other web site
+    wchar_t title[50];
+    if (GetWindowTextW (w, title, 50) == 0 || wcsncmp (title, APP, wcslen(APP)) != 0)
+        return;
+
+    for (int i = 0; i < 2; i++) {
+        DWORD_PTR has;
+        if (!icons[i])
+            icons[i] = (HICON) LoadImageW (inst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, GetSystemMetrics (metrics[i]),
+                                        GetSystemMetrics (metrics[i]), 0);
+        if (icons[i] && SendMessageTimeoutW (w, WM_GETICON, types[i], 0, SMTO_ABORTIFHUNG, 200, &has)
+                                        && (HICON) has != icons[i])
+            SendMessageTimeoutW (w, WM_SETICON, types[i], (LPARAM) icons[i], SMTO_ABORTIFHUNG, 200, &has);
+    }
+}
+
+/* call with each visible top level window that belongs to our view: lParam 0 to bring to front, 1 to close,
+ * 2 to give it our icon
+ */
+static BOOL CALLBACK eachView (HWND w, LPARAM what)
 {
     DWORD pid = 0;
     GetWindowThreadProcessId (w, &pid);
     if (pid != view_pid || !IsWindowVisible (w) || GetWindow (w, GW_OWNER) || GetWindowTextLengthW (w) == 0)
         return (TRUE);
-    if (closing)
+    if (what == 2)
+        setViewIcon (w);
+    else if (what == 1)
         PostMessageW (w, WM_CLOSE, 0, 0);
     else {
         if (IsIconic (w))
@@ -886,7 +913,8 @@ static void check (void)
                 tray (NIM_MODIFY, L"HamClock is still running. Double-click this icon to open it again.");
             }
         }
-    }
+    } else if (view)
+        EnumWindows (eachView, 2);
 }
 
 static LRESULT CALLBACK mainProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
