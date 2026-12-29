@@ -28,6 +28,7 @@ char live_html[] =  R"_raw_html_(
 #endif
         R"_raw_html_(
     </title>
+    <link rel="icon" href="hamclock.ico" />
     
     <style>
 
