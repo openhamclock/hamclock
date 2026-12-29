@@ -1,13 +1,16 @@
 Changes since v4.34:
-- iOS/iPadOS & Apple Watch app
-- Native Windows support
+- iOS/iPadOS & Apple Watch
+- Pebble watch app
+- Windows app
 - Android/Vega/iOS: config resolution
-- Wasm: REST, UDP, rigs, GPS, wake
+- Wasm in-browser app
+- 1-finger pan when zoomed
 - Live Spots: watch any call
 - smooth sat track & path
 - NA TZ grid; Big dialogs
 - hide badges; ONTA region filter
-- Android: host battery
-- lower idle CPU
-- fix NCDXF/SpcWx, clip & DXpeds
+- Android: battery & gear clip fix
+- lower idle CPU; fix NCDXF/DXpeds
+- clearer icon
+- better diag log scrub
 - drop dashboard.html
