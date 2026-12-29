@@ -4,8 +4,9 @@
 
 Turns on Developer Mode, which an unsigned package needs, installs the package file with install_msix_test.ps1,
 starts HamClock from the Start menu entry, checks that it runs from the package and keeps its settings there, that View
-Log opens the log there, that Upload ADIF Log opens its page in the browser and that closing Settings leaves HamClock running, quits it and removes the package. Needs no outside servers. Run test_setup.py first, or on a PC without HamClock: both use
-the same ports."""
+Log opens the log there, that Upload ADIF Log opens its page in the browser, that Settings shows the log as it grows
+and that closing Settings leaves HamClock running, quits it and removes the package. Needs no outside servers. Run
+test_setup.py first, or on a PC without HamClock: both use the same ports."""
 
 import ctypes, os, subprocess, sys, time, xml.etree.ElementTree as ET
 
@@ -106,6 +107,24 @@ def test(backend):
         print('closing Settings leaves HamClock running')
         subprocess.run([launchers[0], '--settings'], check=True, timeout=60)
         wait_for('Settings', lambda: user32.FindWindowW('#32770', 'HamClock Settings'), 30)
+
+        print('Settings shows the log as it grows')
+        user32.GetDlgItem.restype = ctypes.c_void_p
+        user32.GetDlgItem.argtypes = ctypes.c_void_p, ctypes.c_int
+        user32.SendMessageW.restype = ctypes.c_ssize_t
+        user32.SendMessageW.argtypes = ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_void_p
+        box = user32.GetDlgItem(user32.FindWindowW('#32770', 'HamClock Settings'), 1007)          # IDC_LOG
+
+        def shown():
+            text = ctypes.create_unicode_buffer(1 << 20)
+            user32.SendMessageW(box, 0x000D, len(text), text)                                  # WM_GETTEXT
+            return text.value
+        wait_for('the log in Settings', lambda: shown().strip(), 10)
+        # add to the log ourselves: before its Setup is done, as here, HamClock has little to say
+        line = 'a line for the log in Settings, %d' % time.time()
+        with open(os.path.join(local, log), 'a') as f:
+            f.write(line + '\n')
+        wait_for('Settings to show the new line', lambda: line in shown(), 10)
         user32.PostMessageW(user32.FindWindowW('#32770', 'HamClock Settings'), 0x0010, 0, 0)     # WM_CLOSE
         wait_for('Settings to close', lambda: not user32.FindWindowW('#32770', 'HamClock Settings'), 30)
         time.sleep(3)

@@ -19,6 +19,7 @@
 #include <shlwapi.h>
 #include <commctrl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <wchar.h>
 #include "resource.h"
 
@@ -62,6 +63,7 @@ static HANDLE job;                      // holds the engine and anything it star
 static HANDLE engine;                   // the engine itself but only if it could not be put in job
 static ULONGLONG engine_t0;             // when started
 static BOOL engine_ready;               // whether its web page has answered
+static BOOL rest_ready;                 // whether its RESTful port has answered, which is once its Setup is done
 static int rest_port, live_port, ro_port;
 static HANDLE view;                     // process showing our window, NULL if none or not known
 static DWORD view_pid;
@@ -203,7 +205,11 @@ static BOOL ask (int port, const char *page, int ms)
         return (FALSE);
     char req[200], buf[64];
     int n = snprintf (req, sizeof(req), "GET /%s HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n", page);
-    BOOL ok = send (s, req, n, 0) == n && recv (s, buf, sizeof(buf), 0) > 8;
+    BOOL ok = send (s, req, n, 0) == n;
+    int got = 0, r;
+    while (ok && (r = recv (s, buf, sizeof(buf), 0)) > 0)
+        got += r;                                       // all of it, so HamClock doesn't log a broken pipe
+    ok = ok && got > 8;
     closesocket (s);
     return (ok);
 }
@@ -333,7 +339,7 @@ static BOOL startEngine (void)
     }
     CloseHandle (out);
     CloseHandle (in);
-    engine_ready = FALSE;
+    engine_ready = rest_ready = FALSE;
     want_view = TRUE;
     engine_t0 = GetTickCount64();
     if (!ok) {
@@ -360,7 +366,7 @@ static void stopEngine (BOOL nicely)
         CloseHandle (engine);
         engine = NULL;
     }
-    engine_ready = FALSE;
+    engine_ready = rest_ready = FALSE;
 }
 
 /***** window *****/
@@ -537,7 +543,7 @@ static void trayMenu (void)
     AppendMenuW (m, MF_STRING, IDM_OPEN, L"&Open HamClock");
     AppendMenuW (m, MF_STRING, IDM_SETTINGS, L"&Settings...");
     AppendMenuW (m, MF_SEPARATOR, 0, NULL);
-    UINT up = MF_STRING | (engine_ready ? 0 : MF_GRAYED);   // HamClock's own pages, so only once it answers
+    UINT up = MF_STRING | (rest_ready ? 0 : MF_GRAYED);    // HamClock's own pages, on its RESTful port
     AppendMenuW (m, up, IDM_ADIF, L"Upload &ADIF Log...");
     AppendMenuW (m, up, IDM_PARKS, L"Upload &POTA Hunted Parks...");
     AppendMenuW (m, up, IDM_ANTENNAS, L"VOACAP A&ntenna Settings...");
@@ -582,6 +588,110 @@ static void quit (void)
 
 /***** settings window *****/
 
+/***** the log in Settings *****/
+
+#define LOG_SHOW    65536               // how much of the end of the log Settings shows at first, and reads at once
+#define LOG_MAX     524288              // most characters Settings keeps, dropping the oldest
+
+static LONGLONG log_off;                // how much of diagnostic-log.txt Settings has shown
+
+/* add len bytes of UTF-8 lines to the end of the log box. follow the end if the user is there, else leave the
+ * view and any selection where they are
+ */
+static void appendLog (HWND e, const char *s, int len)
+{
+    int wn = MultiByteToWideChar (CP_UTF8, 0, s, len, NULL, 0);
+    wchar_t *t = (wchar_t *) malloc (wn*sizeof(wchar_t)), *out = (wchar_t *) malloc ((2*wn+1)*sizeof(wchar_t));
+    if (!t || !out || wn <= 0) {
+        free (t);
+        free (out);
+        return;
+    }
+    MultiByteToWideChar (CP_UTF8, 0, s, len, t, wn);
+    int k = 0;
+    for (int i = 0; i < wn; i++) {
+        if (t[i] == L'\n' && (i == 0 || t[i-1] != L'\r'))
+            out[k++] = L'\r';                           // what an edit box needs
+        out[k++] = t[i];
+    }
+    out[k] = 0;
+
+    SCROLLINFO si = { sizeof(si), SIF_ALL, 0, 0, 0, 0, 0 };
+    GetScrollInfo (e, SB_VERT, &si);
+    BOOL at_end = si.nPage == 0 || si.nPos + (int)si.nPage > si.nMax;
+    DWORD ss = 0, se = 0;
+    SendMessageW (e, EM_GETSEL, (WPARAM) &ss, (LPARAM) &se);
+    LRESULT top = SendMessageW (e, EM_GETFIRSTVISIBLELINE, 0, 0);
+
+    SendMessageW (e, WM_SETREDRAW, FALSE, 0);
+    int n = GetWindowTextLengthW (e);
+    if (n > LOG_MAX) {
+        LRESULT line = SendMessageW (e, EM_LINEFROMCHAR, n/2, 0);
+        LRESULT cut = SendMessageW (e, EM_LINEINDEX, line+1, 0);
+        if (cut > 0) {
+            SendMessageW (e, EM_SETSEL, 0, cut);
+            SendMessageW (e, EM_REPLACESEL, FALSE, (LPARAM) L"");
+            ss = ss > (DWORD)cut ? ss - (DWORD)cut : 0;
+            se = se > (DWORD)cut ? se - (DWORD)cut : 0;
+            top = top > line+1 ? top - (line+1) : 0;
+            n = GetWindowTextLengthW (e);
+        }
+    }
+    SendMessageW (e, EM_SETSEL, n, n);
+    SendMessageW (e, EM_REPLACESEL, FALSE, (LPARAM) out);
+    if (at_end)
+        SendMessageW (e, EM_SCROLLCARET, 0, 0);
+    else {
+        SendMessageW (e, EM_SETSEL, ss, se);
+        SendMessageW (e, EM_LINESCROLL, 0, top - SendMessageW (e, EM_GETFIRSTVISIBLELINE, 0, 0));
+    }
+    SendMessageW (e, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect (e, NULL, TRUE);
+    free (t);
+    free (out);
+}
+
+/* show what HamClock has added to its log since last time, or, at first, the end of it.
+ * shortcut: a new log is known by being shorter than what was shown, so one that grows past that within half a
+ * second of HamClock starting again is missed; compare file IDs if that turns out to matter
+ */
+static void followLog (HWND w, BOOL first)
+{
+    wchar_t path[MAX_PATH];
+    swprintf (path, MAX_PATH, L"%ls\\data\\diagnostic-log.txt", data_dir);
+    HANDLE h = CreateFileW (path, GENERIC_READ, FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE, NULL,
+                                        OPEN_EXISTING, 0, NULL);  // let HamClock go on writing and renaming it
+    if (h == INVALID_HANDLE_VALUE)
+        return;
+    HWND e = GetDlgItem (w, IDC_LOG);
+    LARGE_INTEGER size, at;
+    GetFileSizeEx (h, &size);
+    if (first)
+        log_off = size.QuadPart > LOG_SHOW ? size.QuadPart - LOG_SHOW : 0;
+    else if (size.QuadPart < log_off) {
+        log_off = 0;                                    // HamClock started again with a new log
+        SetWindowTextW (e, L"");
+    }
+    static char buf[LOG_SHOW];
+    DWORD got = 0;
+    at.QuadPart = log_off;
+    if (size.QuadPart > log_off && SetFilePointerEx (h, at, NULL, FILE_BEGIN)
+                                        && ReadFile (h, buf, sizeof(buf), &got, NULL) && got > 0) {
+        DWORD n = got, start = 0;
+        while (n > 0 && buf[n-1] != '\n')
+            n--;                                        // the rest of the last line is still to come
+        if (n == 0 && got == sizeof(buf))
+            n = got;                                    // a very long line: show it in pieces
+        if (first && log_off > 0)
+            while (start < n && buf[start++] != '\n')
+                ;                                       // begin with a whole line
+        log_off += n;
+        if (n > start)
+            appendLog (e, buf+start, (int)(n-start));
+    }
+    CloseHandle (h);
+}
+
 static INT_PTR CALLBACK settingsProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
     (void)lp;
@@ -613,13 +723,30 @@ static INT_PTR CALLBACK settingsProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
                 SetDlgItemTextW (w, IDC_LAN, t);
             }
         }
+        {
+            // the log in a fixed width font the same size as the rest
+            static HFONT log_font;
+            LOGFONTW lf;
+            HFONT df = (HFONT) SendMessageW (w, WM_GETFONT, 0, 0);
+            if (!log_font && df && GetObjectW (df, sizeof(lf), &lf)) {
+                wcscpy (lf.lfFaceName, L"Consolas");
+                log_font = CreateFontIndirectW (&lf);
+            }
+            if (log_font)
+                SendDlgItemMessageW (w, IDC_LOG, WM_SETFONT, (WPARAM) log_font, FALSE);
+            SendDlgItemMessageW (w, IDC_LOG, EM_SETLIMITTEXT, 0, 0);
+            followLog (w, TRUE);
+            SetTimer (w, 2, 500, NULL);
+        }
         SetForegroundWindow (w);
         if (!job)
             SetTimer (w, 1, 300, NULL);                 // check() is not running yet so listen here
         return (TRUE);
 
     case WM_TIMER:
-        if (WaitForSingleObject (asks[ASK_QUIT], 0) == WAIT_OBJECT_0)
+        if (wp == 2)
+            followLog (w, FALSE);
+        else if (WaitForSingleObject (asks[ASK_QUIT], 0) == WAIT_OBJECT_0)
             EndDialog (w, 0);
         else if (WaitForMultipleObjects (2, asks, FALSE, 0) != WAIT_TIMEOUT)
             SetForegroundWindow (w);
@@ -732,6 +859,10 @@ static void check (void)
             return;
         }
     }
+
+    // HamClock opens its RESTful port once its Setup is done: until then nothing listens, so this costs nothing
+    if (job && engine_ready && !rest_ready)
+        rest_ready = ask (rest_port, "get_time.txt", 200);
 
     // show it, but do not cover Settings
     if (want_view && engine_ready && !settings_w) {
