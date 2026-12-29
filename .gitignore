@@ -14,3 +14,6 @@ tmp/
 
 # Local editor settings
 .vscode/
+
+# Python
+__pycache__/
