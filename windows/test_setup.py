@@ -181,8 +181,8 @@ def view_pid():
     return pid.value
 
 
-def close_view():
-    """Close HamClock's window as its X does. Return how many there were"""
+def view_windows():
+    """HamClock's windows, there should be just one"""
     user32, pid, found = ctypes.WinDLL('user32'), view_pid(), []
 
     @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
@@ -194,9 +194,38 @@ def close_view():
             found.append(window)
         return True
     user32.EnumWindows(each, None)
+    return found
+
+
+def close_view():
+    """Close HamClock's window as its X does. Return how many there were"""
+    found = view_windows()
     for window in found:
-        user32.PostMessageW(ctypes.c_void_p(window), 0x10, 0, 0)        # WM_CLOSE
+        ctypes.WinDLL('user32').PostMessageW(ctypes.c_void_p(window), 0x10, 0, 0)       # WM_CLOSE
     return len(found)
+
+
+def picture(icon):
+    """The pixels of a Windows icon, None if there isn't one"""
+    class IconInfo(ctypes.Structure):
+        _fields_ = [('is_icon', ctypes.c_int), ('x', ctypes.c_ulong), ('y', ctypes.c_ulong),
+                    ('mask', ctypes.c_void_p), ('color', ctypes.c_void_p)]
+    info, bits = IconInfo(), ctypes.create_string_buffer(256 * 256 * 4)
+    if not icon or not ctypes.WinDLL('user32').GetIconInfo(ctypes.c_void_p(icon), ctypes.byref(info)):
+        return None
+    size = ctypes.WinDLL('gdi32').GetBitmapBits(ctypes.c_void_p(info.color), len(bits), bits)
+    return bits.raw[:size]
+
+
+def has_our_icon():
+    """Whether HamClock's window has the large icon in HamClock.exe, which the taskbar uses, not one Edge made from
+    the page's 16x16 icon"""
+    user32, ours = ctypes.WinDLL('user32'), ctypes.c_void_p()
+    user32.SendMessageW.restype = ctypes.c_void_p
+    ctypes.WinDLL('shell32').ExtractIconExW(EXE, 0, ctypes.byref(ours), None, 1)
+    assert picture(ours.value), 'HamClock.exe has no icon'
+    return [picture(user32.SendMessageW(ctypes.c_void_p(window), 0x7f, 1, None))        # WM_GETICON, ICON_BIG
+            for window in view_windows()] == [picture(ours.value)]
 
 
 def test_window(backend):
@@ -213,6 +242,7 @@ def test_window(backend):
     time.sleep(10)
     assert first.poll() is None
     assert b'hamclock-web.exe' in subprocess.check_output(['tasklist', '/fi', 'imagename eq hamclock-web.exe'])
+    wait_for('its own icon on the window', has_our_icon, 20)
     assert close_view() == 1, 'not just one window'
     assert first.wait(20) == 0 and not live(8081), 'still running after its window closed'
 
