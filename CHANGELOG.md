@@ -6,6 +6,8 @@
 - add Pebble watch app (6 screens, reorderable cards, pass cycling) and PebbleOS complication plugin (Space Weather, Next Pass)
 - add WebAssembly browser build (`wasm/`) with launcher, user guide PDF, REST API, local relay (`rigctld`, `rotctld`, `flrig`, `gpsd`), UDP spots, and VOACAP maps
 - disable automatic fatal-error diagnostics upload (`NO_POST_DIAGS`)
+- scrub diagnostic log more thoroughly
+- updated HamClock app icon across platforms
 - allow one-finger pan when zoomed across live web, Android, iOS, Windows, and Wasm
 - add user-selectable display resolutions (`1600x960`, `2400x1440`, `3200x1920`) for Android, Vega, and iOS
 - default Docker and Wasm builds to Computer NTP (keeping Built-in NTP selections across restarts)

@@ -11,4 +11,6 @@ Changes since v4.34:
 - hide badges; ONTA region filter
 - Android: battery & gear clip fix
 - lower idle CPU; fix NCDXF/DXpeds
+- clearer icon
+- better diag log scrub
 - drop dashboard.html
