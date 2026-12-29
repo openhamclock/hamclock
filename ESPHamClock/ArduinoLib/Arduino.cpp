@@ -315,20 +315,17 @@ static void logSys()
         printf ("ENV:\n");
         // only log allowlisted env vars so shared/uploaded logs don't leak tokens or unrelated apps
         static const char *const env_allow[] = {
+            "DISPLAY=",
             "HAMCLOCK_",
+            "HC_",
             "HOME=",
             "LANG=",
             "PATH=",
             "TEMP=",
             "TMP=",
             "TZ=",
-        #if defined(_IS_LINUX)
-            "DISPLAY=",
             "WAYLAND_DISPLAY=",
             "XDG_SESSION_TYPE=",
-        #elif defined(_IS_WASM)
-            "HC_",
-        #endif
         };
         for (int i = 0; i < n_env; i++) {
             for (const char *a : env_allow) {
