@@ -313,18 +313,30 @@ static void logSys()
             env_sort[i] = environ[i];
         qsort (env_sort, n_env, sizeof(char*), qsStrcmp);
         printf ("ENV:\n");
-        for (int i = 0; i < n_env; i++) {
-        #if defined(_IS_WINDOWS)
-            // Windows' environment is mostly the user's names and other programs' folders, which HamClock doesn't
-            // use and people share their logs: show only what HamClock does use
-            static const char *used[] = {"HOME=", "LANG=", "PATH=", "TEMP=", "TMP=", "TZ="};
-            bool show = false;
-            for (const char *u : used)
-                show = show || strncmp (env_sort[i], u, strlen(u)) == 0;
-            if (!show)
-                continue;
+        // only log allowlisted env vars so shared/uploaded logs don't leak tokens or unrelated apps
+        static const char *const env_allow[] = {
+            "HAMCLOCK_",
+            "HOME=",
+            "LANG=",
+            "PATH=",
+            "TEMP=",
+            "TMP=",
+            "TZ=",
+        #if defined(_IS_LINUX)
+            "DISPLAY=",
+            "WAYLAND_DISPLAY=",
+            "XDG_SESSION_TYPE=",
+        #elif defined(_IS_WASM)
+            "HC_",
         #endif
-            printf ("  %s\n", env_sort[i]);
+        };
+        for (int i = 0; i < n_env; i++) {
+            for (const char *a : env_allow) {
+                if (strncmp (env_sort[i], a, strlen(a)) == 0) {
+                    printf ("  %s\n", env_sort[i]);
+                    break;
+                }
+            }
         }
         free (env_sort);
 
