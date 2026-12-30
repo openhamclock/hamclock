@@ -74,10 +74,16 @@ enum HamClockServer {
     // shortcut: always the default server, the iPhone's Backend Server setting is ignored, because watchOS
     // wants HTTPS and other servers may not have it. Change it if someone needs their own server here.
     private static let pages = URL(string: "https://ohb.hamclock.app/ham/HamClock/")!
+    private static let userAgent: String = {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        return version.map { "HamClock-watchos/\($0)" } ?? "HamClock-watchos"
+    }()
 
     static func text(_ page: String) async throws -> String {
         guard let url = URL(string: page, relativeTo: pages) else { throw URLError(.badURL) }
-        let (data, response) = try await URLSession.shared.data(from: url)
+        var request = URLRequest(url: url)
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return String(decoding: data, as: UTF8.self)
     }

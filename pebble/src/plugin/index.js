@@ -32,9 +32,12 @@ function serverCandidates(raw) {
     return ['https://' + s, 'http://' + s];
 }
 
+// shortcut: no require() in standalone plugin bundle, so no package.json version here; inject in build if version is needed.
+var USER_AGENT = 'HamClock-pebble';
+
 function getUrl(url, done) {
     if (typeof fetch !== 'function') return done(null);
-    fetch(url).then(function (res) {
+    fetch(url, { headers: { 'User-Agent': USER_AGENT } }).then(function (res) {
         return res.ok ? res.text() : null;
     }).then(done, function () {
         done(null);

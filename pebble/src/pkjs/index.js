@@ -65,6 +65,8 @@ function sendOrder() {
 
 // ---- downloads
 
+var USER_AGENT = 'HamClock-pebble/' + require('../../package.json').version;
+
 function getUrl(url, done) {
     var xhr = new XMLHttpRequest(), finished = false;
     var finish = function (text) { if (!finished) { finished = true; done(text); } };
@@ -72,6 +74,7 @@ function getUrl(url, done) {
     xhr.onerror = function () { finish(null); };
     setTimeout(function () { finish(null); }, 20000);
     xhr.open('GET', url);
+    xhr.setRequestHeader('User-Agent', USER_AGENT);
     xhr.send();
 }
 
