@@ -12,8 +12,10 @@ function loadPlugin(fixtures, storage = {}) {
         getItem: (k) => (store.has(k) ? store.get(k) : null),
         setItem: (k, v) => store.set(k, String(v)),
     };
+    const headers = [];
     // Omit XMLHttpRequest to match PebbleOS plugin runtime, which forbids it in favor of fetch().
-    const fetch = async (url) => {
+    const fetch = async (url, init) => {
+        headers.push(init && init.headers);
         const key = Object.keys(fixtures).find((k) => url.endsWith(k));
         return key
             ? { ok: true, status: 200, text: async () => fixtures[key] }
@@ -30,10 +32,15 @@ function loadPlugin(fixtures, storage = {}) {
         Date,
         Math,
     };
-    const code = fs.readFileSync(new URL('../src/plugin/index.js', import.meta.url), 'utf8');
+    const hcVersion = fs.readFileSync(new URL('../../ESPHamClock/version.cpp', import.meta.url), 'utf8')
+        .match(/hc_version = "([^"]+)"/)[1];
+    const code = fs.readFileSync(new URL('../src/plugin/index.js', import.meta.url), 'utf8')
+        .replace('__HC_VERSION__', hcVersion);
     vm.runInNewContext(code, sandbox);
     const query = (request) => new Promise((resolve) => handler(request, { data: resolve }));
     query.store = store;
+    query.headers = headers;
+    query.hcVersion = hcVersion;
     return query;
 }
 
@@ -60,6 +67,11 @@ test('plugin serves spacewx/current reading', async () => {
     assert.equal(p.xray.shortText.text, 'C2.4');
     assert.equal(p.storms.shortText.text, 'R1 S0 G2');
     assert.ok(query.store.has('spacewx_cache'));
+    assert.ok(query.headers.length > 0);
+    const id = query.store.get('install_id');
+    assert.ok(Number(id) >= 1 && Number(id) < 0xFFFFFFFF);
+    const uaRe = new RegExp(`^HamClock-pebble/${query.hcVersion} \\(id ${id} up \\d+\\) crc 1$`);
+    assert.ok(query.headers.every((h) => h && uaRe.test(h['User-Agent'])));
 });
 
 test('plugin serves satellites/satellites reading with cold orbits cache', async () => {

@@ -32,9 +32,27 @@ function serverCandidates(raw) {
     return ['https://' + s, 'http://' + s];
 }
 
+// Replaced at build time from ESPHamClock/version.cpp (see pebble/wscript).
+var HC_VERSION = '__HC_VERSION__';
+var STARTED_AT = Date.now();
+
+function installId() {
+    var id = Number(localStorage.getItem('install_id'));
+    if (!id || id < 1 || id >= 0xFFFFFFFF || Math.floor(id) !== id) {
+        id = Math.floor(Math.random() * 0xFFFFFFFE) + 1;
+        localStorage.setItem('install_id', String(id));
+    }
+    return id;
+}
+
+function userAgent() {
+    var up = Math.max(0, Math.floor((Date.now() - STARTED_AT) / 1000));
+    return 'HamClock-pebble/' + HC_VERSION + ' (id ' + installId() + ' up ' + up + ') crc 1';
+}
+
 function getUrl(url, done) {
     if (typeof fetch !== 'function') return done(null);
-    fetch(url).then(function (res) {
+    fetch(url, { headers: { 'User-Agent': userAgent() } }).then(function (res) {
         return res.ok ? res.text() : null;
     }).then(done, function () {
         done(null);
