@@ -25,16 +25,6 @@ Bug reports and pull requests are welcome on GitHub at
 
 For instructions on building local images, setting up SSH signing keys, and triggering releases via GitHub Actions, see [RELEASE.md](RELEASE.md).
 
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-
-We are applying for this for HamClock for Windows. Until it is approved, the Windows installer is not signed.
-
-* Committers and reviewers: [komacke](https://github.com/komacke), [wasatch-dev](https://github.com/wasatch-dev)
-* Approvers: [komacke](https://github.com/komacke), [wasatch-dev](https://github.com/wasatch-dev)
-* Privacy policy: [HamClock for Windows](privacy-policy.md#windows-app), including the other services it can contact
-
 ## Related
 
 * [HamClock Standards](https://github.com/openhamclock/hamclock-standards) - specifications source
