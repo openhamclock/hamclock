@@ -33,8 +33,9 @@ If Windows asks whether HamClock may use the network, choose Allow if you
 want other devices to show it. HamClock works on this PC either way.
 
 To update, just run a newer installer. Your HamClock setup is kept.
-To remove it, use Settings > Apps > Installed apps in Windows. That keeps
-your HamClock setup: to remove it too, delete %LOCALAPPDATA%\HamClock
+To remove it, use Settings > Apps > Installed apps in Windows. If you used
+the installer, that keeps your HamClock setup: to remove it too, delete
+%LOCALAPPDATA%\HamClock. The Microsoft Store app's setup goes with it.
 
 Your HamClock setup and logs are in %LOCALAPPDATA%\HamClock\data
   eeprom                     your setup
