@@ -73,24 +73,33 @@ struct WatchSettings: Equatable {
 enum HamClockServer {
     // shortcut: always the default server, the iPhone's Backend Server setting is ignored, because watchOS
     // wants HTTPS and other servers may not have it. Change it if someone needs their own server here.
+    private static let pages = URL(string: "https://ohb.hamclock.app/ham/HamClock/")!
     // Set from ESPHamClock/version.cpp via HC_VERSION build setting (see ios/project.yml).
     private static let hcVersion = Bundle.main.infoDictionary?["HCVersion"] as? String ?? "dev"
-    private static let pages = URL(string: "https://ohb.hamclock.app/ham/HamClock/")!
     private static let startedAt = Date()
+#if os(watchOS)
     private static let installId: UInt32 = {
         let key = "watch_install_id"
-        if let saved = (UserDefaults.standard.object(forKey: key) as? NSNumber)?.uint32Value,
+        // Share the app group with the widget extension so one watch counts as one install.
+        let defaults = UserDefaults(
+            suiteName: Bundle.main.object(forInfoDictionaryKey: "HCAppGroup") as? String) ?? .standard
+        if let saved = (defaults.object(forKey: key) as? NSNumber)?.uint32Value,
            saved > 0, saved < UInt32.max {
             return saved
         }
         let id = UInt32.random(in: 1..<UInt32.max)
-        UserDefaults.standard.set(NSNumber(value: id), forKey: key)
+        defaults.set(NSNumber(value: id), forKey: key)
         return id
     }()
+#endif
 
     private static func userAgent() -> String {
         let up = Int(max(0, Date().timeIntervalSince(startedAt)))
+#if os(watchOS)
         return "HamClock-watchos/\(hcVersion) (id \(installId) up \(up)) crc 1"
+#else
+        return "HamClock-ios/\(hcVersion) (up \(up)) crc 1"
+#endif
     }
 
     static func text(_ page: String) async throws -> String {

@@ -89,7 +89,6 @@ jobs:
             -project ios/HamClock.xcodeproj -scheme HamClockWatch \
             -configuration Release -destination 'generic/platform=watchOS Simulator' \
             -derivedDataPath simwatch ARCHS="$(uname -m)" CODE_SIGN_IDENTITY=- \
-            HC_VERSION="$(sed -n 's/.*hc_version = "\([^"]*\)".*/\1/p' ESPHamClock/version.cpp)" \
             > watch.log 2>&1 || { grep -E "error:|error " watch.log; tail -n 30 watch.log; exit 1; }
           app=simwatch/Build/Products/Release-watchsimulator/HamClockWatch.app
           id="$HC_BUNDLE_ID.watchkitapp"
@@ -245,7 +244,6 @@ jobs:
           echo "MARKETING_VERSION=$MKT BUILD_NUMBER=$BUILD (hc_version=$HC_TAG)"
           echo "marketing=$MKT" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
-          echo "hc_version=$HC_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Check build settings
         run: |
@@ -287,7 +285,6 @@ jobs:
             -archivePath "$RUNNER_TEMP/HamClock.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             MARKETING_VERSION="${{ steps.ver.outputs.marketing }}" \
-            HC_VERSION="${{ steps.ver.outputs.hc_version }}" \
             CURRENT_PROJECT_VERSION="${{ steps.ver.outputs.build }}" \
             2>&1 | tee archive.log | grep -E "error:|BUILD|ARCHIVE|\*\*" | tail -n 100
           # The export keeps the entitlements it finds signed in, and the watch app and its complication share

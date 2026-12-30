@@ -63,6 +63,18 @@ targetTemplates:
         HEADER_SEARCH_PATHS:
           - $(SRCROOT)/HamClock/Engine
           - $(SRCROOT)/../vega/hcengine/kepler/engine
+    postBuildScripts:
+      - name: Stamp HCVersion from ESPHamClock/version.cpp
+        inputFiles:
+          - $(SRCROOT)/../ESPHamClock/version.cpp
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/hc_version.stamp
+        script: |
+          ver=$(sed -n 's/.*hc_version = "\([^"]*\)".*/\1/p' "$SRCROOT/../ESPHamClock/version.cpp")
+          [ -n "$ver" ] || { echo "error: hc_version not found in ESPHamClock/version.cpp" >&2; exit 1; }
+          plutil -replace HCVersion -string "$ver" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"
+          touch "$DERIVED_FILE_DIR/hc_version.stamp"
           - $(SRCROOT)/../ESPHamClock
           - $(SRCROOT)/../ESPHamClock/ArduinoLib
           - $(SRCROOT)/../ESPHamClock/wsServer/include
@@ -172,6 +184,18 @@ targets:
         HEADER_SEARCH_PATHS:
           - $(SRCROOT)/HamClock/Engine
           - $(SRCROOT)/../vega/hcengine/kepler/engine
+    postBuildScripts:
+      - name: Stamp HCVersion from ESPHamClock/version.cpp
+        inputFiles:
+          - $(SRCROOT)/../ESPHamClock/version.cpp
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/hc_version.stamp
+        script: |
+          ver=$(sed -n 's/.*hc_version = "\([^"]*\)".*/\1/p' "$SRCROOT/../ESPHamClock/version.cpp")
+          [ -n "$ver" ] || { echo "error: hc_version not found in ESPHamClock/version.cpp" >&2; exit 1; }
+          plutil -replace HCVersion -string "$ver" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"
+          touch "$DERIVED_FILE_DIR/hc_version.stamp"
 
   HamClockWatch:
     type: application
@@ -194,7 +218,6 @@ targets:
         WKRunsIndependentlyOfCompanionApp: true
         ITSAppUsesNonExemptEncryption: false
         HCAppGroup: group.${HC_BUNDLE_ID}
-        HCVersion: $(HC_VERSION)
         NSLocationWhenInUseUsageDescription: >-
           HamClock uses your location to find when satellites pass over you. Live Spots sends your grid
           square to HamClock's data server.
@@ -209,6 +232,18 @@ targets:
         CODE_SIGN_STYLE: Automatic
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_OBJC_BRIDGING_HEADER: Watch/Shared/HamClockWatch-Bridging-Header.h
+    postBuildScripts:
+      - name: Stamp HCVersion from ESPHamClock/version.cpp
+        inputFiles:
+          - $(SRCROOT)/../ESPHamClock/version.cpp
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/hc_version.stamp
+        script: |
+          ver=$(sed -n 's/.*hc_version = "\([^"]*\)".*/\1/p' "$SRCROOT/../ESPHamClock/version.cpp")
+          [ -n "$ver" ] || { echo "error: hc_version not found in ESPHamClock/version.cpp" >&2; exit 1; }
+          plutil -replace HCVersion -string "$ver" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"
+          touch "$DERIVED_FILE_DIR/hc_version.stamp"
 
   # the next pass on the watch face
   HamClockWatchWidgets:
@@ -225,7 +260,6 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         HCAppGroup: group.${HC_BUNDLE_ID}
-        HCVersion: $(HC_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
@@ -238,6 +272,18 @@ targets:
         DEVELOPMENT_TEAM: ${HC_TEAM_ID}
         CODE_SIGN_STYLE: Automatic
         SWIFT_OBJC_BRIDGING_HEADER: Watch/Shared/HamClockWatch-Bridging-Header.h
+    postBuildScripts:
+      - name: Stamp HCVersion from ESPHamClock/version.cpp
+        inputFiles:
+          - $(SRCROOT)/../ESPHamClock/version.cpp
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/hc_version.stamp
+        script: |
+          ver=$(sed -n 's/.*hc_version = "\([^"]*\)".*/\1/p' "$SRCROOT/../ESPHamClock/version.cpp")
+          [ -n "$ver" ] || { echo "error: hc_version not found in ESPHamClock/version.cpp" >&2; exit 1; }
+          plutil -replace HCVersion -string "$ver" "$TARGET_BUILD_DIR/$INFOPLIST_PATH"
+          touch "$DERIVED_FILE_DIR/hc_version.stamp"
 
 schemes:
   HamClock:

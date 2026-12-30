@@ -4,9 +4,41 @@
 # Feel free to customize this to your needs.
 #
 import os.path
+import re
+import zipfile
 
 top = '.'
 out = 'build'
+
+
+def _read_hc_version():
+    path = os.path.join(top, '..', 'ESPHamClock', 'version.cpp')
+    with open(path, 'r', encoding='utf-8') as f:
+        m = re.search(r'hc_version\s*=\s*"([^"]+)"', f.read())
+    if not m:
+        raise RuntimeError('hc_version not found in {}'.format(path))
+    return m.group(1)
+
+
+def _inject_hc_version(ctx):
+    pbw = os.path.join(out, 'pebble.pbw')
+    if not os.path.exists(pbw):
+        return
+    ver = _read_hc_version().encode('utf-8')
+    needle = b'__HC_VERSION__'
+    tmp = pbw + '.tmp'
+    replaced = 0
+    with zipfile.ZipFile(pbw, 'r') as zin, zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as zout:
+        for info in zin.infolist():
+            data = zin.read(info.filename)
+            if info.filename.endswith('.js') and needle in data:
+                replaced += data.count(needle)
+                data = data.replace(needle, ver)
+            zout.writestr(info, data)
+    os.replace(tmp, pbw)
+    if replaced == 0:
+        raise RuntimeError('__HC_VERSION__ not found in any .js entry inside {}'.format(pbw))
+    ctx.msg('Injected hc_version', ver.decode('utf-8'))
 
 
 def options(ctx):
@@ -59,3 +91,4 @@ def build(ctx):
             for task in getattr(tg, 'tasks', ()):
                 if task.__class__.__name__ == 'merge_js':
                     task.dep_nodes.append(pkg)
+    ctx.add_post_fun(_inject_hc_version)

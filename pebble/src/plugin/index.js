@@ -32,7 +32,7 @@ function serverCandidates(raw) {
     return ['https://' + s, 'http://' + s];
 }
 
-// Replaced at build time from ESPHamClock/version.cpp (see .github/workflows/pebble.yml).
+// Replaced at build time from ESPHamClock/version.cpp (see pebble/wscript).
 var HC_VERSION = '__HC_VERSION__';
 var STARTED_AT = Date.now();
 
