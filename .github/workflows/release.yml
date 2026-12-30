@@ -634,7 +634,9 @@ jobs:
 
       # Upload the signed .aab to Google Play console
       - name: Upload to Google Play
+        id: play_upload
         if: ${{ github.event.inputs.push_play_store == 'true' }}
+        continue-on-error: true
         uses: r0adkll/upload-google-play@v1
         env:
           NODE_OPTIONS: --no-deprecation
@@ -651,7 +653,9 @@ jobs:
 
       # Upload the signed .apk, Vega .vpkg, and release notes to Amazon Appstore
       - name: Upload to Amazon Appstore
+        id: amazon_upload
         if: ${{ github.event.inputs.push_amazon_appstore == 'true' }}
+        continue-on-error: true
         run: |
           AMAZON_SUBMIT="${{ github.event.inputs.amazon_submit_for_review || inputs.amazon_submit_for_review || 'false' }}"
           TAG="${{ github.event.inputs.tag_name }}"
@@ -687,6 +691,12 @@ jobs:
             --apk "dist/org.openhamclock*.apk" \
             --notes-file "dist/whatsnew/whatsnew-en-US" \
             "${EXTRA_ARGS[@]}"
+
+      - name: Warn if a store upload failed
+        if: ${{ steps.play_upload.outcome == 'failure' || steps.amazon_upload.outcome == 'failure' }}
+        run: |
+          [ "${{ steps.play_upload.outcome }}" = "failure" ] && echo "::warning::Google Play upload failed — upload manually from the release assets." || true
+          [ "${{ steps.amazon_upload.outcome }}" = "failure" ] && echo "::warning::Amazon Appstore upload failed — upload manually from the release assets." || true
 
   # Upload the archived iOS / Apple Watch build to TestFlight last. A failure logs a warning
   # and does not abort the release workflow.
