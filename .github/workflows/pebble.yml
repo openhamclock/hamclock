@@ -70,6 +70,7 @@ jobs:
             exit 1
           fi
           jq --arg v "$VER" '.version = $v' pebble/package.json > package.json.tmp && mv package.json.tmp pebble/package.json
+          sed -i "s/^var APP_VERSION = '.*';$/var APP_VERSION = '$VER';/" pebble/src/plugin/index.js
           echo "Pebble app version $VER"
 
       - name: Build for all six watches

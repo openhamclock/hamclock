@@ -74,15 +74,29 @@ enum HamClockServer {
     // shortcut: always the default server, the iPhone's Backend Server setting is ignored, because watchOS
     // wants HTTPS and other servers may not have it. Change it if someone needs their own server here.
     private static let pages = URL(string: "https://ohb.hamclock.app/ham/HamClock/")!
-    private static let userAgent: String = {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-        return version.map { "HamClock-watchos/\($0)" } ?? "HamClock-watchos"
+    private static let startedAt = Date()
+    private static let installId: UInt32 = {
+        let key = "watch_install_id"
+        if let saved = (UserDefaults.standard.object(forKey: key) as? NSNumber)?.uint32Value,
+           saved > 0, saved < UInt32.max {
+            return saved
+        }
+        let id = UInt32.random(in: 1..<UInt32.max)
+        UserDefaults.standard.set(NSNumber(value: id), forKey: key)
+        return id
     }()
+
+    private static func userAgent() -> String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        let base = version.map { "HamClock-watchos/\($0)" } ?? "HamClock-watchos"
+        let up = Int(max(0, Date().timeIntervalSince(startedAt)))
+        return "\(base) (id \(installId) up \(up)) crc 1"
+    }
 
     static func text(_ page: String) async throws -> String {
         guard let url = URL(string: page, relativeTo: pages) else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(userAgent(), forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return String(decoding: data, as: UTF8.self)

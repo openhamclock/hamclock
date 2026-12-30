@@ -64,7 +64,10 @@ test('plugin serves spacewx/current reading', async () => {
     assert.equal(p.storms.shortText.text, 'R1 S0 G2');
     assert.ok(query.store.has('spacewx_cache'));
     assert.ok(query.headers.length > 0);
-    assert.ok(query.headers.every((h) => h && h['User-Agent'] === 'HamClock-pebble'));
+    const id = query.store.get('install_id');
+    assert.ok(Number(id) >= 1 && Number(id) < 0xFFFFFFFF);
+    const uaRe = new RegExp(`^HamClock-pebble/\\S+ \\(id ${id} up \\d+\\) crc 1$`);
+    assert.ok(query.headers.every((h) => h && uaRe.test(h['User-Agent'])));
 });
 
 test('plugin serves satellites/satellites reading with cold orbits cache', async () => {
