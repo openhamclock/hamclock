@@ -98,6 +98,10 @@ Section "HamClock"
     CreateDirectory "$SMPROGRAMS\HamClock"
     CreateShortcut "$SMPROGRAMS\HamClock\HamClock.lnk" "$INSTDIR\HamClock.exe"
     CreateShortcut "$SMPROGRAMS\HamClock\HamClock Settings.lnk" "$INSTDIR\HamClock.exe" "--settings"
+    ; refresh Explorer's icon cache on upgrade without restarting explorer.exe
+    System::Call 'shell32::SHChangeNotify(i 0x2000, i 5, w "$INSTDIR\HamClock.exe", p 0)'
+    System::Call 'shell32::SHChangeNotify(i 0x2000, i 5, w "$DESKTOP\HamClock.lnk", p 0)'
+    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 
     WriteUninstaller "$INSTDIR\uninstall.exe"
     WriteRegStr HKCU "${UNKEY}" "DisplayName" "HamClock"
