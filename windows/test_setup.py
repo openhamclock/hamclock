@@ -1,12 +1,12 @@
-"""Check an installer made by build.sh, on Windows:
+"""Check an installer made by build_msi.ps1, on Windows:
 
-    python windows\\test_setup.py windows\\dist\\HamClock-Setup.exe
+    python windows\\test_setup.py windows\\dist\\HamClock-Setup.msi [another build of it, to update to]
 
 Installs it, runs HamClock at every size, checks its links to other programs with stand-ins for them, starts and quits
 HamClock.exe, installs again over a running copy, then uninstalls. Needs no outside servers. Won't run if HamClock is
 already on this PC, because it would remove it."""
 
-import ctypes, os, re, shutil, socket, struct, subprocess, sys, time
+import ctypes, os, re, shutil, socket, struct, subprocess, sys, time, winreg
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STANDINS = os.path.join(REPO, 'wasm', 'test')                       # its tests work with any HamClock
@@ -17,6 +17,7 @@ from hctest import HamClock, HCError                                # noqa: E402
 from udpspots import wsjtx_status                                   # noqa: E402
 
 SETUP = os.path.abspath(sys.argv[1])
+UPDATE = os.path.abspath(sys.argv[-1])
 APP = os.path.join(os.environ['LOCALAPPDATA'], 'Programs', 'HamClock')
 DATA = os.path.join(os.environ['LOCALAPPDATA'], 'HamClock')         # settings and logs
 BIN = os.path.join(APP, 'engine', 'usr', 'bin')
@@ -24,11 +25,26 @@ EXE = os.path.join(APP, 'HamClock.exe')
 ENV = dict(os.environ, PATH=BIN + ';' + os.path.join(os.environ['SystemRoot'], 'System32'))     # as HamClock.exe does
 ICON = os.path.join(os.environ['USERPROFILE'], 'Desktop', 'HamClock.lnk')
 SIZES = (800, 480), (1600, 960), (2400, 1440), (3200, 1920)
+RUN_KEY = r'Software\Microsoft\Windows\CurrentVersion\Run'          # what starts at sign-in
+OLD_KEY = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\HamClock'  # from HamClock-Setup.exe, up to 4.35b03
 started = []                                                        # to stop if something goes wrong
 
 
 def run(*cmd):
     subprocess.run(cmd, check=True, timeout=300)
+
+
+def msi(what, path):
+    run('msiexec', what, path, '/qn', '/l*v', 'msi%s.log' % what.replace('/', '-'))
+
+
+def reg_value(key, name):
+    """A registry value of this user, None if it isn't there"""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            return winreg.QueryValueEx(k, name)[0]
+    except FileNotFoundError:
+        return None
 
 
 def start(*cmd, **how):
@@ -257,9 +273,17 @@ def test_window(backend):
 
 
 def test(backend, version):
-    print('install')
-    run(SETUP, '/S')
+    print('install, where HamClock-Setup.exe did before')
+    os.makedirs(APP)
+    for name in 'uninstall.exe', 'README.txt':
+        with open(os.path.join(APP, name), 'w') as f:
+            f.write('old')
+    winreg.SetValue(winreg.HKEY_CURRENT_USER, OLD_KEY, winreg.REG_SZ, 'old')
+    msi('/i', SETUP)
     assert os.path.exists(ICON)
+    assert not os.path.exists(os.path.join(APP, 'uninstall.exe')), 'the old uninstaller is still there'
+    assert reg_value(OLD_KEY, '') is None, 'the old one is still in Installed apps'
+    assert version in read(os.path.join(APP, 'README.txt')), 'an old file was not replaced'
 
     # some panes run curl, which comes with Windows, by way of the sh that comes with HamClock
     curl = subprocess.run([os.path.join(BIN, 'sh.exe'), '-c', 'exec /bin/sh -c "curl --version"'], env=ENV,
@@ -294,15 +318,19 @@ def test(backend, version):
     run(EXE, '--quit')
     assert first.wait(20) == 0 and not live(8081)
 
-    print('install over a running copy')
+    print('update a running copy that starts at sign-in')
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+        winreg.SetValueEx(k, 'HamClock', 0, winreg.REG_SZ, '"%s"' % EXE)
     first = start(EXE)
     wait_for('Live Web', lambda: live(8081))
-    run(SETUP, '/S')
+    msi('/i', UPDATE)
     assert first.wait(20) == 0 and not live(8081)
+    assert os.path.exists(EXE) and reg_value(RUN_KEY, 'HamClock'), 'updating lost the program or starting at sign-in'
 
     print('uninstall')
-    run(os.path.join(APP, 'uninstall.exe'), '/S')           # returns early, a copy of it does the work
-    wait_for('uninstall', lambda: not os.path.exists(APP))
+    msi('/x', UPDATE)
+    assert not os.path.exists(APP), 'something was left in ' + APP
+    assert not reg_value(RUN_KEY, 'HamClock'), 'it would still start at sign-in'
     assert not os.path.exists(ICON), 'the desktop icon is still there'
     assert os.path.exists(os.path.join(DATA, 'HamClock.ini')), 'settings were not kept'
 

@@ -8,6 +8,7 @@
  *   HamClock.exe              start, or show the window if already running
  *   HamClock.exe --settings   same but open Settings
  *   HamClock.exe --quit       stop the one that is running, if any, and wait for it (used by the installer)
+ *   HamClock.exe --uninstall  same, and no longer start at sign-in (used by the installer)
  */
 
 #include <winsock2.h>
@@ -994,8 +995,12 @@ int WINAPI wWinMain (HINSTANCE h, HINSTANCE prev, LPWSTR args, int show)
 {
     (void)prev; (void)show;
     inst = h;
-    BOOL want_quit = wcsstr (args, L"--quit") != NULL;
+    BOOL uninstall = wcsstr (args, L"--uninstall") != NULL;
+    BOOL want_quit = uninstall || wcsstr (args, L"--quit") != NULL;
     BOOL want_settings = wcsstr (args, L"--settings") != NULL;
+
+    if (uninstall)
+        setAutostart (FALSE);
 
     // pass request along if already running
     for (int i = 0; i < N_ASK; i++)

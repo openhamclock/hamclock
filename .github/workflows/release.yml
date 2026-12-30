@@ -82,7 +82,7 @@ on:
           - 'false'
         default: 'true'
       build_windows:
-        description: 'Build the Windows installer (HamClock-Setup.exe) and attach it to the release'
+        description: 'Build the Windows installer (HamClock-Setup.msi) and attach it to the release'
         required: true
         type: choice
         options:
@@ -457,8 +457,8 @@ jobs:
           if [ -f "dist/hamclock-wasm-$TAG-user-guide.pdf" ]; then
             ASSETS+=("dist/hamclock-wasm-$TAG-user-guide.pdf#HamClock WebAssembly (Browser) user guide (PDF)")
           fi
-          if [ -f "dist/HamClock-Setup.exe" ]; then
-            ASSETS+=("dist/HamClock-Setup.exe#HamClock for Windows (installer)")
+          if [ -f "dist/HamClock-Setup.msi" ]; then
+            ASSETS+=("dist/HamClock-Setup.msi#HamClock for Windows (installer)")
           fi
           WINDOWS_MSIX=""
           for msix in dist/msix/HamClock-*.msix; do
@@ -515,7 +515,7 @@ jobs:
             BROWSER=$(
               add_link "dist/hamclock-wasm-$TAG.zip" "WebAssembly (Browser) bundle"
               add_link "dist/hamclock-wasm-$TAG-user-guide.pdf" "WebAssembly (Browser) user guide (PDF)"
-              add_link "dist/HamClock-Setup.exe" "Installer for 64-bit Windows 10 and 11"
+              add_link "dist/HamClock-Setup.msi" "Installer for 64-bit Windows 10 and 11. It is not signed, so Windows may warn about it"
               if [ -n "$WINDOWS_MSIX" ]; then
                 add_link "$WINDOWS_MSIX" "Microsoft Store package, unsigned: for Store submission, Windows installs it only from the Store"
               fi

@@ -76,7 +76,7 @@ This part describes HamClock for Windows (the "Windows app"). It comes in two fo
 HamClock and shows it in its own window.
 
 - the **Store app**, "HamClock" from the Microsoft Store
-- the **installer**, `HamClock-Setup.exe` from our GitHub releases
+- the **installer**, `HamClock-Setup.msi` from our GitHub releases
 
 What follows is about both, unless it names one.
 
@@ -119,7 +119,7 @@ Links to other web sites open in your browser. Some, such as the wind map, inclu
 ## What stays on your computer
 
 HamClock's settings, including any passwords you enter, its log and downloaded data are in `%LOCALAPPDATA%\HamClock`.
-With the installer, uninstalling asks whether to delete them. With the Store app, Windows keeps them in a folder of the
+With the installer, uninstalling keeps them: delete the folder to remove them. With the Store app, Windows keeps them in a folder of the
 app's own and deletes them when you uninstall it.
 
 While HamClock is running, other programs on your computer can read its data and control it through its RESTful API,
