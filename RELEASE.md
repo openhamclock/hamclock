@@ -55,6 +55,9 @@ gh workflow run release.yml -f tag_name=v4.32.0 -f push_play_store=false
 # Optional: skip uploading to Amazon Appstore:
 gh workflow run release.yml -f tag_name=v4.32.0 -f push_amazon_appstore=false
 
+# Optional: skip submitting to the Microsoft Store:
+gh workflow run release.yml -f tag_name=v4.32.0 -f push_microsoft_store=false
+
 # Optional: skip the Vega OS (Fire TV) package:
 gh workflow run release.yml -f tag_name=v4.32.0 -f build_vega=false
 
@@ -95,6 +98,7 @@ gh workflow run
 | `play_store_track` | choice (`auto`, `beta`, `production`, `internal`) | `auto` | Target Google Play track. `auto` sends beta tags (`*b*`) to Open testing (`beta`) and stable tags to Production (`production`). |
 | `play_store_changes_not_sent_for_review` | choice (`false`, `true`) | `false` | When `true`, stages the upload as a draft in Google Play without auto-submitting for review. Required when Google Play locks automated API submissions following a review rejection or pending policy declaration. |
 | `push_amazon_appstore` | choice (`true`, `false`) | `true` | When `true`, uploads the Android APK and Vega OS package (`.vpkg`) to the Amazon Appstore. |
+| `push_microsoft_store` | choice (`true`, `false`) | `true` | When `true` and `MSSTORE_PRODUCT_ID` is set, submits the Windows MSIX to the Microsoft Store for certification. Stable tags only: beta tags (`*b*`) are never submitted. A failure only logs a warning. |
 | `build_vega` | choice (`true`, `false`) | `true` | When `true`, builds the Vega OS (Fire TV) package (`.vpkg`) and attaches it to the GitHub release. A Vega build failure stops the release. |
 | `build_vega_aarch64` | choice (`false`, `true`) | `false` | When `true`, also builds the Vega aarch64 package. No arm64 Vega device is known, so only armv7 is built by default. Both arches can share one build number, so aarch64 can be added later. |
 | `build_wasm` | choice (`true`, `false`) | `true` | When `true`, builds and strips all four WebAssembly browser sizes and attaches `hamclock-wasm-<tag>.zip` to the GitHub release. A Wasm build failure stops the release. |
@@ -218,6 +222,10 @@ The release workflow requires secrets for Android code signing and Docker Hub pu
 | `ASC_KEY_ID` | iOS (`ios.yml`) | App Store Connect API Key ID. |
 | `ASC_ISSUER_ID` | iOS (`ios.yml`) | App Store Connect API Issuer ID. |
 | `ASC_KEY_P8` | iOS (`ios.yml`) | Full text of the App Store Connect `.p8` private key. |
+| `MSSTORE_TENANT_ID` | Microsoft Store | Microsoft Entra tenant ID linked to the Partner Center account. |
+| `MSSTORE_CLIENT_ID` | Microsoft Store | Application (client) ID of the Entra app registration. |
+| `MSSTORE_CLIENT_SECRET` | Microsoft Store | Client secret of that app registration. It expires: renew it in Entra. |
+| `MSSTORE_SELLER_ID` | Microsoft Store | Seller ID from the Partner Center account settings. |
 
 ### iOS / Apple Watch Variables
 
@@ -242,6 +250,14 @@ The Windows Store package (`HamClock-Windows-msix`, attached to releases as `Ham
 ```bash
 gh variable set MSIX_IDENTITY --body "<value>"
 ```
+
+To have releases submit the package too, link a Microsoft Entra tenant to the Partner Center account, register an app in Entra, add it in Partner Center with the **Manager** role, set the four `MSSTORE_*` secrets above, and only then set this variable, which turns the job on:
+
+| Variable | Partner Center value |
+|---|---|
+| `MSSTORE_PRODUCT_ID` | Store ID, on the **Product identity** page |
+
+The app's first submission must be made by hand and be live in the Store before this works.
 
 Without `MSIX_IDENTITY`, `windows.yml` still builds and tests a local test MSIX but does not upload the `HamClock-Windows-msix` artifact. To build the legacy browser-based package without a release, run the **Build Wasm** workflow by hand with a version (`HamClock-msix`):
 
@@ -342,7 +358,13 @@ Downloads `release-assets` (and `HamClock-Setup` / `HamClock-Windows-msix` if bu
 
 Runs [`ios.yml`](.github/workflows/ios.yml) (`phase: upload`, `allow_upload_failure: true`) on a macOS runner after `release` completes. Downloads the archived `.xcarchive` from the `ios` job, verifies the Watch app group entitlement, and uploads to TestFlight. A failure logs a warning and does not abort the release workflow.
 
-### Job 6: `docker` *(Optional - enabled by default)*
+### Job 6: `msstore-upload` (`needs: [release, windows]`)
+
+*Can be skipped by passing `-f push_microsoft_store=false`. Runs only for stable tags, once `MSSTORE_PRODUCT_ID` is set.*
+
+Submits the `HamClock-Windows-msix` package to the Microsoft Store with Microsoft's `msstore` CLI. The Store listing, including "What's new", is carried over from the last published submission. **It deletes any pending draft submission in Partner Center**, with listing edits made there. A failure logs a warning and does not abort the release workflow.
+
+### Job 7: `docker` *(Optional - enabled by default)*
 
 *Can be skipped by passing `-f build_docker=false` via CLI or unchecking the box in the GitHub web UI.*
 
@@ -367,7 +389,7 @@ Runs [`ios.yml`](.github/workflows/ios.yml) (`phase: upload`, `allow_upload_fail
   - **If Beta:** Open App $\rightarrow$ **Live App Testing** $\rightarrow$ **Start a new test** $\rightarrow$ **Copy from upcoming version** $\rightarrow$ select testers and start test.
   - **If Stable:** The upload is a draft by default: set DRM on the upcoming version, then submit it for review to become the Current Version. (With `amazon_submit_for_review=true` or `auto`, verify it shows as "Submitted for review".)
 - [ ] **Vega OS (Fire TV):** Verify `org.openhamclock.hamclock-<tag>-vega-armv7.vpkg` is attached (a failed Vega build aborts the run). Submit it manually in the Amazon Developer Console (Vega app `org.openhamclock.hamclock`). The build number (git commit count) must be higher than the last submitted one.
-- [ ] **Microsoft Store (separate workflow):** `msix` is no longer built in `release.yml`. When needed, run `gh workflow run wasm.yml -f version=<tag>`, download the `HamClock-msix` artifact, and submit it in [Partner Center](https://partner.microsoft.com/dashboard).
+- [ ] **Microsoft Store:** For stable tags, verify in [Partner Center](https://partner.microsoft.com/dashboard) that the new submission is in certification. If `MSSTORE_PRODUCT_ID` isn't set or the job warned, submit `HamClock-Windows-<tag>.msix` from the release assets by hand.
 - [ ] **iOS / Apple Watch:** Called by `release.yml` via [`.github/workflows/ios.yml`](.github/workflows/ios.yml) to upload to TestFlight once `IOS_BUNDLE_ID` is set (derives 3-part numeric `MARKETING_VERSION` from the release tag and uses git commit count for `CURRENT_PROJECT_VERSION`, matching Android/Vega).
 
 ---
