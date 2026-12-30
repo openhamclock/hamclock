@@ -57,6 +57,10 @@ def configure(ctx):
 
 def build(ctx):
     ctx.load('pebble_sdk')
+    # the version is written into the bundle after it is made, so always remake it
+    pbw = os.path.join(out, 'pebble.pbw')
+    if os.path.exists(pbw):
+        os.remove(pbw)
 
     build_worker = os.path.exists('worker_src')
     binaries = []
