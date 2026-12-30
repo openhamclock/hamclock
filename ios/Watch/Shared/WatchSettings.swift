@@ -73,6 +73,8 @@ struct WatchSettings: Equatable {
 enum HamClockServer {
     // shortcut: always the default server, the iPhone's Backend Server setting is ignored, because watchOS
     // wants HTTPS and other servers may not have it. Change it if someone needs their own server here.
+    // Set from ESPHamClock/version.cpp via HC_VERSION build setting (see ios/project.yml).
+    private static let hcVersion = Bundle.main.infoDictionary?["HCVersion"] as? String ?? "dev"
     private static let pages = URL(string: "https://ohb.hamclock.app/ham/HamClock/")!
     private static let startedAt = Date()
     private static let installId: UInt32 = {
@@ -87,10 +89,8 @@ enum HamClockServer {
     }()
 
     private static func userAgent() -> String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-        let base = version.map { "HamClock-watchos/\($0)" } ?? "HamClock-watchos"
         let up = Int(max(0, Date().timeIntervalSince(startedAt)))
-        return "\(base) (id \(installId) up \(up)) crc 1"
+        return "HamClock-watchos/\(hcVersion) (id \(installId) up \(up)) crc 1"
     }
 
     static func text(_ page: String) async throws -> String {

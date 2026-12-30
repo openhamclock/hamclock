@@ -194,6 +194,7 @@ targets:
         WKRunsIndependentlyOfCompanionApp: true
         ITSAppUsesNonExemptEncryption: false
         HCAppGroup: group.${HC_BUNDLE_ID}
+        HCVersion: $(HC_VERSION)
         NSLocationWhenInUseUsageDescription: >-
           HamClock uses your location to find when satellites pass over you. Live Spots sends your grid
           square to HamClock's data server.
@@ -224,6 +225,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         HCAppGroup: group.${HC_BUNDLE_ID}
+        HCVersion: $(HC_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:

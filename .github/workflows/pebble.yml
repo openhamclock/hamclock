@@ -61,17 +61,20 @@ jobs:
         run: |
           if [ -z "$TAG" ]; then
             VER="0.0.$(git rev-list --count HEAD)"
+            HC_VER=$(sed -n 's/.*hc_version = "\([^"]*\)".*/\1/p' ESPHamClock/version.cpp)
           elif [[ "$TAG" =~ ^[vV]([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
             VER="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
-          elif [[ "$TAG" =~ ^[vV]([0-9]+)\.([0-9]+)b[0-9][0-9]\.[0-9]+$ ]]; then
+            HC_VER="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          elif [[ "$TAG" =~ ^[vV]([0-9]+)\.([0-9]+)(b[0-9][0-9])\.[0-9]+$ ]]; then
             VER="0.0.$(git rev-list --count HEAD)"
+            HC_VER="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
           else
             echo "tag '$TAG' must look like v4.35.0 or v4.35b00.0" >&2
             exit 1
           fi
           jq --arg v "$VER" '.version = $v' pebble/package.json > package.json.tmp && mv package.json.tmp pebble/package.json
-          sed -i "s/^var APP_VERSION = '.*';$/var APP_VERSION = '$VER';/" pebble/src/plugin/index.js
-          echo "Pebble app version $VER"
+          sed -i "s/^var HC_VERSION = '.*';$/var HC_VERSION = '$HC_VER';/" pebble/src/pkjs/index.js pebble/src/plugin/index.js
+          echo "Pebble app version $VER (hc_version=$HC_VER)"
 
       - name: Build for all six watches
         working-directory: pebble

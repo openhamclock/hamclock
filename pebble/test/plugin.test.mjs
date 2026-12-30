@@ -32,11 +32,15 @@ function loadPlugin(fixtures, storage = {}) {
         Date,
         Math,
     };
-    const code = fs.readFileSync(new URL('../src/plugin/index.js', import.meta.url), 'utf8');
+    const hcVersion = fs.readFileSync(new URL('../../ESPHamClock/version.cpp', import.meta.url), 'utf8')
+        .match(/hc_version = "([^"]+)"/)[1];
+    const code = fs.readFileSync(new URL('../src/plugin/index.js', import.meta.url), 'utf8')
+        .replace('__HC_VERSION__', hcVersion);
     vm.runInNewContext(code, sandbox);
     const query = (request) => new Promise((resolve) => handler(request, { data: resolve }));
     query.store = store;
     query.headers = headers;
+    query.hcVersion = hcVersion;
     return query;
 }
 
@@ -66,7 +70,7 @@ test('plugin serves spacewx/current reading', async () => {
     assert.ok(query.headers.length > 0);
     const id = query.store.get('install_id');
     assert.ok(Number(id) >= 1 && Number(id) < 0xFFFFFFFF);
-    const uaRe = new RegExp(`^HamClock-pebble/\\S+ \\(id ${id} up \\d+\\) crc 1$`);
+    const uaRe = new RegExp(`^HamClock-pebble/${query.hcVersion} \\(id ${id} up \\d+\\) crc 1$`);
     assert.ok(query.headers.every((h) => h && uaRe.test(h['User-Agent'])));
 });
 

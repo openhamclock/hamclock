@@ -65,7 +65,8 @@ function sendOrder() {
 
 // ---- downloads
 
-var APP_VERSION = require('../../package.json').version;
+// Replaced at build time from ESPHamClock/version.cpp (see .github/workflows/pebble.yml).
+var HC_VERSION = '__HC_VERSION__';
 var STARTED_AT = Date.now();
 
 function installId() {
@@ -79,7 +80,7 @@ function installId() {
 
 function userAgent() {
     var up = Math.max(0, Math.floor((Date.now() - STARTED_AT) / 1000));
-    return 'HamClock-pebble/' + APP_VERSION + ' (id ' + installId() + ' up ' + up + ') crc 1';
+    return 'HamClock-pebble/' + HC_VERSION + ' (id ' + installId() + ' up ' + up + ') crc 1';
 }
 
 function getUrl(url, done) {
