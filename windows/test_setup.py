@@ -153,10 +153,16 @@ def test_picker(backend):
 
     def dialog():
         return user32.FindWindowW('#32770', 'Choose your ADIF log')
-    wait_for('the Open dialog', dialog, 30)
+
+    def name_box():
+        dlg = dialog()
+        return dlg and user32.GetDlgItem(dlg, 0x47c)
+    wait_for('the Open dialog', name_box, 30)
     time.sleep(2)
-    user32.SendMessageW(user32.GetDlgItem(dialog(), 0x47c), 0x0c, 0, log_path)      # WM_SETTEXT to the file name
-    user32.PostMessageW(dialog(), 0x111, 1, 0)                                      # WM_COMMAND IDOK
+    dlg = dialog()
+    box = user32.GetDlgItem(dlg, 0x47c)
+    assert box and user32.SendMessageW(box, 0x0c, 0, log_path), 'could not set the file name'  # WM_SETTEXT
+    user32.PostMessageW(dlg, 0x111, 1, 0)                                                      # WM_COMMAND IDOK
     wait_for('the Open dialog to close', lambda: not dialog(), 30)
     wait_for('the picked log', lambda: 'ADIF: picked' in read(log), 30)
 
