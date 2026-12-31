@@ -367,7 +367,7 @@ Runs [`ios.yml`](.github/workflows/ios.yml) (`phase: upload`, `allow_upload_fail
   - **If Beta:** Open App $\rightarrow$ **Live App Testing** $\rightarrow$ **Start a new test** $\rightarrow$ **Copy from upcoming version** $\rightarrow$ select testers and start test.
   - **If Stable:** The upload is a draft by default: set DRM on the upcoming version, then submit it for review to become the Current Version. (With `amazon_submit_for_review=true` or `auto`, verify it shows as "Submitted for review".)
 - [ ] **Vega OS (Fire TV):** Verify `org.openhamclock.hamclock-<tag>-vega-armv7.vpkg` is attached (a failed Vega build aborts the run). Submit it manually in the Amazon Developer Console (Vega app `org.openhamclock.hamclock`). The build number (git commit count) must be higher than the last submitted one.
-- [ ] **Microsoft Store (separate workflow):** `msix` is no longer built in `release.yml`. When needed, run `gh workflow run wasm.yml -f version=<tag>`, download the `HamClock-msix` artifact, and submit it in [Partner Center](https://partner.microsoft.com/dashboard).
+- [ ] **Microsoft Store:** Download `HamClock-Windows-<tag>.msix` from the GitHub Release (built by `windows.yml` when `MSIX_IDENTITY` is set) and submit it in [Partner Center](https://partner.microsoft.com/dashboard).
 - [ ] **iOS / Apple Watch:** Called by `release.yml` via [`.github/workflows/ios.yml`](.github/workflows/ios.yml) to upload to TestFlight once `IOS_BUNDLE_ID` is set (derives 3-part numeric `MARKETING_VERSION` from the release tag and uses git commit count for `CURRENT_PROJECT_VERSION`, matching Android/Vega).
 
 ---

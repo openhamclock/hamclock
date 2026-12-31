@@ -4,10 +4,11 @@
 
 For information on how to install and use the HamClock client, see:
 
-* [Running the HamClock Client with Docker](../docker/)
+* [Running the HamClock Client with Docker or Podman](../docker/)
 * [Running the HamClock Client on Raspberry Pi & Debian (Pre-built Images, Script, Source)](../debian/)
 * [Running the HamClock Client on Android (Google Play & Amazon Appstore)](../android/)
 * [Running the HamClock Client on Amazon Fire TV (Vega OS)](../vega/)
+* [Running the HamClock Client on Windows (Microsoft Store & Installer)](../windows/) ([Microsoft Store](https://apps.microsoft.com/detail/9MTSZ4H2XQWL))
 * [Running the HamClock Client in a Web Browser (WebAssembly)](../wasm/)
 * [HamClock for Roku](https://github.com/openhamclock/roku-viewer-for-hamclock) ([Install Channel](https://my.roku.com/account/add/9NPZQZD)) - thin-client viewer channel for streaming an existing local web instance
 * [HamClock Client Command-line Interface](./cli/)
