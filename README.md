@@ -35,7 +35,7 @@ For instructions on building local images, setting up SSH signing keys, and trig
     * [Pebble](./pebble/README.md) - watch app for the Core Devices Pebble 2 Duo, Time 2 and Round 2, and the Pebble Time, Time Round and Pebble 2 (`.pbw` attached to each release)
     * runs in a web browser, built with WebAssembly (see [WebAssembly documentation](./wasm/README.md))
     * [Raspberry Pi OS & Debian](./debian/) - pre-built flashable disk images, automated script, and build instructions
-    * [Docker](./docker/README.md) - containerized deployment
+    * [Docker & Podman](./docker/README.md) - containerized deployment
     * [User Contributions & Community Guides](./hamclock-contrib/README.md) - Windows (WSL2/WSLg), Proxmox LXC, web proxy, and custom scripts
     * [HamClockLauncher](https://github.com/huberthickman/HamClockLauncher) - macOS frontend installer/launcher source
     * also many appliances available for sale, with HamClock pre-installed and automatically maintained
