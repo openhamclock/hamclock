@@ -249,7 +249,12 @@ class Adafruit_RA8875 {
 
     private:
 
-#if defined(_CLOCK_1600x960)
+#if defined(_AUTO_SIZE)
+
+	#define FB_XRES (800*dpyTier())
+	#define FB_YRES (480*dpyTier())
+
+#elif defined(_CLOCK_1600x960)
 
 	#define FB_XRES 1600
 	#define FB_YRES 960

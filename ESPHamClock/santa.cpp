@@ -34,8 +34,14 @@ extern const int santa_nzip;            // n bytes in santa_zip
 
 // boundary box in map pixels, not full res
 #define SANTA_SZ        (BUILD_W/800)   // same as tft.SCALESZ
+#if defined(_AUTO_SIZE)
+// same as below for every size, but must be constant to initialize santa_b
+#define SANTA_WMAP      140
+#define SANTA_HMAP      53
+#else
 #define SANTA_WMAP      ((SANTA_WPIX+SANTA_SZ-1)/SANTA_SZ)
 #define SANTA_HMAP      ((SANTA_HPIX+SANTA_SZ-1)/SANTA_SZ)
+#endif
 SBox santa_b = {0, 0, SANTA_WMAP, SANTA_HMAP};
 
 /* return the unpacked picture: color index of each pixel followed by opacity of each pixel, or NULL if trouble.

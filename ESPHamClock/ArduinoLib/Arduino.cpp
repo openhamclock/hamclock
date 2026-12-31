@@ -38,6 +38,9 @@ std::string our_dir;            // our storage directory, including trailing /
 bool rm_eeprom;                 // set by -0 to rm eeprom to restore defaults
 bool ignore_x11geom;            // set by -q to ignore startup loc and size
 bool fill_screen;               // set by -z to stretch the fb0 display to fill the screen
+#if defined(_AUTO_SIZE)
+int dpy_tier;                   // drawing size, see Arduino.h
+#endif
 
 bool version_https=false;             // forces https to be used for fetching version
 
@@ -65,7 +68,9 @@ char build_B[128];
   #error Unknown build configuration
 #endif
 
-#if defined(_CLOCK_1600x960)
+#if defined(_AUTO_SIZE)
+  #define HC_SIZE_NAME "auto"
+#elif defined(_CLOCK_1600x960)
   #define HC_SIZE_NAME "1600x960"
 #elif defined(_CLOCK_2400x1440)
   #define HC_SIZE_NAME "2400x1440"

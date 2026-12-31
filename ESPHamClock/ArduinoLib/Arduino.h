@@ -57,6 +57,20 @@ extern bool rm_eeprom;
 extern bool ignore_x11geom;
 extern bool fill_screen;
 
+#if defined(_AUTO_SIZE)
+// drawing size chosen at run time: 1..4 times 800x480, 0 until chosen
+extern int dpy_tier;
+static inline int dpyTier(void)
+{
+    // using a size before it is chosen would silently give wrong results
+    if (!dpy_tier) {
+        fprintf (stderr, "Bug! drawing size used before it was chosen\n");
+        abort();
+    }
+    return (dpy_tier);
+}
+#endif
+
 
 extern char **our_argv;
 extern char our_make[];

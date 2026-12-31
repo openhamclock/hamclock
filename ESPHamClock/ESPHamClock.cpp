@@ -2390,34 +2390,34 @@ void drawMapTag (const char *tag, const SBox &box, uint16_t txt_color, uint16_t 
     uint16_t x0 = box.x+1;
     uint16_t y0 = box.y+1;
 
-#if BUILD_W > 800
+    if (BUILD_W > 800) {
 
-    // draw background by shifting O's around
-    int tag_len = strlen(tag);
-    StackMalloc bkg_str(tag_len+1);
-    char *bkg = (char*) bkg_str.getMem();
-    memset (bkg, 'O', tag_len);
-    bkg[tag_len] = '\0';
-    tft.setTextColor (bg_color);
-    for (int16_t dx = -1; dx <= 1; dx++) {
-        for (int16_t dy = -1; dy <= 1; dy++) {
-            if (dx || dy) {
-                tft.setCursor (x0+dx, y0+dy);
-                tft.print(bkg);
+        // draw background by shifting O's around
+        int tag_len = strlen(tag);
+        StackMalloc bkg_str(tag_len+1);
+        char *bkg = (char*) bkg_str.getMem();
+        memset (bkg, 'O', tag_len);
+        bkg[tag_len] = '\0';
+        tft.setTextColor (bg_color);
+        for (int16_t dx = -1; dx <= 1; dx++) {
+            for (int16_t dy = -1; dy <= 1; dy++) {
+                if (dx || dy) {
+                    tft.setCursor (x0+dx, y0+dy);
+                    tft.print(bkg);
+                }
             }
         }
-    }
 
-    // avoid some bit turds in the center of the Os
-    for (unsigned i = 0; i < strlen(tag); i++)
-        tft.fillRect (x0+i*6,y0,5,7,bg_color);
+        // avoid some bit turds in the center of the Os
+        for (unsigned i = 0; i < strlen(tag); i++)
+            tft.fillRect (x0+i*6,y0,5,7,bg_color);
 
-#else
+    } else {
 
-    // just too small for finessing
-    fillSBox (box, bg_color);
+        // just too small for finessing
+        fillSBox (box, bg_color);
     
-#endif
+    }
 
     // draw text
     tft.setTextColor (txt_color);

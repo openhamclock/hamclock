@@ -510,7 +510,7 @@ static bool getWiFiCaptureBMP(WiFiClient &client, char *unused_line, size_t line
     for (int y = 0; y < BUILD_H; y++) {                 // increment by pixel
 
         // fill and send each row
-        char row[BUILD_W*bpp];                          // 2-byte pixels
+        char row[3200*bpp];                             // widest of any size, 2-byte pixels
         for (int x = 0; x < BUILD_W*2; x += bpp) {      // increment by byte
             // read 2-byte pixels swap bytes
             row[x+1] = tft.readData();

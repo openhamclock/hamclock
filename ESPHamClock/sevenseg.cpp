@@ -24,9 +24,10 @@
 void drawImgDigit (unsigned digit, uint8_t *img, const SBox &b, const uint8_t txt_clr[LIVE_BYPPIX])
 {
 
-    switch (digit) {
+    if (BUILD_W == 800) {
 
-    #if BUILD_W == 800
+        switch (digit) {
+
         // only room for square corners
 
         case 0:
@@ -90,8 +91,12 @@ void drawImgDigit (unsigned digit, uint8_t *img, const SBox &b, const uint8_t tx
             ImgVLine(b.x+b.w-1, b.y, b.h);
             ImgHLine(b.x, b.y+b.h-1, b.w);
             break;
+        }
 
-    #else
+    } else {
+
+        switch (digit) {
+
         // BUILD_W != 800 has room for rounded corners
 
         case 0:
@@ -156,8 +161,7 @@ void drawImgDigit (unsigned digit, uint8_t *img, const SBox &b, const uint8_t tx
             ImgVLine(b.x+b.w-1, b.y+1, b.h-2);
             ImgHLine(b.x, b.y+b.h-1, b.w-1);
             break;
-
-    #endif // BUILD_W == 800
+        }
     }
 }
 
@@ -172,7 +176,7 @@ void drawImgNumber (unsigned n, uint8_t *img, SBox &b, const uint8_t txt_clr[LIV
 
 void drawImgR (uint8_t *img, SBox b, const uint8_t txt_clr[LIVE_BYPPIX])
 {
-    #if BUILD_W == 800
+    if (BUILD_W == 800) {
 
         // square corners
 
@@ -182,7 +186,7 @@ void drawImgR (uint8_t *img, SBox b, const uint8_t txt_clr[LIVE_BYPPIX])
         ImgHLine(b.x, b.y+b.h/2, b.w);
         ImgBackslash(b.x, b.y+b.h/2, b.h/2+1);
 
-    #else
+    } else {
 
         // room for rounded corners
 
@@ -193,12 +197,12 @@ void drawImgR (uint8_t *img, SBox b, const uint8_t txt_clr[LIVE_BYPPIX])
         ImgHLine(b.x+1, b.y+b.h/2, b.w-2);
         ImgBackslash(b.x, b.y+b.h/2-1, b.h/2+1);
 
-    #endif
+    }
 }
 
 void drawImgO (uint8_t *img, SBox b, const uint8_t txt_clr[LIVE_BYPPIX])
 {
-    #if BUILD_W == 800
+    if (BUILD_W == 800) {
 
         // square corners
 
@@ -207,7 +211,7 @@ void drawImgO (uint8_t *img, SBox b, const uint8_t txt_clr[LIVE_BYPPIX])
         ImgVLine(b.x+b.w-1, b.y, b.h);
         ImgHLine(b.x, b.y+b.h-1, b.w);
 
-    #else
+    } else {
 
         // room for rounded corners
 
@@ -215,12 +219,12 @@ void drawImgO (uint8_t *img, SBox b, const uint8_t txt_clr[LIVE_BYPPIX])
         ImgVLine(b.x, b.y+1, b.h-2);
         ImgVLine(b.x+b.w-1, b.y+1, b.h-2);
         ImgHLine(b.x+1, b.y+b.h-1, b.w-2);
-    #endif
+    }
 }
 
 void drawImgW (uint8_t *img, SBox b, const uint8_t txt_clr[LIVE_BYPPIX])
 {
-    #if BUILD_W == 800
+    if (BUILD_W == 800) {
 
         // extra wide for center line
 
@@ -229,7 +233,7 @@ void drawImgW (uint8_t *img, SBox b, const uint8_t txt_clr[LIVE_BYPPIX])
         ImgVLine(b.x+b.w+1, b.y, b.h);
         ImgHLine(b.x, b.y+b.h-1, b.w+2);
 
-    #else
+    } else {
 
         // room for rounded corners
 
@@ -238,7 +242,7 @@ void drawImgW (uint8_t *img, SBox b, const uint8_t txt_clr[LIVE_BYPPIX])
         ImgVLine(b.x+b.w, b.y, b.h-1);
         ImgHLine(b.x+1, b.y+b.h-1, b.w-1);
 
-    #endif
+    }
 }
 
 /* draw the given digit in the given bounding box with the given line thickness.
