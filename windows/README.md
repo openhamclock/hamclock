@@ -7,8 +7,9 @@ administrator rights, and nothing else has to be installed first.
 It holds the web version of HamClock (`../ESPHamClock`, its `hamclock-web-<size>` targets) at all
 four sizes, and a small launcher, `HamClock.exe`, which starts it and shows it in its own window.
 The [browser version](../wasm/README.md) runs HamClock inside a web browser. This one runs it as a
-program, so its RESTful API and Live Web work directly, as they do on Linux. It is also the Microsoft
-Store app, "HamClock": see [Microsoft Store package](#microsoft-store-package).
+program, so its RESTful API and Live Web work directly, as they do on Linux. It is also on the
+[Microsoft Store](https://apps.microsoft.com/detail/9MTSZ4H2XQWL) as "HamClock": see
+[Microsoft Store package](#microsoft-store-package).
 
 ## Files
 

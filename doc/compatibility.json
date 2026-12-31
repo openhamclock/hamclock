@@ -286,7 +286,8 @@
           "provider": "Various Manufacturers",
           "category": "Desktop",
           "status": "Supported",
-          "distribution": "GitHub Releases (HamClock-Setup.msi installer) / Microsoft Store MSIX",
+          "distribution": "Microsoft Store / GitHub Releases (HamClock-Setup.msi)",
+          "url": "https://apps.microsoft.com/detail/9MTSZ4H2XQWL",
           "notes": "Native 64-bit Windows app with COM-port GPS, WSJT-X, and system tray controls."
         },
         {
@@ -387,7 +388,7 @@
           "name": "Windows (Native)",
           "min_version": "Windows 10 or Windows 11 (64-bit)",
           "status": "Supported",
-          "notes": "Native installer (HamClock-Setup.msi) and Microsoft Store MSIX package."
+          "notes": "Available on the Microsoft Store and as a GitHub Releases installer (HamClock-Setup.msi)."
         },
         {
           "name": "iOS / iPadOS",
