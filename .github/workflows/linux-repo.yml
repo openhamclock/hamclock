@@ -1,0 +1,73 @@
+name: Linux package repositories
+
+# Makes the apt and dnf repositories from the packages attached to GitHub releases and puts them on
+# GitHub Pages. release.yml runs it; run it by hand after publishing a draft release or deleting a bad one.
+# Setup: "Linux package repositories" in RELEASE.md. Without LINUX_REPO_GPG_KEY it only warns.
+on:
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: linux-repo
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish apt and dnf repositories
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    env:
+      HAVE_KEY: ${{ secrets.LINUX_REPO_GPG_KEY != '' }}
+    steps:
+      - name: Check for the signing key
+        if: ${{ env.HAVE_KEY != 'true' }}
+        run: echo "::warning::LINUX_REPO_GPG_KEY is not set, so the apt and dnf repositories were not updated (see RELEASE.md)"
+
+      - uses: actions/checkout@v5
+        if: ${{ env.HAVE_KEY == 'true' }}
+
+      - name: Find the GitHub Pages address
+        id: pages
+        if: ${{ env.HAVE_KEY == 'true' }}
+        uses: actions/configure-pages@v6
+
+      # stable has the newest stable release, beta the newest release of either kind
+      - name: Download the packages
+        if: ${{ env.HAVE_KEY == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p site/stable site/beta
+          TAGS=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft | not) | select(any(.assets[]; .name | endswith(".deb"))) | .tag_name')
+          # ~ makes sort put v4.35b07.0 before v4.35.0
+          newest() { grep -E "$1" <<< "$TAGS" | sed 's/b/~b/' | sort -V | tail -n 1 | tr -d '~'; }
+          BETA=$(newest '^v')
+          STABLE=$(newest '^v[0-9.]+$' || true)
+          echo "beta: $BETA, stable: ${STABLE:-none yet}"
+          gh release download "$BETA" -D site/beta -p 'hamclock-*.deb' -p 'hamclock-*.rpm'
+          if [ -n "$STABLE" ]; then
+            gh release download "$STABLE" -D site/stable -p 'hamclock-*.deb' -p 'hamclock-*.rpm'
+          fi
+
+      - name: Make and sign the repositories
+        if: ${{ env.HAVE_KEY == 'true' }}
+        env:
+          GPG_KEY: ${{ secrets.LINUX_REPO_GPG_KEY }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils createrepo-c rpm
+          linux/make_repo.sh site "${{ steps.pages.outputs.base_url }}"
+
+      - uses: actions/upload-pages-artifact@v5
+        if: ${{ env.HAVE_KEY == 'true' }}
+        with:
+          path: site
+
+      - uses: actions/deploy-pages@v5
+        if: ${{ env.HAVE_KEY == 'true' }}

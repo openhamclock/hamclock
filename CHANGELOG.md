@@ -2,6 +2,7 @@
 
 ## Unreleased
 - add native Windows app (x64/ARM installer & Microsoft Store MSIX; COM-port GPS, WSJT-X, tray menu for logs/ADIF/POTA/antennas)
+- add Linux packages (`.deb` and `.rpm`, amd64 and arm64) and signed apt and dnf repositories
 - add iOS/iPadOS app with Apple Watch companion (satellite passes, space weather & complication, HF bands, On The Air, Live Spots)
 - add Pebble watch app (6 screens, reorderable cards, pass cycling) and PebbleOS complication plugin (Space Weather, Next Pass)
 - add WebAssembly browser build (`wasm/`) with launcher, user guide PDF, REST API, local relay (`rigctld`, `rotctld`, `flrig`, `gpsd`), UDP spots, and VOACAP maps

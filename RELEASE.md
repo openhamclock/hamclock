@@ -67,6 +67,9 @@ gh workflow run release.yml -f tag_name=v4.32.0 -f build_wasm=false
 # Optional: skip the Windows installer:
 gh workflow run release.yml -f tag_name=v4.32.0 -f build_windows=false
 
+# Optional: skip the Linux packages (.deb and .rpm):
+gh workflow run release.yml -f tag_name=v4.32.0 -f build_linux=false
+
 # Optional: skip the iOS / Apple Watch TestFlight build:
 gh workflow run release.yml -f tag_name=v4.32.0 -f build_ios=false
 
@@ -99,6 +102,7 @@ gh workflow run
 | `build_vega_aarch64` | choice (`false`, `true`) | `false` | When `true`, also builds the Vega aarch64 package. No arm64 Vega device is known, so only armv7 is built by default. Both arches can share one build number, so aarch64 can be added later. |
 | `build_wasm` | choice (`true`, `false`) | `true` | When `true`, builds and strips all four WebAssembly browser sizes and attaches `hamclock-wasm-<tag>.zip` to the GitHub release. A Wasm build failure stops the release. |
 | `build_windows` | choice (`true`, `false`) | `true` | When `true`, builds the Windows installer (`HamClock-Setup.msi`) in parallel with `build` and attaches it to the GitHub release (installer tests run on PRs/`main` pushes, skipped on releases). A Windows build failure stops the release before the tag is created. |
+| `build_linux` | choice (`true`, `false`) | `true` | When `true`, builds the `.deb` and `.rpm` packages for amd64 and arm64 in parallel with `build`, attaches them to the GitHub release and updates the apt and dnf repositories (not for a draft). A build failure stops the release before the tag is created. |
 | `build_ios` | choice (`true`, `false`) | `true` | When `true` and `IOS_BUNDLE_ID` is set, archives iOS / Apple Watch in parallel with `build` and uploads to TestFlight last after `release`. An iOS build failure stops the release before the tag is created; an upload failure only logs a warning. |
 | `amazon_submit_for_review` | choice (`false`, `true`, `auto`) | `false` | When `false`, the upload is left as a draft upcoming version (`--skip-commit`), so DRM can be set in the console before submitting by hand. `true` submits directly for review. `auto` submits stable tags directly for review and leaves beta tags as a draft for Live App Testing (LAT). |
 
@@ -189,6 +193,7 @@ Stores enforce different version formats and ordering rules. How each build deri
 | **Vega OS (Fire TV)** | `--build-version` / `--build-number` | `4.35b07.0` | `4.35.0` | `4.35.1` | `git rev-list --count HEAD` (`edge` off-tag) | `vega/scripts/version.js` |
 | **iOS / Apple Watch** | `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `4.35.0` | `4.35.0` | `4.35.1` | `git rev-list --count HEAD` | `.github/workflows/ios.yml` |
 | **Windows (`.exe` & MSIX)** | `VERSION_NUMBERS` / `Identity/@Version` | `4.35.7.0` | `4.35.100.0` | `4.35.101.0` | Beta `<100`, release `100 + patch`, 4th always `0` | `windows/build.sh` |
+| **Linux (`.deb` & `.rpm`)** | `Version` | `4.35~b07.0` | `4.35.0` | `4.35.1` | `~` sorts betas before the release | `linux/build.sh` |
 | **Pebble** | `package.json` `version` | `0.0.<commits>` | `4.35.0` | `4.35.1` | Betas/CI are sideload-only | `.github/workflows/pebble.yml` |
 
 > [!NOTE]
@@ -215,6 +220,7 @@ The release workflow requires secrets for Android code signing and Docker Hub pu
 | `AMAZON_APPSTORE_CLIENT_ID` | Amazon Upload | Client ID from the Amazon Appstore API Access Security Profile. |
 | `AMAZON_APPSTORE_CLIENT_SECRET` | Amazon Upload | Client Secret from the Amazon Appstore API Access Security Profile. |
 | `AMAZON_APPSTORE_APP_ID` | Amazon Upload | App ID of the application in the Amazon Developer Console. |
+| `LINUX_REPO_GPG_KEY` | Linux repositories (`linux-repo.yml`) | Private key that signs the apt and dnf repositories. See [Linux package repositories](#linux-package-repositories). |
 | `ASC_KEY_ID` | iOS (`ios.yml`) | App Store Connect API Key ID. |
 | `ASC_ISSUER_ID` | iOS (`ios.yml`) | App Store Connect API Issuer ID. |
 | `ASC_KEY_P8` | iOS (`ios.yml`) | Full text of the App Store Connect `.p8` private key. |
@@ -249,6 +255,27 @@ Without `MSIX_IDENTITY`, `windows.yml` still builds and tests a local test MSIX 
 gh workflow run wasm.yml -f version=4.35.0
 ```
 
+### Linux package repositories
+
+[`linux-repo.yml`](.github/workflows/linux-repo.yml) puts apt and dnf repositories on GitHub Pages, made from the packages attached to the GitHub releases: `stable/` has the newest stable release, `beta/` the newest release of either kind. The repositories and the `.rpm` files in them are signed; apt and dnf refuse them otherwise. (The `.rpm` attached to the GitHub release is not signed.)
+
+Setup, once, by an admin or maintainer of the repository:
+
+1. **Settings -> Pages -> Source: GitHub Actions**. It replaces anything else published on the repository's Pages.
+2. Make a key and store it. Keep a backup of `linux-repo.key` offline: with a new key, everyone has to set up the repository again.
+
+```bash
+gpg --batch --passphrase '' --quick-generate-key 'HamClock packages' rsa4096 sign never
+gpg --armor --export-secret-keys 'HamClock packages' > linux-repo.key
+gh secret set LINUX_REPO_GPG_KEY -R openhamclock/hamclock < linux-repo.key
+```
+
+Until the key is set, releases only log a warning and still get their `.deb` and `.rpm` files. After publishing a draft, or deleting a bad release, update the repositories by hand:
+
+```bash
+gh workflow run linux-repo.yml
+```
+
 ### Inspecting and Managing Secrets via CLI
 
 ```bash
@@ -266,7 +293,7 @@ base64 -w 0 path/to/release.keystore | gh secret set ANDROID_KEYSTORE_BASE64
 
 ## 4. Pipeline Jobs & Artifacts
 
-The release workflow runs `build`, `windows`, and `ios` (archive only) in parallel. Only if all enabled builds succeed does `release` create the git tag and GitHub release page, then upload to Google Play and Amazon Appstore; `ios-upload` (TestFlight) runs last and logs a warning instead of aborting on failure. `docker` runs after `release`.
+The release workflow runs `build`, `windows`, `linux`, and `ios` (archive only) in parallel. Only if all enabled builds succeed does `release` create the git tag and GitHub release page, then upload to Google Play and Amazon Appstore; `ios-upload` (TestFlight) runs last and logs a warning instead of aborting on failure. `docker` and `linux-repo` run after `release`.
 
 ### Job 1: `build` (`ubuntu-latest`)
 
@@ -318,6 +345,7 @@ The release workflow runs `build`, `windows`, and `ios` (archive only) in parall
      - `dist/org.openhamclock.hamclock-$TAG-vega-armv7.vpkg` (and `-vega-aarch64.vpkg` if built)
      - `dist/hamclock-wasm-$TAG.zip` (unless `build_wasm=false`)
      - `dist/HamClock-Setup.msi` (unless `build_windows=false`)
+     - `dist/hamclock-$TAG-{amd64,arm64}.{deb,rpm}` (unless `build_linux=false`)
      - `dist/HamClock-iOS-$TAG.xcarchive.zip` (when `ios` ran; unsigned archive for TestFlight re-upload, not directly installable)
 
    *(Creating the tag/GitHub release and uploading to Google Play / Amazon run in the **`release`** job after `build`, `windows`, and `ios` all succeed or are skipped; TestFlight upload runs last in **`ios-upload`**.)*
@@ -349,6 +377,12 @@ Runs [`ios.yml`](.github/workflows/ios.yml) (`phase: upload`, `allow_upload_fail
 1. Sets up Docker Buildx and QEMU.
 2. Logs in to Docker Hub using `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
 3. Runs `./docker/build-image.sh -m` to build and push multi-platform images (`linux/amd64`, `linux/arm64`) tagged as `komacke/hamclock:$TAG` (and `latest` for stable releases).
+
+### Job 7: `linux` and `linux-repo` *(Optional - enabled by default)*
+
+*Can be skipped by passing `-f build_linux=false` via CLI or unchecking the box in the GitHub web UI.*
+
+`linux` runs [`linux.yml`](.github/workflows/linux.yml) in parallel with `build`, making the `.deb` and `.rpm` packages on amd64 and arm64 runners; its tests run on PRs/`main` pushes and are skipped on releases. A failure aborts the workflow before the tag is created. After `release`, `linux-repo` updates the [apt and dnf repositories](#linux-package-repositories). See [`linux/README.md`](linux/README.md).
 
 ---
 
