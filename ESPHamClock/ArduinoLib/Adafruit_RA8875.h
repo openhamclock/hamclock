@@ -40,7 +40,11 @@ struct fb_var_screeninfo {
 
 
 #include "gfxfont.h"
+#if defined(_AUTO_SIZE)
+extern GFXfont Courier_Prime_Sans6pt7b;                 // filled by setDisplayTier()
+#else
 extern const GFXfont Courier_Prime_Sans6pt7b;
+#endif
 
 #define	RA8875_800x480 1
 #define RA8875_PWM_CLK_DIV1024 1

@@ -3146,3 +3146,54 @@ uint16_t getGoodTextColor (uint16_t bg_col)
     uint16_t text_col = perceived_brightness > 70 ? RA8875_BLACK : RA8875_WHITE;
     return (text_col);
 }
+
+
+#if defined(_AUTO_SIZE)
+
+/* fonts and images of each size, see the Makefile for how these are built
+ */
+#define SIZED_EXTERN(n) \
+    extern const GFXfont Germano_Regular16pt7b_x##n, Germano_Bold16pt7b_x##n, Germano_Bold30pt7b_x##n; \
+    extern const GFXfont Courier_Prime_Sans6pt7b_x##n; \
+    extern const uint16_t moon_image_x##n[], runner_x##n[], santa_colors_x##n[]; \
+    extern const uint8_t santa_zip_x##n[]; \
+    extern const int santa_nzip_x##n;
+
+SIZED_EXTERN(1)
+SIZED_EXTERN(2)
+SIZED_EXTERN(3)
+SIZED_EXTERN(4)
+
+// the set in use
+GFXfont Germano_Regular16pt7b, Germano_Bold16pt7b, Germano_Bold30pt7b, Courier_Prime_Sans6pt7b;
+const uint16_t *moon_image, *runner, *santa_colors;
+const uint8_t *santa_zip;
+int santa_nzip;
+
+#define SIZED_USE(n) \
+    Germano_Regular16pt7b = Germano_Regular16pt7b_x##n; \
+    Germano_Bold16pt7b = Germano_Bold16pt7b_x##n; \
+    Germano_Bold30pt7b = Germano_Bold30pt7b_x##n; \
+    Courier_Prime_Sans6pt7b = Courier_Prime_Sans6pt7b_x##n; \
+    moon_image = moon_image_x##n; \
+    runner = runner_x##n; \
+    santa_colors = santa_colors_x##n; \
+    santa_zip = santa_zip_x##n; \
+    santa_nzip = santa_nzip_x##n;
+
+/* choose the drawing size, 1..4 times 800x480, and its fonts and images.
+ * N.B. call once before anything uses a size
+ */
+void setDisplayTier (int tier)
+{
+    dpy_tier = tier;
+    switch (tier) {
+    case 1: SIZED_USE(1); break;
+    case 2: SIZED_USE(2); break;
+    case 3: SIZED_USE(3); break;
+    case 4: SIZED_USE(4); break;
+    default: fatalError ("Bug! no drawing size %d", tier);
+    }
+}
+
+#endif // _AUTO_SIZE

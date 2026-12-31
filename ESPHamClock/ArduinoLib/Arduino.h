@@ -69,6 +69,9 @@ static inline int dpyTier(void)
     }
     return (dpy_tier);
 }
+
+// choose the drawing size and its fonts and images, call once before drawing anything
+extern void setDisplayTier (int tier);
 #endif
 
 

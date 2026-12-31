@@ -221,6 +221,27 @@ OBJS = \
 	xota.o \
 	zones.o
 
+# auto size builds hold the fonts and images of every size. each of these files is compiled
+# once per size with its symbols renamed, then setDisplayTier() chooses a set at run time.
+AUTO_ASSETS = Germano-Bold-16 Germano-Bold-30 Germano-Regular-16 moon_imgs runner
+AUTO_SYMS = Germano_Bold16pt7b Germano_Bold30pt7b Germano_Regular16pt7b Courier_Prime_Sans6pt7b \
+    moon_image runner santa_colors santa_zip santa_nzip
+AUTO_OBJS = $(filter-out $(AUTO_ASSETS:=.o),$(OBJS)) \
+    $(foreach n,1 2 3 4,$(addsuffix -x$(n).o,$(AUTO_ASSETS) santa CourierPrimeSans6))
+AUTO_CLOCK_1 =
+AUTO_CLOCK_2 = -D_CLOCK_1600x960
+AUTO_CLOCK_3 = -D_CLOCK_2400x1440
+AUTO_CLOCK_4 = -D_CLOCK_3200x1920
+AUTO_COMPILE = $(CXX) $(filter-out -D_AUTO_SIZE,$(CXXFLAGS)) $(AUTO_CLOCK_$(1)) \
+    $(foreach s,$(AUTO_SYMS),-D$(s)=$(s)_x$(1)) -DSANTA_ART_ONLY -c $$< -o $$@
+
+define AUTO_RULES
+%-x$(1).o: %.cpp
+	$(AUTO_COMPILE)
+CourierPrimeSans6-x$(1).o: ArduinoLib/CourierPrimeSans6.cpp
+	$(AUTO_COMPILE)
+endef
+
 help:
 	@printf "\nThe following targets are available (as appropriate for your system)\n\n"
 	@printf "    hamclock-800x480          X11 GUI desktop version, AKA hamclock\n"
@@ -385,3 +406,5 @@ test-eeprom:
 	$(PYTHON) ../tests/test_eeprom.py
 
 -include $(OBJS:.o=.d)
+
+$(foreach n,1 2 3 4,$(eval $(call AUTO_RULES,$(n))))

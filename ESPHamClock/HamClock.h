@@ -2417,7 +2417,11 @@ extern bool waitForUser (UserInput &ui);
  */
 
 extern void updateMoonPane (const SBox &box);
+#if defined(_AUTO_SIZE)
+extern const uint16_t *moon_image;                      // set by setDisplayTier()
+#else
 extern const uint16_t moon_image[HC_MOON_W*HC_MOON_H] PROGMEM;
+#endif
 extern bool checkMoonTouch (const SCoord &s, const SBox &box);
 
 
@@ -2948,7 +2952,11 @@ extern void checkRSSTouch(void);
  * runner.cpp
  *
  */
+#if defined(_AUTO_SIZE)
+extern const uint16_t *runner;                          // set by setDisplayTier()
+#else
 extern const uint16_t runner[HC_RUNNER_W*HC_RUNNER_H] PROGMEM;
+#endif
 
 
 
@@ -3233,9 +3241,16 @@ extern bool isSDORotating(void);
  */
 
 
+#if defined(_AUTO_SIZE)
+// filled with the chosen size by setDisplayTier()
+extern GFXfont Germano_Regular16pt7b;
+extern GFXfont Germano_Bold16pt7b;
+extern GFXfont Germano_Bold30pt7b;
+#else
 extern const GFXfont Germano_Regular16pt7b PROGMEM;
 extern const GFXfont Germano_Bold16pt7b PROGMEM;
 extern const GFXfont Germano_Bold30pt7b PROGMEM;
+#endif
 
 typedef enum {
     BOLD_FONT,
