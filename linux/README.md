@@ -5,14 +5,12 @@ A `.deb` for Debian 12, Ubuntu 22.04, 64-bit Raspberry Pi OS 12 and later, and a
 
 ## Install
 
-The repositories give you updates along with the rest of your system. For betas, write `beta` instead of `stable`.
+The repositories give you updates along with the rest of your system. For betas, download `hamclock-beta` instead of `hamclock-stable`.
 
 Debian, Ubuntu, Raspberry Pi OS:
 
 ```bash
-sudo mkdir -p /etc/apt/keyrings
-sudo curl -fsSLo /etc/apt/keyrings/hamclock.asc https://openhamclock.github.io/hamclock/hamclock.asc
-echo "deb [signed-by=/etc/apt/keyrings/hamclock.asc] https://openhamclock.github.io/hamclock/stable ./" | sudo tee /etc/apt/sources.list.d/hamclock.list
+sudo curl -fsSLo /etc/apt/sources.list.d/hamclock.sources https://openhamclock.github.io/hamclock/hamclock-stable.sources
 sudo apt update
 sudo apt install hamclock
 ```
