@@ -30,7 +30,7 @@ For instructions on building local images, setting up SSH signing keys, and trig
 * [HamClock Standards](https://github.com/openhamclock/hamclock-standards) - specifications source
 * [HamClock Client](https://github.com/openhamclock/hamclock) - reference frontend implementation source
     * available on [Google Play](https://play.google.com/store/apps/details?id=org.openhamclock.hamclock) and the Amazon Appstore (see [Android documentation](./android/README.md))
-    * [Windows](./windows/README.md) - installer for 64-bit Windows 10 and 11
+    * [Windows](./windows/README.md) - on the [Microsoft Store](https://apps.microsoft.com/detail/9MTSZ4H2XQWL), or an installer for 64-bit Windows 10 and 11
     * [iOS & Apple Watch](./ios/README.md) - iPhone, iPad, and Apple Watch app (TestFlight)
     * [Pebble](./pebble/README.md) - watch app for the Core Devices Pebble 2 Duo, Time 2 and Round 2, and the Pebble Time, Time Round and Pebble 2 (`.pbw` attached to each release)
     * runs in a web browser, built with WebAssembly (see [WebAssembly documentation](./wasm/README.md))
