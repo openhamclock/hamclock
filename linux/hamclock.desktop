@@ -1,0 +1,22 @@
+[Desktop Entry]
+Name=HamClock
+GenericName=Amateur Radio Clock
+Comment=Scientific clock for amateur radio operators
+Exec=hamclock
+Icon=hamclock
+Terminal=false
+Type=Application
+Categories=Utility;Clock;HamRadio;
+Actions=1600x960;2400x1440;3200x1920;
+
+[Desktop Action 1600x960]
+Name=HamClock 1600x960
+Exec=hamclock-1600x960
+
+[Desktop Action 2400x1440]
+Name=HamClock 2400x1440
+Exec=hamclock-2400x1440
+
+[Desktop Action 3200x1920]
+Name=HamClock 3200x1920
+Exec=hamclock-3200x1920

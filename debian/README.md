@@ -6,6 +6,7 @@ Depending on your platform and setup, choose the installation method that best f
 * **[Approach 1: Pre-built Flashable Images (Raspberry Pi Only — Recommended)](#approach-1-pre-built-flashable-images-raspberry-pi-only)** — Flash a ready-to-run SD card image and boot; no terminal commands or manual setup required.
 
 ### For Debian PCs, Servers, or Existing Raspberry Pi OS Installs:
+* **[Packages](../linux/README.md)** — Install a ready-made `.deb` on 64-bit Debian, Ubuntu or Raspberry Pi OS, with updates from apt.
 * **[Approach 2: Automated Installation Script (Existing Raspberry Pi OS & Debian)](#approach-2-automated-installation-script-existing-raspberry-pi-os--debian)** — Run the helper script on an existing system to automatically install dependencies, detect display resolution, compile, and configure autostart.
 * **[Approach 3: Building from Source (Raspberry Pi OS & Debian)](#approach-3-building-from-source-raspberry-pi-os--debian)** — Compile manually using `make` for full control over build targets and options.
 

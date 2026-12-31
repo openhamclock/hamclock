@@ -89,6 +89,14 @@ on:
           - 'true'
           - 'false'
         default: 'true'
+      build_linux:
+        description: 'Build the Linux packages (.deb and .rpm), attach them to the release and update the apt and dnf repositories'
+        required: true
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+        default: 'true'
       build_pebble:
         description: 'Build the Pebble watch app (.pbw) and attach it to the release'
         required: true
@@ -343,6 +351,17 @@ jobs:
     with:
       tag: ${{ github.event.inputs.tag_name }}
 
+  # The .deb and .rpm packages. Runs in parallel with the other builds; a failure aborts the release
+  # before the git tag or GitHub release is created.
+  linux:
+    name: Build Linux Packages
+    if: ${{ github.event.inputs.build_linux != 'false' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/linux.yml
+    with:
+      tag: ${{ github.event.inputs.tag_name }}
+
   # The iOS / Apple Watch build (archive only). Runs in parallel with the other builds once
   # IOS_BUNDLE_ID is set; a failure aborts the release before the git tag or GitHub release is created.
   ios:
@@ -369,8 +388,8 @@ jobs:
 
   release:
     name: Create Release and Publish to Stores
-    needs: [build, windows, ios, pebble]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && (needs.ios.result == 'success' || needs.ios.result == 'skipped') && (needs.pebble.result == 'success' || needs.pebble.result == 'skipped') }}
+    needs: [build, windows, linux, ios, pebble]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && (needs.linux.result == 'success' || needs.linux.result == 'skipped') && (needs.ios.result == 'success' || needs.ios.result == 'skipped') && (needs.pebble.result == 'success' || needs.pebble.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write  # Required to create releases
@@ -392,6 +411,14 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: HamClock-Setup
+          path: dist
+
+      - name: Download Linux packages
+        if: ${{ needs.linux.result == 'success' }}
+        uses: actions/download-artifact@v8
+        with:
+          pattern: HamClock-Linux-*
+          merge-multiple: true
           path: dist
 
       - name: Download Pebble app
@@ -460,6 +487,10 @@ jobs:
           if [ -f "dist/HamClock-Setup.exe" ]; then
             ASSETS+=("dist/HamClock-Setup.exe#HamClock for Windows (installer)")
           fi
+          for pkg in dist/hamclock-"$TAG"-*.deb dist/hamclock-"$TAG"-*.rpm; do
+            [ -f "$pkg" ] || continue
+            ASSETS+=("$pkg#HamClock Linux package (.${pkg##*.}, $(basename "${pkg%.*}" | sed 's/.*-//'))")
+          done
           WINDOWS_MSIX=""
           for msix in dist/msix/HamClock-*.msix; do
             [ -f "$msix" ] || continue
@@ -529,6 +560,10 @@ jobs:
             fi
 
             LINUX=$(
+              add_link "dist/hamclock-$TAG-amd64.deb" "Debian and Ubuntu package, 64-bit PC"
+              add_link "dist/hamclock-$TAG-arm64.deb" "Debian, Ubuntu and Raspberry Pi OS package, 64-bit ARM"
+              add_link "dist/hamclock-$TAG-amd64.rpm" "RHEL 9 and 10 and Fedora package, 64-bit PC"
+              add_link "dist/hamclock-$TAG-arm64.rpm" "RHEL 9 and 10 and Fedora package, 64-bit ARM"
               add_link "debian/install-hc-rpi" "Installer for RPi and other Debian distros"
               add_link "docker/manage-hc-docker-$TAG.sh" "Manage HamClock Docker Installs"
             )
@@ -687,6 +722,19 @@ jobs:
             --apk "dist/org.openhamclock*.apk" \
             --notes-file "dist/whatsnew/whatsnew-en-US" \
             "${EXTRA_ARGS[@]}"
+
+  # Update the apt and dnf repositories. Not for a draft, whose packages can't be downloaded yet:
+  # run linux-repo.yml after publishing it.
+  linux-repo:
+    name: Update apt and dnf Repositories
+    needs: [release, linux]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.linux.result == 'success' && github.event.inputs.publish_release != 'false' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/linux-repo.yml
+    secrets: inherit
 
   # Upload the archived iOS / Apple Watch build to TestFlight last. A failure logs a warning
   # and does not abort the release workflow.

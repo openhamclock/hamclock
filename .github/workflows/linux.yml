@@ -1,0 +1,111 @@
+name: Linux packages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'ESPHamClock/**'
+      - 'linux/**'
+      - '.github/workflows/linux.yml'
+  pull_request:
+    paths:
+      - 'ESPHamClock/**'
+      - 'linux/**'
+      - '.github/workflows/linux.yml'
+  workflow_dispatch:
+  # release.yml runs this too, to attach the packages to a release
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Release tag to take the version from, e.g. v4.35.0 or v4.35b00.0'
+        type: string
+        required: true
+
+# not github.workflow: when release.yml calls this, that is the group windows.yml and pebble.yml are in
+concurrency:
+  group: linux-packages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    container: ubuntu:22.04             # the oldest system the packages support, see linux/build.sh
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y build-essential libx11-dev libgpiod-dev rpm
+
+      - name: Build
+        env:
+          TAG: ${{ inputs.tag }}
+        run: linux/build.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: HamClock-Linux-${{ matrix.arch }}
+          path: linux/dist/*
+          if-no-files-found: error
+
+  # the same repositories linux-repo.yml makes, with a key only for this test
+  repo:
+    name: Make test repositories
+    needs: build
+    if: ${{ inputs.tag == '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: HamClock-Linux-*
+          merge-multiple: true
+          path: site/stable
+
+      - name: Make and sign them
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils createrepo-c rpm
+          gpg --batch --passphrase '' --quick-generate-key 'HamClock test' rsa4096 sign never
+          GPG_KEY=$(gpg --armor --export-secret-keys 'HamClock test') linux/make_repo.sh site http://localhost:8000
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-repositories
+          path: site
+
+  # installs the package from them and runs HamClock at every size
+  test:
+    name: Test on ${{ matrix.image }} ${{ matrix.arch }}
+    needs: repo
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'debian:12', 'debian:13', 'almalinux:9', 'almalinux:10', 'fedora:latest']
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-repositories
+          path: site
+
+      - name: Test
+        run: linux/test_repo.sh site

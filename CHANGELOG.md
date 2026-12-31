@@ -5,6 +5,7 @@
   - run HamClock as a regular Windows program with installer built in CI on x64 and ARM
   - title window `HamClock`, accept COM port names for NMEA GPS, and fix WSJT-X multicast
   - add automated tests for WSJT-X and simulated serial GPS on Linux and Windows
+- add Linux packages (`.deb` and `.rpm`, amd64 and arm64) and signed apt and dnf repositories
 - add iOS/iPadOS and Apple Watch app:
   - full iOS/iPadOS wrapper with pinch-zoom, draggable settings gear, startup watchdog, and display resolution setting
   - Apple Watch companion app with satellite passes, space weather, HF band conditions, On The Air, and Live Spots

@@ -44,6 +44,7 @@ We are applying for this for HamClock for Windows. Until it is approved, the Win
     * [iOS & Apple Watch](./ios/README.md) - iPhone, iPad, and Apple Watch app (TestFlight)
     * [Pebble](./pebble/README.md) - watch app for the Core Devices Pebble 2 Duo, Time 2 and Round 2, and the Pebble Time, Time Round and Pebble 2 (`.pbw` attached to each release)
     * runs in a web browser, built with WebAssembly (see [WebAssembly documentation](./wasm/README.md))
+    * [Linux packages](./linux/README.md) - `.deb` and `.rpm` for Debian, Ubuntu, 64-bit Raspberry Pi OS, RHEL 9 and 10 and Fedora
     * [Raspberry Pi OS & Debian](./debian/) - pre-built flashable disk images, automated script, and build instructions
     * [Docker](./docker/README.md) - containerized deployment
     * [User Contributions & Community Guides](./hamclock-contrib/README.md) - Windows (WSL2/WSLg), Proxmox LXC, web proxy, and custom scripts
