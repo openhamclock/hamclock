@@ -315,12 +315,40 @@ static volatile bool stop_main_thread;
 // initial stack location
 char *stack_start;
 
+#if defined(_IS_LINUX) && !defined(_IS_VEGA)
+/* detect Linux hardware variant at runtime so cross-built or packaged binaries
+ * report the host they run on rather than the build machine.
+ */
+static void detectLinuxPlatform (void)
+{
+    if (access ("/etc/armbian-release", F_OK) == 0) {
+        strcpy (platform, "HamClock-armbian");
+        return;
+    }
+    int fd = open ("/sys/firmware/devicetree/base/model", O_RDONLY);
+    if (fd >= 0) {
+        char model[128];
+        ssize_t n = read (fd, model, sizeof(model) - 1);
+        close (fd);
+        if (n > 0) {
+            model[n] = '\0';
+            if (strstr (model, "Raspberry Pi"))
+                strcpy (platform, "HamClock-rpi");
+        }
+    }
+}
+#endif
+
 // called once
 void setup()
 {
     // init record of stack
     char stack;
     stack_start = &stack;
+
+    #if defined(_IS_LINUX) && !defined(_IS_VEGA)
+        detectLinuxPlatform();
+    #endif
 
     // start trace and debug
     Serial.begin(115200);
