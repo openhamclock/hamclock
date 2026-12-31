@@ -50,7 +50,7 @@
             android:icon="@mipmap/ic_launcher"
             android:banner="@drawable/tv_banner"
             android:screenOrientation="fullSensor"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection|keyboard|navigation|touchscreen|colorMode|mcc|mnc"
             android:theme="@style/Theme.HamClock.Fullscreen">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -1317,7 +1317,7 @@ class MainActivity : AppCompatActivity() {
             prefs.getBoolean(PREF_RUN_IN_BACKGROUND, false)
         HamClockNative.setAppControlListener(null)
 
-        if (isExplicitExit || !runInBackground) {
+        if (isExplicitExit || (!isChangingConfigurations && !runInBackground)) {
             unregisterMdnsService()
             releaseWifiLock()
             executor.shutdown()
