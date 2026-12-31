@@ -361,6 +361,12 @@ class Adafruit_RA8875 {
 	int FB_X0;
 	int FB_Y0;
 
+        // convert between hardware screen coords and canvas coords
+        int hw2canvasX (int x);
+        int hw2canvasY (int y);
+        int canvas2hwX (int x);
+        int canvas2hwY (int y);
+
         // full res helpers
 	fbpix_t grayfb (fbpix_t color);
 	void plotfb (int16_t x, int16_t y, fbpix_t color);

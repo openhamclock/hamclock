@@ -55,6 +55,7 @@ extern void setup(void);
 extern void loop(void);
 extern bool rm_eeprom;
 extern bool ignore_x11geom;
+extern bool fill_screen;
 
 
 extern char **our_argv;

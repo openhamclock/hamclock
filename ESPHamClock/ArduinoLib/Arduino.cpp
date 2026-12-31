@@ -37,6 +37,7 @@ bool (*hamclock_connect_http_hook) (const char *cmd, int *read_fd); // see Ardui
 std::string our_dir;            // our storage directory, including trailing /
 bool rm_eeprom;                 // set by -0 to rm eeprom to restore defaults
 bool ignore_x11geom;            // set by -q to ignore startup loc and size
+bool fill_screen;               // set by -z to stretch the fb0 display to fill the screen
 
 bool version_https=false;             // forces https to be used for fetching version
 
@@ -441,6 +442,9 @@ static void usage (const char *errfmt, ...)
             fprintf (stderr, " -x n : set n max live web connections; max %d; default %d\n", liveweb_maxmax,
                                     liveweb_max);
             fprintf (stderr, " -y   : activate keyboard cursor control arrows/hjkl/Return -- beware stuck keys!\n");
+    #if defined(_USE_FB0)
+            fprintf (stderr, " -z   : stretch display to fill the whole screen\n");
+    #endif
         }
 
         exit(1);
@@ -681,6 +685,11 @@ static void crackArgs (int ac, char *av[])
                 case 'y':
                     want_kbcursor = true;
                     break;
+    #if defined(_USE_FB0)
+                case 'z':
+                    fill_screen = true;
+                    break;
+    #endif
                 default:
                     usage ("unknown option: %c", *s);
                 }

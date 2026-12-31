@@ -37,6 +37,7 @@
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/mman.h>
+#include <time.h>
 
 #include "Adafruit_RA8875.h"
 
@@ -514,8 +515,8 @@ bool Adafruit_RA8875::begin (int not_used)
 	// set scale, borders and initial mouse
         SCALESZ = FB_XRES / APP_WIDTH;
         FB_CURSOR_SZ = FB_CURSOR_W*SCALESZ;
-        FB_X0 = (fb_si.xres - FB_XRES)/2;
-        FB_Y0 = (fb_si.yres - FB_YRES)/2;
+        FB_X0 = fill_screen ? 0 : (fb_si.xres - FB_XRES)/2;
+        FB_Y0 = fill_screen ? 0 : (fb_si.yres - FB_YRES)/2;
 	mouse_x = FB_X0;
 	mouse_y = FB_Y0;
 
@@ -1015,23 +1016,63 @@ bool Adafruit_RA8875::touched(void)
 	return (report_down);
 }
 
+/* convert between hardware screen coords and canvas coords.
+ * only fb0 can stretch, everyone else is just offset by the border.
+ */
+int Adafruit_RA8875::hw2canvasX (int x)
+{
+#if defined(_USE_FB0)
+        if (fill_screen)
+            return ((int)((int64_t)x*FB_XRES/fb_si.xres));
+#endif
+        return (x - FB_X0);
+}
+
+int Adafruit_RA8875::hw2canvasY (int y)
+{
+#if defined(_USE_FB0)
+        if (fill_screen)
+            return ((int)((int64_t)y*FB_YRES/fb_si.yres));
+#endif
+        return (y - FB_Y0);
+}
+
+// N.B. rounds up so hw2canvas of the result returns the original value
+int Adafruit_RA8875::canvas2hwX (int x)
+{
+#if defined(_USE_FB0)
+        if (fill_screen)
+            return ((int)(((int64_t)x*fb_si.xres + FB_XRES - 1)/FB_XRES));
+#endif
+        return (x + FB_X0);
+}
+
+int Adafruit_RA8875::canvas2hwY (int y)
+{
+#if defined(_USE_FB0)
+        if (fill_screen)
+            return ((int)(((int64_t)y*fb_si.yres + FB_YRES - 1)/FB_YRES));
+#endif
+        return (y + FB_Y0);
+}
+
 void Adafruit_RA8875::touchRead (uint16_t *x, uint16_t *y, int *button)
 {
 	// mouse is in fb_si coords return in app coords
 	pthread_mutex_lock(&mouse_lock);
-	    *x = (mouse_x-FB_X0)/SCALESZ;
-	    *y = (mouse_y-FB_Y0)/SCALESZ;
+	    *x = hw2canvasX(mouse_x)/SCALESZ;
+	    *y = hw2canvasY(mouse_y)/SCALESZ;
             if (button)
                 *button = mouse_button;
 
             // clamp the impossible
             if (*x >= APP_WIDTH) {
                 *x = APP_WIDTH/2;
-                mouse_x = *x * SCALESZ + FB_X0;
+                mouse_x = canvas2hwX(*x * SCALESZ);
             }
             if (*y >= APP_HEIGHT) {
                 *y = APP_HEIGHT/2;
-                mouse_y = *y * SCALESZ + FB_Y0;
+                mouse_y = canvas2hwY(*y * SCALESZ);
             }
 
             // ::printf ("touchRead D %d U %d -> ", mouse_downs, mouse_ups);
@@ -1067,8 +1108,8 @@ bool Adafruit_RA8875::getMouse (uint16_t *x, uint16_t *y)
 
             bool ok = mouse_idle <= MOUSE_FADE && mouse_x >= 0;
             if (ok) {
-                *x = (mouse_x-FB_X0)/SCALESZ;
-                *y = (mouse_y-FB_Y0)/SCALESZ;
+                *x = hw2canvasX(mouse_x)/SCALESZ;
+                *y = hw2canvasY(mouse_y)/SCALESZ;
             }
 
 	pthread_mutex_unlock(&mouse_lock);
@@ -1082,8 +1123,8 @@ void Adafruit_RA8875::setMouse (int x, int y)
 {
         pthread_mutex_lock(&mouse_lock);
 
-            mouse_x = x*SCALESZ + FB_X0;
-            mouse_y = y*SCALESZ + FB_Y0;
+            mouse_x = canvas2hwX(x*SCALESZ);
+            mouse_y = canvas2hwY(y*SCALESZ);
             gettimeofday (&mouse_tv, NULL);
 
         pthread_mutex_unlock(&mouse_lock);
@@ -2883,14 +2924,16 @@ void Adafruit_RA8875::mouseThread (void)
 
                     if (fb_dirty) {
                         // insure in range
-                        if (mouse_x < FB_X0)
-                            mouse_x = FB_X0;
-                        if (mouse_x >= FB_X0 + SCALESZ*width())
-                            mouse_x = FB_X0 + SCALESZ*width()-1;
-                        if (mouse_y < FB_Y0)
-                            mouse_y = FB_Y0;
-                        if (mouse_y >= FB_Y0 + SCALESZ*height())
-                            mouse_y = FB_Y0 + SCALESZ*height()-1;
+                        const int min_x = canvas2hwX(0), max_x = canvas2hwX(SCALESZ*width()) - 1;
+                        const int min_y = canvas2hwY(0), max_y = canvas2hwY(SCALESZ*height()) - 1;
+                        if (mouse_x < min_x)
+                            mouse_x = min_x;
+                        if (mouse_x > max_x)
+                            mouse_x = max_x;
+                        if (mouse_y < min_y)
+                            mouse_y = min_y;
+                        if (mouse_y > max_y)
+                            mouse_y = max_y;
 
                         // record time of mouse situation change for cursor drawing
                         gettimeofday (&mouse_tv, NULL);
@@ -2921,26 +2964,25 @@ void Adafruit_RA8875::mouseThread (void)
 // _USE_FB0
 bool Adafruit_RA8875::warpCursor (char dir, unsigned n, int *xp, int *yp)
 {
-        int new_x = mouse_x, new_y = mouse_y;
+        int new_x = hw2canvasX(mouse_x), new_y = hw2canvasY(mouse_y);
+        const int step = n*SCALESZ;
 
         // move by n app positions
         switch (dir) {
-        case CHAR_LEFT:  new_x = mouse_x-n*SCALESZ; break;
-        case CHAR_DOWN:  new_y = mouse_y+n*SCALESZ; break;
-        case CHAR_UP:    new_y = mouse_y-n*SCALESZ; break;
-        case CHAR_RIGHT: new_x = mouse_x+n*SCALESZ; break;
+        case CHAR_LEFT:  new_x -= step; break;
+        case CHAR_DOWN:  new_y += step; break;
+        case CHAR_UP:    new_y -= step; break;
+        case CHAR_RIGHT: new_x += step; break;
         default: break;
         }
 
         // beware wrap
-        new_x = FB_X0 + ((new_x-FB_X0 + FB_XRES)%FB_XRES);
-        new_y = FB_Y0 + ((new_y-FB_Y0 + FB_YRES)%FB_YRES);
-
-        // ::printf ("warp from %d %d  to  %d %d\n", mouse_x, mouse_y, new_x, new_y);
+        new_x = (new_x + FB_XRES)%FB_XRES;
+        new_y = (new_y + FB_YRES)%FB_YRES;
 
         // convert to app coords
-        int new_x_app = (new_x-FB_X0)/SCALESZ;
-        int new_y_app = (new_y-FB_Y0)/SCALESZ;
+        int new_x_app = new_x/SCALESZ;
+        int new_y_app = new_y/SCALESZ;
 
         // update cursor location; we've already insured the move will be in bounds
         setMouse (new_x_app, new_y_app);
@@ -3008,6 +3050,102 @@ void Adafruit_RA8875::kbThread ()
 	}
 }
 
+/* blend a and b, weight w of b in [0,256]
+ */
+static inline fbpix_t blendPix (fbpix_t a, fbpix_t b, uint32_t w)
+{
+#if defined(_16BIT_FB)
+        // spread RGB565 so all three channels blend in one multiply, 5 bit weight
+        const uint32_t mask = 0x07E0F81F;
+        uint32_t sa = (a | ((uint32_t)a << 16)) & mask;
+        uint32_t sb = (b | ((uint32_t)b << 16)) & mask;
+        uint32_t w5 = w >> 3;
+        uint32_t m = ((sa*(32-w5) + sb*w5) >> 5) & mask;
+        return (fbpix_t)(m | (m >> 16));
+#else
+        uint32_t rb = (((a & 0x00FF00FF)*(256-w) + (b & 0x00FF00FF)*w) >> 8) & 0x00FF00FF;
+        uint32_t ag = (((a >> 8) & 0x00FF00FF)*(256-w) + ((b >> 8) & 0x00FF00FF)*w) & 0xFF00FF00;
+        return (fbpix_t)(rb | ag);
+#endif
+}
+
+/* bilinear stretch of the FB_XRES x FB_YRES image to fill the whole screen.
+ * only screen rows whose source rows changed are redrawn, plus a periodic full repaint
+ * in case something else wrote on the frame buffer.
+ */
+class FillScaler
+{
+    public:
+
+        void draw (const fbpix_t *src, fbpix_t *dst, int dst_w, int dst_h)
+        {
+            bool all = false;
+            time_t now = time (NULL);
+            if (prev.empty() || now - full_t >= 5) {
+                all = true;
+                full_t = now;
+                prev.resize (FB_XRES*FB_YRES);
+                changed.resize (FB_YRES);
+                line.resize (dst_w);
+                x_src.resize (dst_w);
+                x_wt.resize (dst_w);
+                for (int x = 0; x < dst_w; x++)
+                    mapPos (x, FB_XRES, dst_w, x_src[x], x_wt[x]);
+            }
+
+            // find changed source rows
+            for (int y = 0; y < FB_YRES; y++) {
+                const fbpix_t *s_row = src + y*FB_XRES;
+                fbpix_t *p_row = &prev[y*FB_XRES];
+                changed[y] = all || memcmp (p_row, s_row, FB_XRES*BYTESPFBPIX) != 0;
+                if (changed[y])
+                    memcpy (p_row, s_row, FB_XRES*BYTESPFBPIX);
+            }
+
+            for (int y = 0; y < dst_h; y++) {
+                int sy;
+                uint32_t wy;
+                mapPos (y, FB_YRES, dst_h, sy, wy);
+                int sy1 = sy + 1 < FB_YRES ? sy + 1 : sy;
+                if (!changed[sy] && !changed[sy1])
+                    continue;
+                const fbpix_t *r0 = src + sy*FB_XRES;
+                const fbpix_t *r1 = src + sy1*FB_XRES;
+                for (int x = 0; x < dst_w; x++) {
+                    int sx = x_src[x];
+                    int sx1 = sx + 1 < FB_XRES ? sx + 1 : sx;
+                    uint32_t wx = x_wt[x];
+                    line[x] = blendPix (blendPix (r0[sx], r0[sx1], wx),
+                                        blendPix (r1[sx], r1[sx1], wx), wy);
+                }
+                memcpy (dst + y*dst_w, &line[0], dst_w*BYTESPFBPIX);
+            }
+        }
+
+    private:
+
+        // source index and weight of the next source pixel for destination position d
+        static void mapPos (int d, int src_n, int dst_n, int &s, uint32_t &w)
+        {
+            // align pixel centers, 8 bit fraction
+            int pos = (int)(((int64_t)(2*d+1)*src_n*128)/dst_n) - 128;
+            if (pos < 0)
+                pos = 0;
+            s = pos >> 8;
+            w = pos & 255;
+            if (s >= src_n-1) {
+                s = src_n-1;
+                w = 0;
+            }
+        }
+
+        std::vector<fbpix_t> prev, line;
+        std::vector<uint8_t> changed;
+        std::vector<int> x_src;
+        std::vector<uint32_t> x_wt;
+        time_t full_t = 0;
+};
+
 // _USE_FB0
 void *Adafruit_RA8875::fbThreadHelper(void *me)
 {
@@ -3025,8 +3163,8 @@ void Adafruit_RA8875::setCursorIfVis (uint16_t row, uint16_t col, fbpix_t color)
 {
         // rely on unsigned wrap detect negative values
 
-        row += mouse_y - FB_Y0;
-        col += mouse_x - FB_X0;
+        row += hw2canvasY(mouse_y);
+        col += hw2canvasX(mouse_x);
         if (row < FB_YRES && col < FB_XRES)
             fb_cursor[row*FB_XRES + col] = color;
 }
@@ -3068,6 +3206,9 @@ void Adafruit_RA8875::fbThread ()
 {
         // init cursor timeout off soon
         gettimeofday (&mouse_tv, NULL);
+
+        // used only when fill_screen
+        static FillScaler scaler;
 
         // update screen periodically
 	for (;;) {
@@ -3124,20 +3265,27 @@ void Adafruit_RA8875::fbThread ()
                 // if (ioctl(fb_fd, FBIO_WAITFORVSYNC, &zero) < 0)
                     // ::printf ("FBIO_WAITFORVSYNC: %s\n", strerror(errno));
 
-                // black top border
-                const uint32_t fb_rowbytes = fb_si.xres*BYTESPFBPIX;
-                memset (fb_fb, 0, FB_Y0*fb_rowbytes);
+                if (fill_screen) {
 
-                // copy cursor area to screen, and blacken left and right borders
-                for (int y = 0; y < FB_YRES; y++) {
-                    fbpix_t *fb_row0 = fb_fb + (FB_Y0+y)*fb_si.xres;
-                    memset (fb_row0, 0, FB_X0*BITSPFBPIX);              // left border
-                    memcpy (fb_row0+FB_X0, fb_cursor+y*FB_XRES, FB_XRES*BYTESPFBPIX);
-                    memset (fb_row0+FB_X0+FB_XRES, 0, FB_X0*2);         // right border
+                    scaler.draw (fb_cursor, fb_fb, fb_si.xres, fb_si.yres);
+
+                } else {
+
+                    // black top border
+                    const uint32_t fb_rowbytes = fb_si.xres*BYTESPFBPIX;
+                    memset (fb_fb, 0, FB_Y0*fb_rowbytes);
+
+                    // copy cursor area to screen, and blacken left and right borders
+                    for (int y = 0; y < FB_YRES; y++) {
+                        fbpix_t *fb_row0 = fb_fb + (FB_Y0+y)*fb_si.xres;
+                        memset (fb_row0, 0, FB_X0*BITSPFBPIX);              // left border
+                        memcpy (fb_row0+FB_X0, fb_cursor+y*FB_XRES, FB_XRES*BYTESPFBPIX);
+                        memset (fb_row0+FB_X0+FB_XRES, 0, FB_X0*2);         // right border
+                    }
+
+                    // black bottom border
+                    memset (fb_fb+(FB_Y0+FB_YRES)*fb_si.xres, 0, FB_Y0*fb_rowbytes);
                 }
-
-                // black bottom border
-                memset (fb_fb+(FB_Y0+FB_YRES)*fb_si.xres, 0, FB_Y0*fb_rowbytes);
             }
 
 	    // no need to go crazy
