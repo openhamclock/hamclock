@@ -556,12 +556,12 @@ jobs:
             fi
 
             LINUX=$(
+              add_link "debian/install-hc-rpi" "Installer for RPi and other Debian distros"
+              add_link "docker/manage-hc-docker-$TAG.sh" "Manage HamClock Docker Installs"
               add_link "dist/hamclock-$TAG-amd64.deb" "Debian and Ubuntu package, 64-bit PC"
               add_link "dist/hamclock-$TAG-arm64.deb" "Debian, Ubuntu and Raspberry Pi OS package, 64-bit ARM"
               add_link "dist/hamclock-$TAG-amd64.rpm" "RHEL 9 and 10 and Fedora package, 64-bit PC"
               add_link "dist/hamclock-$TAG-arm64.rpm" "RHEL 9 and 10 and Fedora package, 64-bit ARM"
-              add_link "debian/install-hc-rpi" "Installer for RPi and other Debian distros"
-              add_link "docker/manage-hc-docker-$TAG.sh" "Manage HamClock Docker Installs"
             )
             if [ -n "$LINUX" ]; then
               printf '\n### Linux & Docker\n%s\n' "$LINUX"
@@ -730,7 +730,7 @@ jobs:
           [ "${{ steps.amazon_upload.outcome }}" = "failure" ] && echo "::warning::Amazon Appstore upload failed — upload manually from the release assets." || true
 
   # Update the apt and dnf repositories. Not for a draft, whose packages can't be downloaded yet:
-  # run linux-repo.yml after publishing it.
+  # run linux-repo.yml after publishing it. A failure logs a warning and does not abort the release.
   linux-repo:
     name: Update apt and dnf Repositories
     needs: [release, linux]
@@ -740,6 +740,8 @@ jobs:
       pages: write
       id-token: write
     uses: ./.github/workflows/linux-repo.yml
+    with:
+      allow_failure: true
     secrets: inherit
 
   # Upload the archived iOS / Apple Watch build to TestFlight last. A failure logs a warning
@@ -776,16 +778,25 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Log in to Docker Hub
+        id: docker_login
+        continue-on-error: true
         uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build and Push Multiplatform Image
+        id: docker_push
+        if: ${{ steps.docker_login.outcome == 'success' }}
+        continue-on-error: true
         run: |
           TAG="${{ github.event.inputs.tag_name }}"
           git tag -f "$TAG"
           export TAG
           chmod +x docker/build-image.sh
           ./docker/build-image.sh -m
+
+      - name: Warn if Docker build or push failed
+        if: ${{ steps.docker_login.outcome == 'failure' || steps.docker_push.outcome == 'failure' }}
+        run: echo "::warning::Docker build/push failed — re-run or push manually. Release continues."
 

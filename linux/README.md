@@ -10,7 +10,7 @@ The repositories give you updates along with the rest of your system. For betas,
 Debian, Ubuntu, Raspberry Pi OS:
 
 ```bash
-sudo curl -fsSLo /etc/apt/sources.list.d/hamclock.sources https://openhamclock.github.io/hamclock/hamclock-stable.sources
+sudo curl -fsSLo /etc/apt/sources.list.d/hamclock.sources https://openhamclock.github.io/hamclock/linux/hamclock-stable.sources
 sudo apt update
 sudo apt install hamclock
 ```
@@ -18,7 +18,7 @@ sudo apt install hamclock
 RHEL, its clones, Fedora:
 
 ```bash
-sudo curl -fsSLo /etc/yum.repos.d/hamclock.repo https://openhamclock.github.io/hamclock/hamclock-stable.repo
+sudo curl -fsSLo /etc/yum.repos.d/hamclock.repo https://openhamclock.github.io/hamclock/linux/hamclock-stable.repo
 sudo dnf install hamclock
 ```
 
