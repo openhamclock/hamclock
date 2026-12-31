@@ -24,9 +24,7 @@ trap 'kill %1' EXIT
 sleep 2
 
 if command -v apt-get >/dev/null; then
-    mkdir -p /etc/apt/keyrings
-    curl -fsSLo /etc/apt/keyrings/hamclock.asc $url/hamclock.asc
-    echo "deb [signed-by=/etc/apt/keyrings/hamclock.asc] $url/stable ./" > /etc/apt/sources.list.d/hamclock.list
+    curl -fsSLo /etc/apt/sources.list.d/hamclock.sources $url/hamclock-stable.sources
     apt-get update
     apt-get install -y hamclock
     version=$(dpkg-query -W -f '${Version}' hamclock)

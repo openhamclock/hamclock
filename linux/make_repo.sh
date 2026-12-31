@@ -52,4 +52,12 @@ gpgkey=$url/hamclock.asc
 gpgcheck=1
 repo_gpgcheck=1
 END
+    # the same for apt, with the key in it: indented, and a dot for its blank line
+    cat > hamclock-$channel.sources <<END
+Types: deb
+URIs: $url/$channel
+Suites: ./
+Signed-By:
+$(sed 's/^$/./; s/^/ /' hamclock.asc)
+END
 done
