@@ -361,6 +361,11 @@ class Adafruit_RA8875 {
 	int FB_X0;
 	int FB_Y0;
 
+        // where the canvas is drawn on the screen when stretched to some other size
+        bool scaled;
+        int out_x, out_y, out_w, out_h;
+        int fb_stride;                  // screen pixels from one row to the next
+
         // convert between hardware screen coords and canvas coords
         int hw2canvasX (int x);
         int hw2canvasY (int y);
