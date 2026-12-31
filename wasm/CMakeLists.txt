@@ -101,10 +101,14 @@ target_link_options(hamclock PRIVATE
 # Stage web assets alongside hamclock.js and hamclock.wasm so devserver.py and launcher.py
 # can run directly from the build directory. A separate target that runs on every build, not a
 # POST_BUILD step, so a change to index.html or devserver.py alone still reaches the build folder.
+# hamclock.ico and hamclock.png are the page's tab icon, the same picture as the other versions'
+# (favicon.cpp); Safari takes the PNG, which iPads and iPhones also use on a home screen.
 add_custom_target(hamclock_web ALL
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${CMAKE_CURRENT_SOURCE_DIR}/index.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/devserver.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/windows/hamclock.ico"
+    "${HC_DIR}/hamclock.png"
     "$<TARGET_FILE_DIR:hamclock>/"
-  COMMENT "Staging index.html and devserver.py")
+  COMMENT "Staging index.html, devserver.py and the icons")
 add_dependencies(hamclock_web hamclock)

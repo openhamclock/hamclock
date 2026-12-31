@@ -48,3 +48,18 @@ def test_no_page_errors(hamclock):
     with open(hamclock.logs()['page.log'], errors='replace') as f:
         bad = [l for l in f if re.search(r'PAGE ERROR|Aborted|RuntimeError|out of memory', l)]
     assert not bad, ''.join(bad[:10])
+
+
+@pytest.mark.wasm
+def test_tab_icon(hamclock):
+    """the page's tab icons are served, and the browser asked for one"""
+    import urllib.request
+    with urllib.request.urlopen(hamclock.ds.url + '/hamclock.ico', timeout=10) as r:
+        assert r.status == 200 and r.read(4) == b'\x00\x00\x01\x00'       # an ICO file
+    with urllib.request.urlopen(hamclock.ds.url + '/hamclock.png', timeout=10) as r:
+        assert r.status == 200 and r.read(8) == b'\x89PNG\r\n\x1a\n'      # a PNG file
+    hamclock.pump()
+    with open(hamclock.ds.log_path, errors='replace') as f:
+        log = f.read()
+    assert '"GET /hamclock.ico HTTP/1.1" 200' in log or '"GET /hamclock.png HTTP/1.1" 200' in log, \
+        'the browser never asked for an icon'

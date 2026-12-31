@@ -2,8 +2,9 @@
 #
 # Build the browser (WebAssembly) version of HamClock at every size and assemble wasm/dist/, a
 # clean folder with only what runs: launcher.py, and for each size hamclock.js, a stripped
-# hamclock.wasm, index.html and devserver.py. That's the same layout as the release zip, so
-# wasm/dist/ can be run with its launcher, zipped, or copied to another computer as it is.
+# hamclock.wasm, index.html, devserver.py and the tab icon (hamclock.ico, hamclock.png). The same
+# layout as the release zip, so wasm/dist/ can be run with its launcher, zipped, or copied
+# to another computer as it is.
 #
 #   wasm/build_all.sh                    # all four sizes
 #   wasm/build_all.sh 800x480 1600x960   # just these (other sizes already in wasm/dist/ stay)
@@ -69,7 +70,8 @@ for size in $sizes; do
     # copy only what runs, as the release workflow does; the build folder is left as CMake made it
     rm -rf "$DIST/$size"
     mkdir -p "$DIST/$size"
-    cp "$BUILD/$size/hamclock.js" "$BUILD/$size/index.html" "$BUILD/$size/devserver.py" "$DIST/$size/"
+    cp "$BUILD/$size/hamclock.js" "$BUILD/$size/index.html" "$BUILD/$size/devserver.py" \
+       "$BUILD/$size/hamclock.ico" "$BUILD/$size/hamclock.png" "$DIST/$size/"
     if [ "$strip" = 1 ]; then
         "$WASM_OPT" --enable-threads --enable-bulk-memory --enable-mutable-globals \
             --enable-sign-ext --strip-debug -O2 \
