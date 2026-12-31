@@ -120,9 +120,10 @@ From top to bottom (@fig-launcher):
 - **Clear Output**: empties the output area below.
 - **Status**: whether HamClock is running, at which addresses, and how many browser tabs show it.
 - **HamClock Output**: what HamClock reports as it runs, the same lines HamClock prints on other
-  systems, plus the launcher's own notes. **Save Output…** saves it to a file, which is handy
-  when reporting a problem. **Show file requests** adds a line for each request the browser makes that
-  succeeds, which is normally hidden.
+  systems, plus the launcher's own notes. It keeps scrolling to show the newest line; check
+  **Stop scrolling log** to hold it still while you read back. **Save Output…** saves it to a
+  file, which is handy when reporting a problem. **Show file requests** adds a line for each
+  request the browser makes that succeeds, which is normally hidden.
 
 The size and backend can be changed only while HamClock is stopped. The launcher remembers your
 choices.

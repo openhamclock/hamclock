@@ -27,7 +27,9 @@ that isn't set up for development, or keeping it in a tab next to other work all
 - `CMakeLists.txt`: out-of-tree Emscripten CMake build; reads source lists from `ESPHamClock/`
   Makefiles so they stay in sync.
 - `index.html`: the page: canvas, mouse, touch and keyboard, links, saved settings, and notices
-  when its server stops or HamClock is open in another tab.
+  when its server stops or HamClock is open in another tab. Its tab icon is `windows/hamclock.ico` and
+  `ESPHamClock/hamclock.png` (the same picture as the other versions'), copied into each build;
+  The PNG is for Safari.
 - `devserver.py`: the local server, Python standard library only. It serves the page with the
   COOP/COEP headers `SharedArrayBuffer` needs, proxies the backend, fetches third-party HTTPS APIs
   (hams.at, Meshtastic), and relays the TCP connections browsers can't make (HamAlert, DX

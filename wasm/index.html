@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>HamClock (WebAssembly)</title>
+<!-- the tab icon, the same as the other versions'. The PNG is for Safari, which also uses it
+     for an iPad or iPhone home screen. Not favicon.ico: browsers keep that one
+     for days, so a new icon would not show at once (live.html does the same) -->
+<link rel="icon" href="hamclock.ico" sizes="16x16 32x32 48x48 256x256">
+<link rel="icon" type="image/png" href="hamclock.png" sizes="272x272">
+<link rel="apple-touch-icon" href="hamclock.png">
 <style>
   html, body { margin: 0; height: 100%; background: #000; color: #8a8; font: 12px monospace; }
   #wrap { display: flex; align-items: center; justify-content: center; height: 100%; }
