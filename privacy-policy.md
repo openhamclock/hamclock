@@ -1,6 +1,6 @@
 # Privacy Policy - HamClock
 
-_Last updated: 12/28/2026_
+_Last updated: 12/30/2026_
 
 This policy has four parts: the [iPhone and iPad app](#iphone-and-ipad-app), the [Windows app](#windows-app), the
 [Pebble watch app](#pebble-watch-app) and the [Roku channel](#roku-channel).
@@ -64,7 +64,8 @@ them in its backups. Deleting the app deletes them from the device.
 The watch app works out satellite passes on the watch, and its location stays there, except that Live Spots sends
 your 4-character grid square to the data server. If the watch has no location of its own, the iPhone app gives it
 HamClock's home location, directly and not through any server, to use the same way. It downloads satellite orbits, space weather and On The Air spots
-from the data server over an encrypted connection, and sends no install number.
+from the data server over an encrypted connection. Every request also sends a random number made when the app is
+installed, the app's version and how long it has been running, to run the service and count installations.
 
 ## Children in the iPhone and iPad app
 
@@ -76,7 +77,7 @@ This part describes HamClock for Windows (the "Windows app"). It comes in two fo
 HamClock and shows it in its own window.
 
 - the **Store app**, "HamClock" from the Microsoft Store
-- the **installer**, `HamClock-Setup.exe` from our GitHub releases
+- the **installer**, `HamClock-Setup.msi` from our GitHub releases
 
 What follows is about both, unless it names one.
 
@@ -119,7 +120,7 @@ Links to other web sites open in your browser. Some, such as the wind map, inclu
 ## What stays on your computer
 
 HamClock's settings, including any passwords you enter, its log and downloaded data are in `%LOCALAPPDATA%\HamClock`.
-With the installer, uninstalling asks whether to delete them. With the Store app, Windows keeps them in a folder of the
+With the installer, uninstalling keeps them: delete the folder to remove them. With the Store app, Windows keeps them in a folder of the
 app's own and deletes them when you uninstall it.
 
 While HamClock is running, other programs on your computer can read its data and control it through its RESTful API,
@@ -141,7 +142,8 @@ accounts, no advertising and no tracking.
   ohb.hamclock.app, over an encrypted connection, or from another server you enter in its settings.
 - Your location comes from the phone if you allow it, or from a grid square you enter in its settings. Satellite
   passes are worked out on the phone. Live Spots sends the first four characters of your grid square to the data
-  server; nothing else about you is sent. Like any server, it also sees your IP address.
+  server. Every request also sends a random number made when the app is installed, the app's version and how long it
+  has been running, to run the service and count installations. Like any server, it also sees your IP address.
 - Its settings and the last data it downloaded are kept on the phone and the watch. Removing the app deletes them.
 
 The app is a tool for amateur radio operators and is not directed at children.

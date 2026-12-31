@@ -16,6 +16,7 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
+    HC_VERSION: dev
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     CLANG_CXX_LANGUAGE_STANDARD: c++17
     CLANG_CXX_LIBRARY: libc++
@@ -122,6 +123,7 @@ targets:
         # XcodeGen would hardcode 1.0 and 1; TestFlight needs a new build number for each upload
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        HCVersion: $(HC_VERSION)
         UILaunchScreen:
           UIColorName: LaunchBlack
         UIStatusBarHidden: true
@@ -194,6 +196,7 @@ targets:
         WKRunsIndependentlyOfCompanionApp: true
         ITSAppUsesNonExemptEncryption: false
         HCAppGroup: group.${HC_BUNDLE_ID}
+        HCVersion: $(HC_VERSION)
         NSLocationWhenInUseUsageDescription: >-
           HamClock uses your location to find when satellites pass over you. Live Spots sends your grid
           square to HamClock's data server.
@@ -224,6 +227,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         HCAppGroup: group.${HC_BUNDLE_ID}
+        HCVersion: $(HC_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:

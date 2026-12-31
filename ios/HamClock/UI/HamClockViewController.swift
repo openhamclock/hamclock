@@ -84,6 +84,23 @@ class HamClockViewController: UIViewController, WKNavigationDelegate, WKUIDelega
                                                                 forMainFrameOnly: true))
         config.userContentController.add(self, name: "hcOpen")
 
+        // ADS-B Exchange needs a partitioned cookie, which WebKit before 26.2 refuses in live.html's embedded
+        // frame. Always on a Mac, where it was seen to fail (#670)
+        var embedsADSB = false
+        if #available(iOS 26.2, *) { embedsADSB = !ProcessInfo.processInfo.isiOSAppOnMac }
+        if !embedsADSB {
+            let adsbSource = """
+            (function () {
+                var embed = window.showEmbed;
+                window.showEmbed = function (u) {
+                    if (u.startsWith('https://globe.adsbexchange.com/')) window.open(u); else embed(u);
+                };
+            })();
+            """
+            config.userContentController.addUserScript(WKUserScript(source: adsbSource, injectionTime: .atDocumentEnd,
+                                                                    forMainFrameOnly: true))
+        }
+
         webView = WKWebView(frame: view.bounds, configuration: config)
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.navigationDelegate = self

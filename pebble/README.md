@@ -61,7 +61,8 @@ shown as the placeholder), or set a custom data server (`host[:port]` tries HTTP
   for square and round screens, color and black and white).
 
 The location comes from the phone, or from the grid square in the settings. Live Spots sends the first four
-characters of the grid square to the data server; nothing else about you is sent.
+characters of the grid square to the data server. Every request also sends a random number made when the app is
+installed, the app's version and how long it has been running, to run the service and count installations.
 
 ## Build and test (Linux, macOS or WSL)
 

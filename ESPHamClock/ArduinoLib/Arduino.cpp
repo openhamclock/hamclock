@@ -313,8 +313,28 @@ static void logSys()
             env_sort[i] = environ[i];
         qsort (env_sort, n_env, sizeof(char*), qsStrcmp);
         printf ("ENV:\n");
-        for (int i = 0; i < n_env; i++)
-            printf ("  %s\n", env_sort[i]);
+        // only log allowlisted env vars so shared/uploaded logs don't leak tokens or unrelated apps
+        static const char *const env_allow[] = {
+            "DISPLAY=",
+            "HAMCLOCK_",
+            "HC_",
+            "HOME=",
+            "LANG=",
+            "PATH=",
+            "TEMP=",
+            "TMP=",
+            "TZ=",
+            "WAYLAND_DISPLAY=",
+            "XDG_SESSION_TYPE=",
+        };
+        for (int i = 0; i < n_env; i++) {
+            for (const char *a : env_allow) {
+                if (strncmp (env_sort[i], a, strlen(a)) == 0) {
+                    printf ("  %s\n", env_sort[i]);
+                    break;
+                }
+            }
+        }
         free (env_sort);
 
         // host time

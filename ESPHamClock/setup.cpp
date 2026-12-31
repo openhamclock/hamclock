@@ -1555,8 +1555,12 @@ static void logAllPrompts(void)
     // strings
     for (int i = 0; i < N_SPR; i++) {
         StringPrompt *sp = &string_pr[i];
-        if (sp->p_str && sp->v_str != wifi_ssid && sp->v_str != wifi_pw)
-            Serial.printf ("Setup: string %3d: %s = %s\n", i, sp->p_str, sp->v_str ? sp->v_str : "NULL");
+        if (sp->p_str && sp->v_str != wifi_ssid && sp->v_str != wifi_pw) {
+            // people share their logs: don't show passwords or keys, only whether they are set
+            bool secret = (sp->masked || sp->is_pw || sp->v_str == hamsat_key) && sp->v_str && sp->v_str[0];
+            Serial.printf ("Setup: string %3d: %s = %s\n", i, sp->p_str,
+                                        secret ? "(hidden)" : sp->v_str ? sp->v_str : "NULL");
+        }
     }
 
     // bools

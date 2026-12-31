@@ -101,7 +101,7 @@ gh workflow run
 | `build_vega` | choice (`true`, `false`) | `true` | When `true`, builds the Vega OS (Fire TV) package (`.vpkg`) and attaches it to the GitHub release. A Vega build failure stops the release. |
 | `build_vega_aarch64` | choice (`false`, `true`) | `false` | When `true`, also builds the Vega aarch64 package. No arm64 Vega device is known, so only armv7 is built by default. Both arches can share one build number, so aarch64 can be added later. |
 | `build_wasm` | choice (`true`, `false`) | `true` | When `true`, builds and strips all four WebAssembly browser sizes and attaches `hamclock-wasm-<tag>.zip` to the GitHub release. A Wasm build failure stops the release. |
-| `build_windows` | choice (`true`, `false`) | `true` | When `true`, builds the Windows installer (`HamClock-Setup.exe`) in parallel with `build` and attaches it to the GitHub release (installer tests run on PRs/`main` pushes, skipped on releases). A Windows build failure stops the release before the tag is created. |
+| `build_windows` | choice (`true`, `false`) | `true` | When `true`, builds the Windows installer (`HamClock-Setup.msi`) in parallel with `build` and attaches it to the GitHub release (installer tests run on PRs/`main` pushes, skipped on releases). A Windows build failure stops the release before the tag is created. |
 | `build_linux` | choice (`true`, `false`) | `true` | When `true`, builds the `.deb` and `.rpm` packages for amd64 and arm64 in parallel with `build`, attaches them to the GitHub release and updates the apt and dnf repositories (not for a draft). A build failure stops the release before the tag is created. |
 | `build_ios` | choice (`true`, `false`) | `true` | When `true` and `IOS_BUNDLE_ID` is set, archives iOS / Apple Watch in parallel with `build` and uploads to TestFlight last after `release`. An iOS build failure stops the release before the tag is created; an upload failure only logs a warning. |
 | `amazon_submit_for_review` | choice (`false`, `true`, `auto`) | `false` | When `false`, the upload is left as a draft upcoming version (`--skip-commit`), so DRM can be set in the console before submitting by hand. `true` submits directly for review. `auto` submits stable tags directly for review and leaves beta tags as a draft for Live App Testing (LAT). |
@@ -259,7 +259,7 @@ gh workflow run wasm.yml -f version=4.35.0
 
 [`linux-repo.yml`](.github/workflows/linux-repo.yml) puts apt and dnf repositories on GitHub Pages, made from the packages attached to the GitHub releases: `stable/` has the newest stable release, `beta/` the newest release of either kind. The repositories and the `.rpm` files in them are signed; apt and dnf refuse them otherwise. (The `.rpm` attached to the GitHub release is not signed.)
 
-Setup, once, by an admin of the repository:
+Setup, once, by an admin or maintainer of the repository:
 
 1. **Settings -> Pages -> Source: GitHub Actions**. It replaces anything else published on the repository's Pages.
 2. Make a key and store it. Keep a backup of `linux-repo.key` offline: with a new key, everyone has to set up the repository again.
@@ -344,7 +344,7 @@ The release workflow runs `build`, `windows`, `linux`, and `ios` (archive only) 
      - `dist/org.openhamclock*.aab`
      - `dist/org.openhamclock.hamclock-$TAG-vega-armv7.vpkg` (and `-vega-aarch64.vpkg` if built)
      - `dist/hamclock-wasm-$TAG.zip` (unless `build_wasm=false`)
-     - `dist/HamClock-Setup.exe` (unless `build_windows=false`)
+     - `dist/HamClock-Setup.msi` (unless `build_windows=false`)
      - `dist/hamclock-$TAG-{amd64,arm64}.{deb,rpm}` (unless `build_linux=false`)
      - `dist/HamClock-iOS-$TAG.xcarchive.zip` (when `ios` ran; unsigned archive for TestFlight re-upload, not directly installable)
 
@@ -354,7 +354,7 @@ The release workflow runs `build`, `windows`, `linux`, and `ios` (archive only) 
 
 *Can be skipped by passing `-f build_windows=false` via CLI or unchecking the box in the GitHub web UI.*
 
-Runs [`windows.yml`](.github/workflows/windows.yml) in parallel with `build`, building `HamClock-Setup.exe` with MSYS2 on a Windows runner and packing the unsigned Microsoft Store package (`HamClock-Windows-msix`, uploaded when `MSIX_IDENTITY` is set). See [Platform Version Mapping](#platform-version-mapping) and [`windows/README.md`](windows/README.md); installer and MSIX tests run on PRs/`main` pushes and are skipped on releases. A failure aborts the workflow before the tag is created.
+Runs [`windows.yml`](.github/workflows/windows.yml) in parallel with `build`, building `HamClock-Setup.msi` with MSYS2 and WiX on a Windows runner and packing the unsigned Microsoft Store package (`HamClock-Windows-msix`, uploaded when `MSIX_IDENTITY` is set). See [Platform Version Mapping](#platform-version-mapping) and [`windows/README.md`](windows/README.md); installer and MSIX tests run on PRs/`main` pushes and are skipped on releases. A failure aborts the workflow before the tag is created.
 
 ### Job 3: `ios` *(Optional - enabled by default when `IOS_BUNDLE_ID` is set)*
 
@@ -401,7 +401,7 @@ Runs [`ios.yml`](.github/workflows/ios.yml) (`phase: upload`, `allow_upload_fail
   - **If Beta:** Open App $\rightarrow$ **Live App Testing** $\rightarrow$ **Start a new test** $\rightarrow$ **Copy from upcoming version** $\rightarrow$ select testers and start test.
   - **If Stable:** The upload is a draft by default: set DRM on the upcoming version, then submit it for review to become the Current Version. (With `amazon_submit_for_review=true` or `auto`, verify it shows as "Submitted for review".)
 - [ ] **Vega OS (Fire TV):** Verify `org.openhamclock.hamclock-<tag>-vega-armv7.vpkg` is attached (a failed Vega build aborts the run). Submit it manually in the Amazon Developer Console (Vega app `org.openhamclock.hamclock`). The build number (git commit count) must be higher than the last submitted one.
-- [ ] **Microsoft Store (separate workflow):** `msix` is no longer built in `release.yml`. When needed, run `gh workflow run wasm.yml -f version=<tag>`, download the `HamClock-msix` artifact, and submit it in [Partner Center](https://partner.microsoft.com/dashboard).
+- [ ] **Microsoft Store:** Download `HamClock-Windows-<tag>.msix` from the GitHub Release (built by `windows.yml` when `MSIX_IDENTITY` is set) and submit it in [Partner Center](https://partner.microsoft.com/dashboard).
 - [ ] **iOS / Apple Watch:** Called by `release.yml` via [`.github/workflows/ios.yml`](.github/workflows/ios.yml) to upload to TestFlight once `IOS_BUNDLE_ID` is set (derives 3-part numeric `MARKETING_VERSION` from the release tag and uses git commit count for `CURRENT_PROJECT_VERSION`, matching Android/Vega).
 
 ---

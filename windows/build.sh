@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 #
-# Build HamClock for Windows: the web version of HamClock at every size, HamClock.exe which starts it
-# and shows its window, and an installer for all of them, windows/dist/HamClock-Setup.exe.
+# Build HamClock for Windows in windows/build/app/: the web version of HamClock at every size, and HamClock.exe
+# which starts it and shows its window. Then build_msi.ps1 makes the installer from them.
 #
 #   windows/build.sh                # everything
-#   windows/build.sh 1600x960       # just this size, no installer: run windows/build/app/HamClock.exe
-#   windows/build.sh --clean        # remove windows/build/ and windows/dist/
+#   windows/build.sh 1600x960       # just this size: run windows/build/app/HamClock.exe
+#   windows/build.sh --clean        # remove windows/build/, windows/dist/, and __pycache__/
 #
 # Run it in the "MSYS2 MSYS" shell from https://www.msys2.org after
 #
-#   pacman -S --needed gcc make dash mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-nsis
+#   pacman -S --needed gcc make dash mingw-w64-ucrt-x86_64-gcc
 #
 # HamClock itself is a Unix program, so it is built with MSYS2's own gcc and needs msys-2.0.dll, which is
 # packed with it. HamClock.exe is an ordinary Windows program so it is built with the UCRT64 gcc.
@@ -18,7 +18,7 @@
 
 set -euo pipefail
 
-PACKAGES="gcc make dash mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-nsis"   # also in .github/workflows/windows.yml
+PACKAGES="gcc make dash mingw-w64-ucrt-x86_64-gcc"   # also in .github/workflows/windows.yml
 ALL_SIZES="800x480 1600x960 2400x1440 3200x1920"
 UCRT=/ucrt64/bin
 
@@ -30,7 +30,7 @@ BIN=$APP/engine/usr/bin
 sizes=""
 for arg in "$@"; do
     case "$arg" in
-        --clean)    rm -rf build dist; exit 0 ;;
+        --clean)    rm -rf build dist __pycache__; exit 0 ;;
         -h|--help)  sed -n '2,17p' build.sh | sed 's/^# \{0,1\}//'; exit 0 ;;
         800x480|1600x960|2400x1440|3200x1920) sizes="$sizes $arg" ;;
         *) echo "unknown size or option: $arg (sizes: $ALL_SIZES)" >&2; exit 2 ;;
@@ -39,7 +39,7 @@ done
 [ -n "$sizes" ] || sizes="$ALL_SIZES"
 
 # check a few things now rather than after minutes of compiling
-for tool in /usr/bin/g++ /usr/bin/make /usr/bin/dash $UCRT/gcc $UCRT/windres $UCRT/makensis; do
+for tool in /usr/bin/g++ /usr/bin/make /usr/bin/dash $UCRT/gcc $UCRT/windres; do
     if [ ! -x "$tool" ]; then
         echo "$tool not found. In the MSYS2 MSYS shell, run" >&2
         echo "  pacman -S --needed $PACKAGES" >&2
@@ -57,7 +57,7 @@ if compgen -G "$SRC/*.o" >/dev/null; then
     exit 1
 fi
 
-mkdir -p dist $BIN $APP/engine/etc $APP/licenses
+mkdir -p $BIN $APP/engine/etc $APP/licenses
 
 # Windows/Store wants four numbers ending in 0: 4.35b07 is 4.35.7.0, 4.35.0 is 4.35.100.0, 4.35.1 is 4.35.101.0
 version=$(sed -n 's/.*hc_version = "\([^"]*\)".*/\1/p' $SRC/version.cpp)
@@ -74,10 +74,6 @@ numbers=${version%b*}.$third.0
 cat > build/version.h <<EOF
 #define VERSION         "$version"
 #define VERSION_NUMBERS ${numbers//./,}
-EOF
-cat > build/version.nsh <<EOF
-!define VERSION         "$version"
-!define VERSION_NUMBERS "$numbers"
 EOF
 
 # HamClock at each size. Platform capability defaults live under _IS_WINDOWS in ESPHamClock/ArduinoLib.h.
@@ -116,7 +112,6 @@ none /tmp usertemp binary,posix=0,noacl 0 0
 EOF
 
 # notes and licenses, with Windows line endings
-sed 's/\r*$/\r/' PRIVACY.txt > build/PRIVACY.txt
 pkg() { pacman -Q "$1" | cut -d' ' -f2; }
 for f in README.txt licenses/README.txt licenses/LGPL-3.txt licenses/msys2-runtime-LICENSE.txt; do
     sed "s/@VERSION@/$version/g; s/@RUNTIME@/$(pkg msys2-runtime)/g; s/@GCC@/$(pkg gcc-libs)/g; s/@DASH@/$(pkg dash)/g
@@ -127,12 +122,4 @@ sed 's/\r*$/\r/' /usr/share/licenses/gcc-libs/COPYING3 > $APP/licenses/GPL-3.txt
 sed 's/\r*$/\r/' /usr/share/licenses/gcc-libs/RUNTIME.LIBRARY.EXCEPTION > $APP/licenses/GCC-runtime-exception.txt
 sed 's/\r*$/\r/' /usr/share/licenses/dash/COPYING > $APP/licenses/dash-LICENSE.txt
 
-for size in $ALL_SIZES; do
-    if [ ! -f $BIN/hamclock-web-$size.exe ]; then
-        echo "Built windows/$APP/HamClock.exe. For the installer, build every size: windows/build.sh"
-        exit 0
-    fi
-done
-echo "== HamClock-Setup.exe"
-$UCRT/makensis -V2 installer.nsi
-echo "Built windows/dist/HamClock-Setup.exe, HamClock $version"
+echo "Built windows/$APP/HamClock.exe, HamClock $version"

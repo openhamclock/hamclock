@@ -7,16 +7,18 @@ administrator rights, and nothing else has to be installed first.
 It holds the web version of HamClock (`../ESPHamClock`, its `hamclock-web-<size>` targets) at all
 four sizes, and a small launcher, `HamClock.exe`, which starts it and shows it in its own window.
 The [browser version](../wasm/README.md) runs HamClock inside a web browser. This one runs it as a
-program, so its RESTful API and Live Web work directly, as they do on Linux. It is also the Microsoft
-Store app, "HamClock": see [Microsoft Store package](#microsoft-store-package).
+program, so its RESTful API and Live Web work directly, as they do on Linux. It is also on the
+[Microsoft Store](https://apps.microsoft.com/detail/9MTSZ4H2XQWL) as "HamClock": see
+[Microsoft Store package](#microsoft-store-package).
 
 ## Files
 
-- `build.sh`: builds everything and makes `dist/HamClock-Setup.exe`.
+- `build.sh`: builds the programs, in `build/app/`.
 - `launcher.c`, `launcher.rc`, `launcher.manifest`, `resource.h`: `HamClock.exe`.
 - `engine_unix.c`, `engine_windows.c`, `engine.rc`: linked with HamClock. They answer for the few Unix
   tools it runs to look things up (`netstat`, `ip`, `date` and so on), and give it an icon and version.
-- `installer.nsi`, `installer.bmp`: the installer, for [NSIS](https://nsis.sourceforge.io).
+- `build_msi.ps1`, `installer.wxs`, `msi_*`: the installer, `dist/HamClock-Setup.msi`, for
+  [WiX Toolset 3.14](https://github.com/wixtoolset/wix3/releases).
 - `test_setup.py`: installs it, runs HamClock at every size, checks its links to other programs, updates it and
   uninstalls it.
 - `build_msix.ps1`, `AppxManifest.xml`, `install_msix_test.ps1`, `test_msix.py`: the same program as a Microsoft Store
@@ -36,6 +38,7 @@ That file is installed along with HamClock.
   counting up by 10
 - opens `live.html` in Edge, or Chrome, as an app window with no tabs or address bar. If neither is
   there it uses the usual browser
+- gives that window its own icon. Edge and Chrome only use the page's 16x16 one, which looks blurry on the taskbar
 - adds an icon in the notification area with Open, Settings, the upload and antenna pages below, View Log, Open Log
   Folder and Quit. Closing Settings leaves HamClock running. Windows 11 hides a new icon behind ^, so the first time
   HamClock starts it shows a notification saying where the menu is
@@ -43,13 +46,13 @@ That file is installed along with HamClock.
 - makes sure HamClock is never left running on its own, even if `HamClock.exe` itself is stopped.
 
 Settings, also in the Start menu as HamClock Settings, has the screen size, the backend, starting at sign-in, and the address other devices on the
-network can use to show the same HamClock. It also shows HamClock's log as it grows, newest at the bottom; scroll
-up to read and it stays put.
+network can use to show the same HamClock. It also shows HamClock's log as it grows, newest at the bottom; check
+Stop scrolling log to read or copy from it while it stays put.
 
 F11 shows it full screen. HamClock is scaled to fit its window; the best match for the screen in Settings looks sharpest.
 
 HamClock can't update itself here (it is built with `NO_UPGRADE`). Running a newer installer updates
-it and keeps the settings.
+it and keeps the settings. So does uninstalling: delete `%LOCALAPPDATA%\HamClock` to remove them.
 
 | What | Where |
 |---|---|
@@ -93,7 +96,7 @@ every pull request and every change to `main` that touches `ESPHamClock/` or `wi
 hand, choose **Actions**, **Windows installer**, **Run workflow**. The result is the `HamClock-Setup`
 artifact at the bottom of the run's page.
 
-`release.yml` runs the same workflow and attaches `HamClock-Setup.exe` to the release.
+`release.yml` runs the same workflow and attaches `HamClock-Setup.msi` to the release.
 
 ## Build it on Windows
 
@@ -101,7 +104,7 @@ artifact at the bottom of the run's page.
 2. Get the tools and the source. The `core.autocrlf` part keeps Unix line endings, which the build needs:
 
    ```sh
-   pacman -S --needed git gcc make dash mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-nsis
+   pacman -S --needed git gcc make dash mingw-w64-ucrt-x86_64-gcc
    git clone -c core.autocrlf=input https://github.com/openhamclock/hamclock.git
    cd hamclock
    ```
@@ -109,15 +112,21 @@ artifact at the bottom of the run's page.
 3. Build:
 
    ```sh
-   windows/build.sh               # everything: windows/dist/HamClock-Setup.exe
+   windows/build.sh               # every size
    windows/build.sh 1600x960      # one size, to try with windows/build/app/HamClock.exe
+   ```
+
+4. For the installer, install [WiX Toolset 3.14](https://github.com/wixtoolset/wix3/releases), then in PowerShell:
+
+   ```powershell
+   windows\build_msi.ps1          # windows\dist\HamClock-Setup.msi
    ```
 
 To test an installer, on a PC that doesn't have HamClock installed, run this in PowerShell or a
 Command Prompt with Python 3:
 
 ```powershell
-python windows\test_setup.py windows\dist\HamClock-Setup.exe
+python windows\test_setup.py windows\dist\HamClock-Setup.msi
 ```
 
 ## Microsoft Store package
@@ -150,3 +159,6 @@ In the package:
 
 The installer isn't signed, so Windows SmartScreen warns about a downloaded copy. Choosing
 **More info**, then **Run anyway** installs it. Avoiding the warning takes a code signing certificate.
+
+It is an MSI because Microsoft Defender's cloud check took the one made with NSIS, up to 4.35b03, for a virus, but not an
+MSI of the same files.

@@ -25,28 +25,18 @@ Bug reports and pull requests are welcome on GitHub at
 
 For instructions on building local images, setting up SSH signing keys, and triggering releases via GitHub Actions, see [RELEASE.md](RELEASE.md).
 
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-
-We are applying for this for HamClock for Windows. Until it is approved, the Windows installer is not signed.
-
-* Committers and reviewers: [komacke](https://github.com/komacke), [wasatch-dev](https://github.com/wasatch-dev)
-* Approvers: [komacke](https://github.com/komacke), [wasatch-dev](https://github.com/wasatch-dev)
-* Privacy policy: [HamClock for Windows](privacy-policy.md#windows-app), including the other services it can contact
-
 ## Related
 
 * [HamClock Standards](https://github.com/openhamclock/hamclock-standards) - specifications source
 * [HamClock Client](https://github.com/openhamclock/hamclock) - reference frontend implementation source
     * available on [Google Play](https://play.google.com/store/apps/details?id=org.openhamclock.hamclock) and the Amazon Appstore (see [Android documentation](./android/README.md))
-    * [Windows](./windows/README.md) - installer for 64-bit Windows 10 and 11
+    * [Windows](./windows/README.md) - on the [Microsoft Store](https://apps.microsoft.com/detail/9MTSZ4H2XQWL), or an installer for 64-bit Windows 10 and 11
     * [iOS & Apple Watch](./ios/README.md) - iPhone, iPad, and Apple Watch app (TestFlight)
     * [Pebble](./pebble/README.md) - watch app for the Core Devices Pebble 2 Duo, Time 2 and Round 2, and the Pebble Time, Time Round and Pebble 2 (`.pbw` attached to each release)
     * runs in a web browser, built with WebAssembly (see [WebAssembly documentation](./wasm/README.md))
     * [Linux packages](./linux/README.md) - `.deb` and `.rpm` for Debian, Ubuntu, 64-bit Raspberry Pi OS, RHEL 9 and 10 and Fedora
     * [Raspberry Pi OS & Debian](./debian/) - pre-built flashable disk images, automated script, and build instructions
-    * [Docker](./docker/README.md) - containerized deployment
+    * [Docker & Podman](./docker/README.md) - containerized deployment
     * [User Contributions & Community Guides](./hamclock-contrib/README.md) - Windows (WSL2/WSLg), Proxmox LXC, web proxy, and custom scripts
     * [HamClockLauncher](https://github.com/huberthickman/HamClockLauncher) - macOS frontend installer/launcher source
     * also many appliances available for sale, with HamClock pre-installed and automatically maintained

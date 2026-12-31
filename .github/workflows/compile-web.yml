@@ -1,12 +1,6 @@
 name: Compile web targets
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'ESPHamClock/**'
-      - '.github/workflows/compile-web.yml'
   pull_request:
     paths:
       - 'ESPHamClock/**'
@@ -15,23 +9,16 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   web:
-    name: web ${{ matrix.target }}
+    name: hamclock-web (800x480 & 3200x1920)
     runs-on: ubuntu-latest
     container: alpine:3.23
-
-    strategy:
-      fail-fast: false
-      matrix:
-        target:
-          - hamclock-web-800x480
-          - hamclock-web-3200x1920
 
     steps:
       - name: Install dependencies
@@ -40,6 +27,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v5
 
-      - name: Compile ${{ matrix.target }}
+      - name: Compile hamclock-web-800x480 and hamclock-web-3200x1920
         working-directory: ESPHamClock
-        run: make -j"$(nproc)" "${{ matrix.target }}"
+        run: |
+          make -j"$(nproc)" hamclock-web-800x480
+          make clean
+          make -j"$(nproc)" hamclock-web-3200x1920

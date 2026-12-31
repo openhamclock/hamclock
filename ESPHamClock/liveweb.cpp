@@ -993,7 +993,8 @@ static void ws_not (FILE *sockfp, const char *header)
     // dispatch according to GET file
     if (strcmp (fn, "live.html") == 0)
         sendLiveHTML (sockfp);
-    else if (strcmp (fn, "favicon.ico") == 0)
+    // live.html asks for hamclock.ico: browsers keep favicon.ico for a week, so a new icon there would not show at once
+    else if (strcmp (fn, "favicon.ico") == 0 || strcmp (fn, "hamclock.ico") == 0)
         sendLiveFavicon (sockfp);
     else {
         Serial.printf ("LIVE: unknown GET %s\n", fn);

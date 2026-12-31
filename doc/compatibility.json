@@ -72,14 +72,14 @@
           "provider": "Apple",
           "category": "Desktop",
           "status": "Supported",
-          "notes": "Supported via the community HamClockLauncher macOS wrapper or Docker container."
+          "notes": "Supported via the community HamClockLauncher macOS wrapper or Docker/Podman container."
         },
         {
           "name": "NAS & Home Servers (Synology, TrueNAS, unRAID)",
           "provider": "Various",
           "category": "Server",
           "status": "Supported",
-          "notes": "Runs headless web server via Docker container exposing ports 8080/8081."
+          "notes": "Runs headless web server via Docker/Podman container exposing ports 8080/8081."
         },
         {
           "name": "Proxmox VE (LXC Containers)",
@@ -161,7 +161,7 @@
           "name": "macOS",
           "min_version": "macOS 11 (Big Sur) or newer",
           "status": "Supported",
-          "notes": "Supported via HamClockLauncher frontend wrapper or Docker container."
+          "notes": "Supported via HamClockLauncher frontend wrapper or Docker/Podman container."
         },
         {
           "name": "Roku OS",
@@ -178,9 +178,9 @@
       ]
     },
     "beta": {
-      "version": "v4.35b00.0",
-      "release_url": "https://github.com/openhamclock/hamclock/releases/tag/v4.35b00.0",
-      "updated": "2026-12-07",
+      "version": "v4.35b03.0",
+      "release_url": "https://github.com/openhamclock/hamclock/releases/tag/v4.35b03.0",
+      "updated": "2026-12-29",
       "devices_tested": [
         {
           "name": "Inovato Quadra",
@@ -278,8 +278,41 @@
           "provider": "Chrome, Edge, Firefox, Safari",
           "category": "Browser",
           "status": "Supported",
-          "distribution": "Source build (wasm/) with local Python devserver/launcher",
+          "distribution": "GitHub Releases (.zip bundle with launcher & user guide PDF) / Source build (wasm/)",
           "notes": "Runs HamClock compiled with Emscripten in a Web Worker with SharedArrayBuffer."
+        },
+        {
+          "name": "Windows PCs (x64 & ARM64 via emulation)",
+          "provider": "Various Manufacturers",
+          "category": "Desktop",
+          "status": "Supported",
+          "distribution": "Microsoft Store / GitHub Releases (HamClock-Setup.msi)",
+          "url": "https://apps.microsoft.com/detail/9MTSZ4H2XQWL",
+          "notes": "Native 64-bit Windows app with COM-port GPS, WSJT-X, and system tray controls."
+        },
+        {
+          "name": "iPhone & iPad",
+          "provider": "Apple",
+          "category": "Mobile & Tablet",
+          "status": "Supported",
+          "distribution": "TestFlight (beta) / GitHub unsigned .xcarchive.zip",
+          "notes": "Native iOS/iPadOS app with selectable display resolutions (1600x960, 2400x1440, 3200x1920) and Apple Watch companion."
+        },
+        {
+          "name": "Apple Watch",
+          "provider": "Apple",
+          "category": "Wearable",
+          "status": "Supported",
+          "distribution": "TestFlight (beta, bundled with iOS app)",
+          "notes": "Companion app with satellite passes, space weather, complication, HF bands, On The Air, and Live Spots."
+        },
+        {
+          "name": "Pebble Watches",
+          "provider": "Pebble / Core Devices",
+          "category": "Wearable",
+          "status": "Supported",
+          "distribution": "GitHub Releases (.pbw, sideload only for beta)",
+          "notes": "Watch app (6 screens, reorderable cards, pass cycling) for Pebble Time, Time Round, Pebble 2, and Core Devices watches."
         }
       ],
       "os_tested": [
@@ -349,7 +382,31 @@
           "name": "WebAssembly (Browser)",
           "min_version": "Chrome, Edge, Firefox, or Safari 15.2+",
           "status": "Supported",
-          "notes": "Cross-platform browser build served locally via wasm/devserver.py or wasm/launcher.py (macOS, Windows, Linux)."
+          "notes": "Cross-platform browser build distributed as a release .zip bundle with launcher and user guide PDF (macOS, Windows, Linux)."
+        },
+        {
+          "name": "Windows (Native)",
+          "min_version": "Windows 10 or Windows 11 (64-bit)",
+          "status": "Supported",
+          "notes": "Available on the Microsoft Store and as a GitHub Releases installer (HamClock-Setup.msi)."
+        },
+        {
+          "name": "iOS / iPadOS",
+          "min_version": "iOS 15.0 or newer",
+          "status": "Supported",
+          "notes": "Beta distributed via TestFlight."
+        },
+        {
+          "name": "watchOS",
+          "min_version": "watchOS 10.0 or newer",
+          "status": "Supported",
+          "notes": "Apple Watch companion app and complication bundled with the iOS app."
+        },
+        {
+          "name": "PebbleOS",
+          "min_version": "Pebble SDK 4.x (Time, Time Round, Pebble 2, Core Devices)",
+          "status": "Supported",
+          "notes": "Beta .pbw distributed via GitHub Releases (sideload only)."
         }
       ]
     }

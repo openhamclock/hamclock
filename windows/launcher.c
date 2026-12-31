@@ -8,6 +8,7 @@
  *   HamClock.exe              start, or show the window if already running
  *   HamClock.exe --settings   same but open Settings
  *   HamClock.exe --quit       stop the one that is running, if any, and wait for it (used by the installer)
+ *   HamClock.exe --uninstall  same, and no longer start at sign-in (used by the installer)
  */
 
 #include <winsock2.h>
@@ -400,15 +401,42 @@ static BOOL viewAlive (void)
     return (TRUE);
 }
 
-/* call with each visible top level window that belongs to our view: lParam 0 to bring to front, 1 to close
+/* Edge and Chrome only give a window its page's 16x16 icon, stretched, which looks blurry on the taskbar. So give
+ * HamClock's window ours, unless it still has it: they set theirs again whenever the page loads.
  */
-static BOOL CALLBACK eachView (HWND w, LPARAM closing)
+static void setViewIcon (HWND w)
+{
+    static const int types[2] = { ICON_BIG, ICON_SMALL }, metrics[2] = { SM_CXICON, SM_CXSMICON };
+    static HICON icons[2];
+
+    // but not a window that HamClock opened for some other web site
+    wchar_t title[50];
+    if (GetWindowTextW (w, title, 50) == 0 || wcsncmp (title, APP, wcslen(APP)) != 0)
+        return;
+
+    for (int i = 0; i < 2; i++) {
+        DWORD_PTR has;
+        if (!icons[i])
+            icons[i] = (HICON) LoadImageW (inst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, GetSystemMetrics (metrics[i]),
+                                        GetSystemMetrics (metrics[i]), 0);
+        if (icons[i] && SendMessageTimeoutW (w, WM_GETICON, types[i], 0, SMTO_ABORTIFHUNG, 200, &has)
+                                        && (HICON) has != icons[i])
+            SendMessageTimeoutW (w, WM_SETICON, types[i], (LPARAM) icons[i], SMTO_ABORTIFHUNG, 200, &has);
+    }
+}
+
+/* call with each visible top level window that belongs to our view: lParam 0 to bring to front, 1 to close,
+ * 2 to give it our icon
+ */
+static BOOL CALLBACK eachView (HWND w, LPARAM what)
 {
     DWORD pid = 0;
     GetWindowThreadProcessId (w, &pid);
     if (pid != view_pid || !IsWindowVisible (w) || GetWindow (w, GW_OWNER) || GetWindowTextLengthW (w) == 0)
         return (TRUE);
-    if (closing)
+    if (what == 2)
+        setViewIcon (w);
+    else if (what == 1)
         PostMessageW (w, WM_CLOSE, 0, 0);
     else {
         if (IsIconic (w))
@@ -595,10 +623,10 @@ static void quit (void)
 
 static LONGLONG log_off;                // how much of diagnostic-log.txt Settings has shown
 
-/* add len bytes of UTF-8 lines to the end of the log box. follow the end if the user is there, else leave the
- * view and any selection where they are
+/* add len bytes of UTF-8 lines to the end of the log box, then show the end, or, if hold, leave the view and any
+ * selection where they are
  */
-static void appendLog (HWND e, const char *s, int len)
+static void appendLog (HWND e, const char *s, int len, BOOL hold)
 {
     int wn = MultiByteToWideChar (CP_UTF8, 0, s, len, NULL, 0);
     wchar_t *t = (wchar_t *) malloc (wn*sizeof(wchar_t)), *out = (wchar_t *) malloc ((2*wn+1)*sizeof(wchar_t));
@@ -616,9 +644,6 @@ static void appendLog (HWND e, const char *s, int len)
     }
     out[k] = 0;
 
-    SCROLLINFO si = { sizeof(si), SIF_ALL, 0, 0, 0, 0, 0 };
-    GetScrollInfo (e, SB_VERT, &si);
-    BOOL at_end = si.nPage == 0 || si.nPos + (int)si.nPage > si.nMax;
     DWORD ss = 0, se = 0;
     SendMessageW (e, EM_GETSEL, (WPARAM) &ss, (LPARAM) &se);
     LRESULT top = SendMessageW (e, EM_GETFIRSTVISIBLELINE, 0, 0);
@@ -639,13 +664,12 @@ static void appendLog (HWND e, const char *s, int len)
     }
     SendMessageW (e, EM_SETSEL, n, n);
     SendMessageW (e, EM_REPLACESEL, FALSE, (LPARAM) out);
-    if (at_end)
-        SendMessageW (e, EM_SCROLLCARET, 0, 0);
-    else {
+    SendMessageW (e, WM_SETREDRAW, TRUE, 0);            // before scrolling, which may do nothing while off
+    if (hold) {
         SendMessageW (e, EM_SETSEL, ss, se);
         SendMessageW (e, EM_LINESCROLL, 0, top - SendMessageW (e, EM_GETFIRSTVISIBLELINE, 0, 0));
-    }
-    SendMessageW (e, WM_SETREDRAW, TRUE, 0);
+    } else
+        SendMessageW (e, WM_VSCROLL, SB_BOTTOM, 0);     // EM_SCROLLCARET does nothing until the window shows
     InvalidateRect (e, NULL, TRUE);
     free (t);
     free (out);
@@ -687,7 +711,7 @@ static void followLog (HWND w, BOOL first)
                 ;                                       // begin with a whole line
         log_off += n;
         if (n > start)
-            appendLog (e, buf+start, (int)(n-start));
+            appendLog (e, buf+start, (int)(n-start), IsDlgButtonChecked (w, IDC_HOLD) == BST_CHECKED);
     }
     CloseHandle (h);
 }
@@ -775,6 +799,11 @@ static INT_PTR CALLBACK settingsProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
         }
         if (LOWORD(wp) == IDCANCEL) {
             EndDialog (w, 0);
+            return (TRUE);
+        }
+        if (LOWORD(wp) == IDC_HOLD && IsDlgButtonChecked (w, IDC_HOLD) != BST_CHECKED) {
+            // scrolling again: catch up now rather than at the next line
+            SendDlgItemMessageW (w, IDC_LOG, WM_VSCROLL, SB_BOTTOM, 0);
             return (TRUE);
         }
         break;
@@ -886,7 +915,8 @@ static void check (void)
                 tray (NIM_MODIFY, L"HamClock is still running. Double-click this icon to open it again.");
             }
         }
-    }
+    } else if (view)
+        EnumWindows (eachView, 2);
 }
 
 static LRESULT CALLBACK mainProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
@@ -966,8 +996,12 @@ int WINAPI wWinMain (HINSTANCE h, HINSTANCE prev, LPWSTR args, int show)
 {
     (void)prev; (void)show;
     inst = h;
-    BOOL want_quit = wcsstr (args, L"--quit") != NULL;
+    BOOL uninstall = wcsstr (args, L"--uninstall") != NULL;
+    BOOL want_quit = uninstall || wcsstr (args, L"--quit") != NULL;
     BOOL want_settings = wcsstr (args, L"--settings") != NULL;
+
+    if (uninstall)
+        setAutostart (FALSE);
 
     // pass request along if already running
     for (int i = 0; i < N_ASK; i++)

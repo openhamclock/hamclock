@@ -63,14 +63,18 @@ jobs:
             VER="0.0.$(git rev-list --count HEAD)"
           elif [[ "$TAG" =~ ^[vV]([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
             VER="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
-          elif [[ "$TAG" =~ ^[vV]([0-9]+)\.([0-9]+)b[0-9][0-9]\.[0-9]+$ ]]; then
+            HC_VER="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+            sed -i "s/\(hc_version = \"\)[^\"]\+\(\".*\)/\1$HC_VER\2/" ESPHamClock/version.cpp
+          elif [[ "$TAG" =~ ^[vV]([0-9]+)\.([0-9]+)(b[0-9][0-9])\.[0-9]+$ ]]; then
             VER="0.0.$(git rev-list --count HEAD)"
+            HC_VER="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
+            sed -i "s/\(hc_version = \"\)[^\"]\+\(\".*\)/\1$HC_VER\2/" ESPHamClock/version.cpp
           else
             echo "tag '$TAG' must look like v4.35.0 or v4.35b00.0" >&2
             exit 1
           fi
           jq --arg v "$VER" '.version = $v' pebble/package.json > package.json.tmp && mv package.json.tmp pebble/package.json
-          echo "Pebble app version $VER"
+          echo "Pebble app version $VER (hc_version=$(sed -n 's/.*hc_version = "\([^"]*\)".*/\1/p' ESPHamClock/version.cpp))"
 
       - name: Build for all six watches
         working-directory: pebble

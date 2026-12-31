@@ -1,13 +1,6 @@
 name: Build Android
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'ESPHamClock/**'
-      - 'android/**'
-      - '.github/workflows/android.yml'
   pull_request:
     paths:
       - 'ESPHamClock/**'
@@ -17,7 +10,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

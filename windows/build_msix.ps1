@@ -29,8 +29,7 @@ foreach ($size in '800x480', '1600x960', '2400x1440', '3200x1920') {
     }
 }
 
-$Version = (Select-String -Path "$PSScriptRoot\build\version.nsh" `
-    -Pattern 'VERSION_NUMBERS "(\d+\.\d+\.\d+\.\d+)"').Matches[0].Groups[1].Value
+$Version = "$((Get-Item "$built\HamClock.exe").VersionInfo.FileVersionRaw)"
 $out = "$PSScriptRoot\dist\HamClock-$Version.msix"
 
 if (Test-Path $app) { Remove-Item -Recurse -Force $app }

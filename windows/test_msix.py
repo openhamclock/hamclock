@@ -125,6 +125,23 @@ def test(backend):
         with open(os.path.join(local, log), 'a') as f:
             f.write(line + '\n')
         wait_for('Settings to show the new line', lambda: line in shown(), 10)
+
+        print('the log scrolls, unless Stop scrolling log is checked')
+
+        def add_lines(last):
+            with open(os.path.join(local, log), 'a') as f:
+                f.write('more for the log\n' * 100 + last + '\n')
+            wait_for(last, lambda: last in shown(), 10)
+            time.sleep(1)
+            return user32.SendMessageW(box, 0x00CE, 0, None)                                   # EM_GETFIRSTVISIBLELINE
+        hold = user32.GetDlgItem(user32.FindWindowW('#32770', 'HamClock Settings'), 1008)        # IDC_HOLD
+        top = add_lines('scrolling')
+        lines = user32.SendMessageW(box, 0x00BA, 0, None)                                      # EM_GETLINECOUNT
+        assert lines - top < 50, 'the log did not scroll: line %d of %d is at the top' % (top, lines)
+        user32.SendMessageW(hold, 0x00F5, 0, None)                                             # BM_CLICK
+        assert add_lines('not scrolling') == top, 'the log scrolled with Stop scrolling log checked'
+        user32.SendMessageW(hold, 0x00F5, 0, None)
+        assert user32.SendMessageW(box, 0x00CE, 0, None) > top, 'unchecking Stop scrolling log did not scroll'
         user32.PostMessageW(user32.FindWindowW('#32770', 'HamClock Settings'), 0x0010, 0, 0)     # WM_CLOSE
         wait_for('Settings to close', lambda: not user32.FindWindowW('#32770', 'HamClock Settings'), 30)
         time.sleep(3)

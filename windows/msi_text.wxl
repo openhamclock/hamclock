@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WiX's first page is for a license, ours has the privacy notice -->
+<WixLocalization Culture="en-us" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+    <String Id="WelcomeEulaDlgTitle">{\WixUI_Font_Title}Install HamClock: what it sends over the internet</String>
+    <String Id="WelcomeEulaDlgLicenseAcceptedCheckBox">I have &amp;read this privacy notice</String>
+</WixLocalization>

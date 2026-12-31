@@ -7,11 +7,13 @@ on:
     paths:
       - 'ESPHamClock/**'
       - 'windows/**'
+      - 'wasm/windows/**'
       - '.github/workflows/windows.yml'
   pull_request:
     paths:
       - 'ESPHamClock/**'
       - 'windows/**'
+      - 'wasm/windows/**'
       - '.github/workflows/windows.yml'
   workflow_dispatch:
   # release.yml runs this too, to attach the installer to a release
@@ -31,7 +33,7 @@ permissions:
 
 jobs:
   windows:
-    name: HamClock-Setup.exe
+    name: HamClock-Setup.msi
     runs-on: windows-latest
     timeout-minutes: 90
     defaults:
@@ -52,7 +54,7 @@ jobs:
           msystem: MSYS
           update: true
           # these are also in windows/build.sh
-          install: gcc make dash mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-nsis
+          install: gcc make dash mingw-w64-ucrt-x86_64-gcc
 
       - name: Set version
         if: ${{ inputs.tag != '' }}
@@ -72,16 +74,23 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: bash windows/build.sh
 
+      - name: Build the installer
+        shell: pwsh
+        run: windows\build_msi.ps1
+
       # installs it, runs HamClock at every size, checks its links to other programs, updates it and uninstalls it
       - name: Test
         if: ${{ inputs.tag == '' }}
         shell: pwsh
-        run: python -u windows\test_setup.py windows\dist\HamClock-Setup.exe
+        run: |
+          Copy-Item windows\dist\HamClock-Setup.msi windows\build\first.msi
+          windows\build_msi.ps1            # Windows Installer updates only to another build
+          python -u windows\test_setup.py windows\build\first.msi windows\dist\HamClock-Setup.msi
 
       - uses: actions/upload-artifact@v7
         with:
           name: HamClock-Setup
-          path: windows/dist/HamClock-Setup.exe
+          path: windows/dist/HamClock-Setup.msi
           if-no-files-found: error
 
       # the same program as a Microsoft Store package, see build_msix.ps1. Without the MSIX_* variables, set as
@@ -119,7 +128,7 @@ jobs:
   arm:
     name: Test on ARM
     needs: windows
-    if: ${{ inputs.tag == '' }}
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: windows-11-arm
     timeout-minutes: 30
     steps:
@@ -131,4 +140,4 @@ jobs:
 
       - name: Test
         shell: pwsh
-        run: python -u windows\test_setup.py HamClock-Setup.exe
+        run: python -u windows\test_setup.py HamClock-Setup.msi

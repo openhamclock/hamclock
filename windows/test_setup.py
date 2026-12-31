@@ -1,12 +1,12 @@
-"""Check an installer made by build.sh, on Windows:
+"""Check an installer made by build_msi.ps1, on Windows:
 
-    python windows\\test_setup.py windows\\dist\\HamClock-Setup.exe
+    python windows\\test_setup.py windows\\dist\\HamClock-Setup.msi [another build of it, to update to]
 
 Installs it, runs HamClock at every size, checks its links to other programs with stand-ins for them, starts and quits
 HamClock.exe, installs again over a running copy, then uninstalls. Needs no outside servers. Won't run if HamClock is
 already on this PC, because it would remove it."""
 
-import ctypes, os, re, shutil, socket, struct, subprocess, sys, time
+import ctypes, os, re, shutil, socket, struct, subprocess, sys, time, winreg
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STANDINS = os.path.join(REPO, 'wasm', 'test')                       # its tests work with any HamClock
@@ -17,6 +17,7 @@ from hctest import HamClock, HCError                                # noqa: E402
 from udpspots import wsjtx_status                                   # noqa: E402
 
 SETUP = os.path.abspath(sys.argv[1])
+UPDATE = os.path.abspath(sys.argv[-1])
 APP = os.path.join(os.environ['LOCALAPPDATA'], 'Programs', 'HamClock')
 DATA = os.path.join(os.environ['LOCALAPPDATA'], 'HamClock')         # settings and logs
 BIN = os.path.join(APP, 'engine', 'usr', 'bin')
@@ -24,11 +25,26 @@ EXE = os.path.join(APP, 'HamClock.exe')
 ENV = dict(os.environ, PATH=BIN + ';' + os.path.join(os.environ['SystemRoot'], 'System32'))     # as HamClock.exe does
 ICON = os.path.join(os.environ['USERPROFILE'], 'Desktop', 'HamClock.lnk')
 SIZES = (800, 480), (1600, 960), (2400, 1440), (3200, 1920)
+RUN_KEY = r'Software\Microsoft\Windows\CurrentVersion\Run'          # what starts at sign-in
+OLD_KEY = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\HamClock'  # from HamClock-Setup.exe, up to 4.35b03
 started = []                                                        # to stop if something goes wrong
 
 
 def run(*cmd):
     subprocess.run(cmd, check=True, timeout=300)
+
+
+def msi(what, path):
+    run('msiexec', what, path, '/qn', '/l*v', 'msi%s.log' % what.replace('/', '-'))
+
+
+def reg_value(key, name):
+    """A registry value of this user, None if it isn't there"""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            return winreg.QueryValueEx(k, name)[0]
+    except FileNotFoundError:
+        return None
 
 
 def start(*cmd, **how):
@@ -141,7 +157,8 @@ def test_picker(backend):
     with open(log_path, 'w') as f:
         f.write('<EOH>\n<CALL:6>JA1ABC <QSO_DATE:8>20260101 <TIME_ON:4>0000 <BAND:3>20m <FREQ:6>14.074 <MODE:3>FT8 '
                 '<GRIDSQUARE:4>PM95 <EOR>\n')
-    engine, hc, log = run_engine(800, 480, 'test-picker', backend, setup=True, NV_NTPSET=None)
+    engine, hc, log = run_engine(800, 480, 'test-picker', backend, setup=True, NV_NTPSET=None,
+                                 NV_HAMALERT_PASSWD='not-for-the-log-1', NV_HAMSATKEY='not-for-the-log-2')
     live_tap((770, 17), (770, 17), (130, 148))              # next page twice, then ADIF? Yes
 
     user32 = ctypes.WinDLL('user32')
@@ -152,10 +169,16 @@ def test_picker(backend):
 
     def dialog():
         return user32.FindWindowW('#32770', 'Choose your ADIF log')
-    wait_for('the Open dialog', dialog, 30)
+
+    def name_box():
+        dlg = dialog()
+        return dlg and user32.GetDlgItem(dlg, 0x47c)
+    wait_for('the Open dialog', name_box, 30)
     time.sleep(2)
-    user32.SendMessageW(user32.GetDlgItem(dialog(), 0x47c), 0x0c, 0, log_path)      # WM_SETTEXT to the file name
-    user32.PostMessageW(dialog(), 0x111, 1, 0)                                      # WM_COMMAND IDOK
+    dlg = dialog()
+    box = user32.GetDlgItem(dlg, 0x47c)
+    assert box and user32.SendMessageW(box, 0x0c, 0, log_path), 'could not set the file name'  # WM_SETTEXT
+    user32.PostMessageW(dlg, 0x111, 1, 0)                                                      # WM_COMMAND IDOK
     wait_for('the Open dialog to close', lambda: not dialog(), 30)
     wait_for('the picked log', lambda: 'ADIF: picked' in read(log), 30)
 
@@ -164,6 +187,8 @@ def test_picker(backend):
     assert re.search(r'file: = @PC:My_station_log\.adi\s', read(log)), 'Setup did not get the log'
     assert re.search(r'NTP\? = Computer\s', read(log)), 'the time is not from this PC by default'
     assert '#define NO_POST_DIAGS' in read(log), 'HamClock could send its log and settings to the data server'
+    assert 'not-for-the-log' not in read(log), 'a password or key is in the log'
+    assert 'COMPUTERNAME=' not in read(log) and 'HOME=' in read(log), 'the log has all of the environment'
     wait_ready(hc)
     hc.set_pane(1, 'ADIF')
     wait_for('the log', lambda: re.search(r'^ADIF_qsos +1\s', hc.text('/get_adif.txt'), re.M), 30)
@@ -181,8 +206,8 @@ def view_pid():
     return pid.value
 
 
-def close_view():
-    """Close HamClock's window as its X does. Return how many there were"""
+def view_windows():
+    """HamClock's windows, there should be just one"""
     user32, pid, found = ctypes.WinDLL('user32'), view_pid(), []
 
     @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
@@ -194,9 +219,38 @@ def close_view():
             found.append(window)
         return True
     user32.EnumWindows(each, None)
+    return found
+
+
+def close_view():
+    """Close HamClock's window as its X does. Return how many there were"""
+    found = view_windows()
     for window in found:
-        user32.PostMessageW(ctypes.c_void_p(window), 0x10, 0, 0)        # WM_CLOSE
+        ctypes.WinDLL('user32').PostMessageW(ctypes.c_void_p(window), 0x10, 0, 0)       # WM_CLOSE
     return len(found)
+
+
+def picture(icon):
+    """The pixels of a Windows icon, None if there isn't one"""
+    class IconInfo(ctypes.Structure):
+        _fields_ = [('is_icon', ctypes.c_int), ('x', ctypes.c_ulong), ('y', ctypes.c_ulong),
+                    ('mask', ctypes.c_void_p), ('color', ctypes.c_void_p)]
+    info, bits = IconInfo(), ctypes.create_string_buffer(256 * 256 * 4)
+    if not icon or not ctypes.WinDLL('user32').GetIconInfo(ctypes.c_void_p(icon), ctypes.byref(info)):
+        return None
+    size = ctypes.WinDLL('gdi32').GetBitmapBits(ctypes.c_void_p(info.color), len(bits), bits)
+    return bits.raw[:size]
+
+
+def has_our_icon():
+    """Whether HamClock's window has the large icon in HamClock.exe, which the taskbar uses, not one Edge made from
+    the page's 16x16 icon"""
+    user32, ours = ctypes.WinDLL('user32'), ctypes.c_void_p()
+    user32.SendMessageW.restype = ctypes.c_void_p
+    ctypes.WinDLL('shell32').ExtractIconExW(EXE, 0, ctypes.byref(ours), None, 1)
+    assert picture(ours.value), 'HamClock.exe has no icon'
+    return [picture(user32.SendMessageW(ctypes.c_void_p(window), 0x7f, 1, None))        # WM_GETICON, ICON_BIG
+            for window in view_windows()] == [picture(ours.value)]
 
 
 def test_window(backend):
@@ -213,14 +267,23 @@ def test_window(backend):
     time.sleep(10)
     assert first.poll() is None
     assert b'hamclock-web.exe' in subprocess.check_output(['tasklist', '/fi', 'imagename eq hamclock-web.exe'])
+    wait_for('its own icon on the window', has_our_icon, 20)
     assert close_view() == 1, 'not just one window'
     assert first.wait(20) == 0 and not live(8081), 'still running after its window closed'
 
 
 def test(backend, version):
-    print('install')
-    run(SETUP, '/S')
+    print('install, where HamClock-Setup.exe did before')
+    os.makedirs(APP)
+    for name in 'uninstall.exe', 'README.txt':
+        with open(os.path.join(APP, name), 'w') as f:
+            f.write('old')
+    winreg.SetValue(winreg.HKEY_CURRENT_USER, OLD_KEY, winreg.REG_SZ, 'old')
+    msi('/i', SETUP)
     assert os.path.exists(ICON)
+    assert not os.path.exists(os.path.join(APP, 'uninstall.exe')), 'the old uninstaller is still there'
+    assert reg_value(OLD_KEY, '') is None, 'the old one is still in Installed apps'
+    assert version in read(os.path.join(APP, 'README.txt')), 'an old file was not replaced'
 
     # some panes run curl, which comes with Windows, by way of the sh that comes with HamClock
     curl = subprocess.run([os.path.join(BIN, 'sh.exe'), '-c', 'exec /bin/sh -c "curl --version"'], env=ENV,
@@ -255,15 +318,19 @@ def test(backend, version):
     run(EXE, '--quit')
     assert first.wait(20) == 0 and not live(8081)
 
-    print('install over a running copy')
+    print('update a running copy that starts at sign-in')
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+        winreg.SetValueEx(k, 'HamClock', 0, winreg.REG_SZ, '"%s"' % EXE)
     first = start(EXE)
     wait_for('Live Web', lambda: live(8081))
-    run(SETUP, '/S')
+    msi('/i', UPDATE)
     assert first.wait(20) == 0 and not live(8081)
+    assert os.path.exists(EXE) and reg_value(RUN_KEY, 'HamClock'), 'updating lost the program or starting at sign-in'
 
     print('uninstall')
-    run(os.path.join(APP, 'uninstall.exe'), '/S')           # returns early, a copy of it does the work
-    wait_for('uninstall', lambda: not os.path.exists(APP))
+    msi('/x', UPDATE)
+    assert not os.path.exists(APP), 'something was left in ' + APP
+    assert not reg_value(RUN_KEY, 'HamClock'), 'it would still start at sign-in'
     assert not os.path.exists(ICON), 'the desktop icon is still there'
     assert os.path.exists(os.path.join(DATA, 'HamClock.ini')), 'settings were not kept'
 

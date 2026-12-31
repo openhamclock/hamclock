@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- HamClock-Setup.msi, made by build_msi.ps1 from build\app. It installs HamClock just for the user who runs it, so no
+     administrator rights are needed. Releases up to 4.35b03 had HamClock-Setup.exe, which virus scanners took for a virus.
+     This installs in the same place, so it replaces that one too -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+    <Product Id="*" UpgradeCode="F4329E2E-7F3B-41E5-B9A7-89DD85D62075" Name="HamClock" Language="1033"
+             Version="$(var.Version)" Manufacturer="Open HamClock">
+        <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Description="HamClock Setup" />
+        <MediaTemplate EmbedCab="yes" />
+        <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer HamClock is already installed." />
+        <!-- replace every file, whatever its version or date: they may be from HamClock-Setup.exe -->
+        <Property Id="REINSTALLMODE" Value="amus" />
+
+        <Property Id="WINDOWS10">
+            <RegistrySearch Id="Windows10" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                            Name="CurrentMajorVersionNumber" Type="raw" />
+        </Property>
+        <Condition Message="HamClock needs 64-bit Windows 10 or later.">Installed OR WINDOWS10</Condition>
+
+        <!-- an older copy might be running -->
+        <Property Id="OLDCOPY">
+            <DirectorySearch Id="OldFolder" Path="[LocalAppDataFolder]Programs\HamClock">
+                <FileSearch Id="OldExe" Name="HamClock.exe" />
+            </DirectorySearch>
+        </Property>
+        <CustomAction Id="QuitOldCopy" Directory="INSTALLDIR" ExeCommand="&quot;[INSTALLDIR]HamClock.exe&quot; --quit"
+                      Return="ignore" />
+        <!-- also forgets "start at sign-in", so not when updating -->
+        <CustomAction Id="Forget" Directory="INSTALLDIR" ExeCommand="&quot;[INSTALLDIR]HamClock.exe&quot; --uninstall"
+                      Return="ignore" />
+        <InstallExecuteSequence>
+            <Custom Action="QuitOldCopy" Before="InstallValidate">OLDCOPY</Custom>
+            <Custom Action="Forget" After="QuitOldCopy">OLDCOPY AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+        </InstallExecuteSequence>
+
+        <Icon Id="hamclock.ico" SourceFile="..\wasm\windows\hamclock.ico" />
+        <Property Id="ARPPRODUCTICON" Value="hamclock.ico" />
+        <WixVariable Id="WixUILicenseRtf" Value="build\PRIVACY.rtf" />
+        <WixVariable Id="WixUIDialogBmp" Value="msi_dialog.bmp" />
+        <WixVariable Id="WixUIBannerBmp" Value="msi_banner.bmp" />
+        <UIRef Id="WixUI_Minimal" />
+
+        <!-- Windows Installer wants a registry value, not a file, to mark each part installed for one user -->
+        <Directory Id="TARGETDIR" Name="SourceDir">
+            <Directory Id="LocalAppDataFolder">
+                <Directory Id="ProgramsDir" Name="Programs">
+                    <Directory Id="INSTALLDIR" Name="HamClock">
+                        <Component Id="Program" Guid="B06E31C3-95B4-41C7-AB24-D8A0C25C8530">
+                            <RegistryValue Root="HKCU" Key="Software\Open HamClock\Installer" Name="Program" Type="integer" Value="1" KeyPath="yes" />
+                            <File Id="HamClock.exe" Source="$(var.App)\HamClock.exe" />
+                            <File Id="README.txt" Source="$(var.App)\README.txt" />
+                            <RemoveFolder Id="RmInstall" On="uninstall" />
+                            <RemoveFolder Id="RmPrograms" Directory="ProgramsDir" On="uninstall" />     <!-- if empty -->
+                        </Component>
+                        <!-- what only HamClock-Setup.exe left: its uninstaller and its place in Installed apps -->
+                        <Component Id="OldSetup" Guid="E9252F44-5832-445E-BD77-4D4B7263764D">
+                            <RegistryValue Root="HKCU" Key="Software\Open HamClock\Installer" Name="OldSetup" Type="integer" Value="1" KeyPath="yes" />
+                            <RemoveFile Id="OldUninstaller" Name="uninstall.exe" On="install" />
+                            <RemoveRegistryKey Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\HamClock"
+                                               Action="removeOnInstall" />
+                        </Component>
+                        <Directory Id="EngineDir" Name="engine">
+                            <Directory Id="EtcDir" Name="etc">
+                                <Component Id="Etc" Guid="6BFEA25D-45BA-4B3D-B2ED-37229022060F">
+                                    <RegistryValue Root="HKCU" Key="Software\Open HamClock\Installer" Name="Etc" Type="integer" Value="1" KeyPath="yes" />
+                                    <File Id="fstab" Source="$(var.App)\engine\etc\fstab" />
+                                    <RemoveFolder Id="RmEtc" On="uninstall" />
+                                </Component>
+                            </Directory>
+                            <Directory Id="UsrDir" Name="usr">
+                                <Directory Id="BinDir" Name="bin">
+                                    <Component Id="Engine" Guid="9A49A858-763A-414E-9557-2ADF7A72E18A">
+                                        <RegistryValue Root="HKCU" Key="Software\Open HamClock\Installer" Name="Engine" Type="integer" Value="1" KeyPath="yes" />
+                                        <File Id="web800" Source="$(var.App)\engine\usr\bin\hamclock-web-800x480.exe" />
+                                        <File Id="web1600" Source="$(var.App)\engine\usr\bin\hamclock-web-1600x960.exe" />
+                                        <File Id="web2400" Source="$(var.App)\engine\usr\bin\hamclock-web-2400x1440.exe" />
+                                        <File Id="web3200" Source="$(var.App)\engine\usr\bin\hamclock-web-3200x1920.exe" />
+                                        <File Id="msys" Source="$(var.App)\engine\usr\bin\msys-2.0.dll" />
+                                        <File Id="msysstdc" Source="$(var.App)\engine\usr\bin\msys-stdc++-6.dll" />
+                                        <File Id="msysgcc" Source="$(var.App)\engine\usr\bin\msys-gcc_s-seh-1.dll" />
+                                        <File Id="sh.exe" Source="$(var.App)\engine\usr\bin\sh.exe" />
+                                        <RemoveFile Id="EngineCopy" Name="hamclock-web.exe" On="uninstall" />   <!-- made by HamClock.exe -->
+                                        <RemoveFolder Id="RmBin" On="uninstall" />
+                                        <RemoveFolder Id="RmUsr" Directory="UsrDir" On="uninstall" />
+                                        <RemoveFolder Id="RmEngine" Directory="EngineDir" On="uninstall" />
+                                    </Component>
+                                </Directory>
+                            </Directory>
+                        </Directory>
+                        <Directory Id="LicensesDir" Name="licenses">
+                            <Component Id="Licenses" Guid="9FBF0AD1-AFE4-4629-AE52-C898555E1AC5">
+                                <RegistryValue Root="HKCU" Key="Software\Open HamClock\Installer" Name="Licenses" Type="integer" Value="1" KeyPath="yes" />
+                                <File Id="LicReadme" Source="$(var.App)\licenses\README.txt" />
+                                <File Id="LicHamClock" Source="$(var.App)\licenses\HamClock-LICENSE.txt" />
+                                <File Id="LicMsys2" Source="$(var.App)\licenses\msys2-runtime-LICENSE.txt" />
+                                <File Id="LicGPL" Source="$(var.App)\licenses\GPL-3.txt" />
+                                <File Id="LicLGPL" Source="$(var.App)\licenses\LGPL-3.txt" />
+                                <File Id="LicGCC" Source="$(var.App)\licenses\GCC-runtime-exception.txt" />
+                                <File Id="LicDash" Source="$(var.App)\licenses\dash-LICENSE.txt" />
+                                <RemoveFolder Id="RmLicenses" On="uninstall" />
+                            </Component>
+                        </Directory>
+                    </Directory>
+                </Directory>
+            </Directory>
+            <Directory Id="DesktopFolder">
+                <Component Id="DesktopIcon" Guid="7DE0BA25-DA43-46B9-8FC9-3510EAE2271B">
+                    <RegistryValue Root="HKCU" Key="Software\Open HamClock\Installer" Name="DesktopIcon" Type="integer" Value="1" KeyPath="yes" />
+                    <Shortcut Id="Desktop" Name="HamClock" Target="[INSTALLDIR]HamClock.exe" WorkingDirectory="INSTALLDIR" />
+                </Component>
+            </Directory>
+            <Directory Id="ProgramMenuFolder">
+                <Directory Id="MenuDir" Name="HamClock">
+                    <Component Id="Menu" Guid="B16D66A3-B67C-4029-9A6F-C3824DB45AC0">
+                        <RegistryValue Root="HKCU" Key="Software\Open HamClock\Installer" Name="Menu" Type="integer" Value="1" KeyPath="yes" />
+                        <Shortcut Id="Menu" Name="HamClock" Target="[INSTALLDIR]HamClock.exe" WorkingDirectory="INSTALLDIR" />
+                        <Shortcut Id="MenuSettings" Name="HamClock Settings" Target="[INSTALLDIR]HamClock.exe"
+                                  Arguments="--settings" WorkingDirectory="INSTALLDIR" />
+                        <RemoveFolder Id="RmMenu" On="uninstall" />
+                    </Component>
+                </Directory>
+            </Directory>
+        </Directory>
+
+        <Feature Id="HamClock" Title="HamClock" Level="1">
+            <ComponentRef Id="Program" />
+            <ComponentRef Id="OldSetup" />
+            <ComponentRef Id="Etc" />
+            <ComponentRef Id="Engine" />
+            <ComponentRef Id="Licenses" />
+            <ComponentRef Id="DesktopIcon" />
+            <ComponentRef Id="Menu" />
+        </Feature>
+    </Product>
+</Wix>
