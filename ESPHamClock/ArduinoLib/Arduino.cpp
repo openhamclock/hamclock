@@ -40,6 +40,7 @@ bool ignore_x11geom;            // set by -q to ignore startup loc and size
 bool fill_screen;               // set by -z to stretch the fb0 display to fill the screen
 #if defined(_AUTO_SIZE)
 int dpy_tier;                   // drawing size, see Arduino.h
+int tier_override;              // set by -c, else 0 to choose from the screen size
 #endif
 
 bool version_https=false;             // forces https to be used for fetching version
@@ -417,6 +418,9 @@ static void usage (const char *errfmt, ...)
             fprintf (stderr, " -0   : restore all original default Setup values\n");
             fprintf (stderr, " -a x : set debug name=level, bogus name gives list\n");
             fprintf (stderr, " -b h : set backend host:port to h; default is %s:%d\n", backend_host, backend_port);
+    #if defined(_AUTO_SIZE)
+            fprintf (stderr, " -c n : draw at n times 800x480, 1..4; default is to suit the screen\n");
+    #endif
             fprintf (stderr, " -d d : set working directory to d; default is %s\n", defaultAppDir().c_str());
             fprintf (stderr, " -e p : set RESTful web server port to p or -1 to disable; default is %d\n",
                                     RESTFUL_PORT);
@@ -552,6 +556,16 @@ static void crackArgs (int ac, char *av[])
                         ac--;
                     }
                     break;
+    #if defined(_AUTO_SIZE)
+                case 'c':
+                    if (ac < 2)
+                        usage ("missing size for -c");
+                    tier_override = atoi(*++av);
+                    if (tier_override < 1 || tier_override > 4)
+                        usage ("-c must be [1,4]");
+                    ac--;
+                    break;
+    #endif
                 case 'd':
                     if (ac < 2)
                         usage ("missing directory path for -d");

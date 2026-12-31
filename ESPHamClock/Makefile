@@ -258,6 +258,7 @@ help:
 	@printf "    hamclock-fb0-1600x960     RPi stand-alone /dev/fb0, larger, AKA hamclock-fb0\n"
 	@printf "    hamclock-fb0-2400x1440    RPi stand-alone /dev/fb0, larger yet\n"
 	@printf "    hamclock-fb0-3200x1920    RPi stand-alone /dev/fb0, huge\n"
+	@printf "    hamclock-fb0-auto         RPi stand-alone /dev/fb0, any screen size\n"
 	@printf "\n";
 	@printf "Optional command line variables which may be set before the desired target:\n"
 	@printf "    FB_DEPTH=16 or 32         - Specify a given frame buffer pixel size (default is 32 on all but fb0)\n"
@@ -345,6 +346,11 @@ hamclock-fb0: hamclock-fb0-1600x960
 	cp $? $@
 
 
+# one binary for any screen size
+hamclock-fb0-auto: CXXFLAGS+=-D_USE_FB0 -D_AUTO_SIZE
+hamclock-fb0-auto: $(AUTO_OBJS) hclibs
+	$(CXX) $(LDXXFLAGS) $(AUTO_OBJS) -o $@ $(LIBS)
+
 hamclock-fb0-800x480: CXXFLAGS+=-D_USE_FB0
 hamclock-fb0-800x480: $(OBJS) hclibs
 	$(CXX) $(LDXXFLAGS) $(OBJS) -o $@ $(LIBS)
@@ -367,7 +373,7 @@ hamclock-fb0-3200x1920: $(OBJS) hclibs
 
 
 install:
-	@SOURCE=hamclock-*0x*0 ; \
+	@SOURCE=`ls -d hamclock-*0x*0 hamclock-fb0-auto 2>/dev/null` ; \
 	DIR=$${DIR:-/usr/local/bin} ; \
 	TARGET=$$DIR/hamclock ; \
 	if ! [ -x $$SOURCE ] ; then \

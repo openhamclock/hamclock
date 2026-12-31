@@ -253,6 +253,19 @@ void Adafruit_RA8875::initFBLockAndThread(void)
 	}
 }
 
+#if defined(_AUTO_SIZE) && defined(_USE_FB0)
+/* return the smallest drawing size that need not be enlarged on a screen of the given size.
+ * filling needs both directions covered, keeping the shape needs only the tighter one.
+ */
+static int tierForScreen (int w, int h)
+{
+        int tier = 1;
+        while (tier < 4 && (fill_screen ? (800*tier < w || 480*tier < h) : (800*tier < w && 480*tier < h)))
+            tier++;
+        return (tier);
+}
+#endif
+
 bool Adafruit_RA8875::begin (int not_used)
 {
         (void)not_used;
@@ -279,6 +292,10 @@ bool Adafruit_RA8875::begin (int not_used)
         web_begun = true;
 
         // minimal environment to support fbThread
+
+#if defined(_AUTO_SIZE)
+        setDisplayTier (tier_override ? tier_override : 2);
+#endif
 
         fb_si.xres = FB_XRES;
         fb_si.yres = FB_YRES;
@@ -466,13 +483,8 @@ bool Adafruit_RA8875::begin (int not_used)
 	}
 	mouse_downs = mouse_ups = 0;
 
-	// start mouse thread
 	pthread_t tid;
-	int e = pthread_create (&tid, NULL, mouseThreadHelper, this);
-	if (e) {
-	    ::printf ("mouseThreadhelper: %s\n", strerror(e));
-	    exit(1);
-	}
+	int e;
 
 	// init kb lock
 	if (pthread_mutex_init (&kb_lock, NULL)) {
@@ -512,7 +524,12 @@ bool Adafruit_RA8875::begin (int not_used)
 	    exit(1);
 	}
         ::printf ("fb0 is %d x %d x %d\n", fb_si.xres, fb_si.yres, fb_si.bits_per_pixel);
+#if defined(_AUTO_SIZE)
+        setDisplayTier (tier_override ? tier_override : tierForScreen (fb_si.xres, fb_si.yres));
+        scaled = true;
+#else
         scaled = fill_screen;
+#endif
         const unsigned min_w = scaled ? APP_WIDTH : FB_XRES;
         const unsigned min_h = scaled ? APP_HEIGHT : FB_YRES;
 	if (fb_si.xres < min_w || fb_si.yres < min_h || fb_si.bits_per_pixel != BITSPFBPIX) {
@@ -545,6 +562,13 @@ bool Adafruit_RA8875::begin (int not_used)
         }
 	mouse_x = canvas2hwX(0);
 	mouse_y = canvas2hwY(0);
+
+	// start mouse thread, it needs the geometry
+	e = pthread_create (&tid, NULL, mouseThreadHelper, this);
+	if (e) {
+	    ::printf ("mouseThreadhelper: %s\n", strerror(e));
+	    exit(1);
+	}
 
 	// map fb to our address space
         size_t si_bytes = (size_t)fb_fix.line_length * fb_si.yres;
