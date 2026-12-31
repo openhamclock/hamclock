@@ -3132,11 +3132,9 @@ class ScreenScaler
         void draw (const fbpix_t *src, fbpix_t *dst, int stride, int screen_h,
                         int x0, int y0, int w, int h)
         {
-            bool all = false;
             time_t now = time (NULL);
-            if (prev.empty() || w != out_w || h != out_h || now - full_t >= 5) {
-                all = true;
-                full_t = now;
+            bool resized = prev.empty() || w != out_w || h != out_h;
+            if (resized) {
                 out_w = w;
                 out_h = h;
                 prev.resize (FB_XRES*FB_YRES);
@@ -3148,7 +3146,21 @@ class ScreenScaler
                 }
                 x_taps.build (FB_XRES, w);
                 y_taps.build (FB_YRES, h);
-                memset (dst, 0, (size_t)stride*screen_h*BYTESPFBPIX);       // borders
+            }
+
+            // periodically repaint everything. N.B. only ever blank outside the picture, else it flashes
+            bool all = resized || now - full_t >= 5;
+            if (all) {
+                full_t = now;
+                for (int y = 0; y < screen_h; y++) {
+                    fbpix_t *row = dst + (size_t)y*stride;
+                    if (y < y0 || y >= y0+h) {
+                        memset (row, 0, stride*BYTESPFBPIX);
+                    } else {
+                        memset (row, 0, x0*BYTESPFBPIX);
+                        memset (row+x0+w, 0, (stride-x0-w)*BYTESPFBPIX);
+                    }
+                }
             }
 
             // find changed source rows
