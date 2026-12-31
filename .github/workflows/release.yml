@@ -57,6 +57,14 @@ on:
           - 'true'
           - 'false'
         default: 'true'
+      push_microsoft_store:
+        description: 'Submit the Windows MSIX to the Microsoft Store (stable tags only; requires MSSTORE_PRODUCT_ID)'
+        required: true
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+        default: 'true'
       build_vega:
         description: 'Build Vega OS (Fire TV) packages (.vpkg) and attach them to the release'
         required: true
@@ -708,6 +716,55 @@ jobs:
       phase: upload
       allow_upload_failure: true
     secrets: inherit
+
+  # Submit the MSIX to the Microsoft Store for certification. Stable tags only. A failure logs a
+  # warning and does not abort the release workflow.
+  msstore-upload:
+    name: Submit to Microsoft Store
+    needs: [release, windows]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.windows.result == 'success' && github.event.inputs.push_microsoft_store == 'true' && vars.MSIX_IDENTITY != '' && vars.MSSTORE_PRODUCT_ID != '' && !contains(github.event.inputs.tag_name, 'b') }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Download the Windows Store package
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: HamClock-Windows-msix
+          path: msix
+
+      - name: Set up the Microsoft Store CLI
+        id: setup
+        if: ${{ steps.download.outcome == 'success' }}
+        continue-on-error: true
+        uses: microsoft/microsoft-store-apppublisher@v1.4
+
+      - name: Submit to the Microsoft Store
+        id: submit
+        if: ${{ steps.setup.outcome == 'success' }}
+        continue-on-error: true
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+          PRODUCT_ID: ${{ vars.MSSTORE_PRODUCT_ID }}
+        run: |
+          $msix = @(Get-ChildItem msix -Filter HamClock-*.msix)
+          if ($msix.Count -ne 1) { throw "Expected one MSIX, found $($msix.Count)" }
+          msstore reconfigure --tenantId $env:TENANT_ID --sellerId $env:SELLER_ID --clientId $env:CLIENT_ID --clientSecret $env:CLIENT_SECRET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msstore publish $msix[0].FullName -id $env:PRODUCT_ID
+          exit $LASTEXITCODE
+
+      - name: Warn if the submission failed
+        if: ${{ steps.submit.outcome != 'success' }}
+        shell: bash
+        run: echo "::warning::Microsoft Store submission failed — check Partner Center, and submit the .msix from the release assets by hand if needed."
 
   docker:
     name: Build and Push Docker Image
