@@ -20,7 +20,8 @@ Closing Settings leaves HamClock running. Windows 11 may hide the icon:
 click ^ next to the clock to see it, or drag it out to keep it in view.
 HamClock says so once, the first time it starts.
 
-Settings also shows HamClock's log as it grows, newest at the bottom.
+Settings also shows HamClock's log as it grows, newest at the bottom. Check
+Stop scrolling log to read or copy from it while it stays put.
 
 Settings lets you change:
   - the screen size

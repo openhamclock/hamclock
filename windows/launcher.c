@@ -595,10 +595,10 @@ static void quit (void)
 
 static LONGLONG log_off;                // how much of diagnostic-log.txt Settings has shown
 
-/* add len bytes of UTF-8 lines to the end of the log box. follow the end if the user is there, else leave the
- * view and any selection where they are
+/* add len bytes of UTF-8 lines to the end of the log box, then show the end, or, if hold, leave the view and any
+ * selection where they are
  */
-static void appendLog (HWND e, const char *s, int len)
+static void appendLog (HWND e, const char *s, int len, BOOL hold)
 {
     int wn = MultiByteToWideChar (CP_UTF8, 0, s, len, NULL, 0);
     wchar_t *t = (wchar_t *) malloc (wn*sizeof(wchar_t)), *out = (wchar_t *) malloc ((2*wn+1)*sizeof(wchar_t));
@@ -616,9 +616,6 @@ static void appendLog (HWND e, const char *s, int len)
     }
     out[k] = 0;
 
-    SCROLLINFO si = { sizeof(si), SIF_ALL, 0, 0, 0, 0, 0 };
-    GetScrollInfo (e, SB_VERT, &si);
-    BOOL at_end = si.nPage == 0 || si.nPos + (int)si.nPage > si.nMax;
     DWORD ss = 0, se = 0;
     SendMessageW (e, EM_GETSEL, (WPARAM) &ss, (LPARAM) &se);
     LRESULT top = SendMessageW (e, EM_GETFIRSTVISIBLELINE, 0, 0);
@@ -639,13 +636,12 @@ static void appendLog (HWND e, const char *s, int len)
     }
     SendMessageW (e, EM_SETSEL, n, n);
     SendMessageW (e, EM_REPLACESEL, FALSE, (LPARAM) out);
-    if (at_end)
-        SendMessageW (e, EM_SCROLLCARET, 0, 0);
-    else {
+    SendMessageW (e, WM_SETREDRAW, TRUE, 0);            // before scrolling, which may do nothing while off
+    if (hold) {
         SendMessageW (e, EM_SETSEL, ss, se);
         SendMessageW (e, EM_LINESCROLL, 0, top - SendMessageW (e, EM_GETFIRSTVISIBLELINE, 0, 0));
-    }
-    SendMessageW (e, WM_SETREDRAW, TRUE, 0);
+    } else
+        SendMessageW (e, WM_VSCROLL, SB_BOTTOM, 0);     // EM_SCROLLCARET does nothing until the window shows
     InvalidateRect (e, NULL, TRUE);
     free (t);
     free (out);
@@ -687,7 +683,7 @@ static void followLog (HWND w, BOOL first)
                 ;                                       // begin with a whole line
         log_off += n;
         if (n > start)
-            appendLog (e, buf+start, (int)(n-start));
+            appendLog (e, buf+start, (int)(n-start), IsDlgButtonChecked (w, IDC_HOLD) == BST_CHECKED);
     }
     CloseHandle (h);
 }
@@ -775,6 +771,11 @@ static INT_PTR CALLBACK settingsProc (HWND w, UINT msg, WPARAM wp, LPARAM lp)
         }
         if (LOWORD(wp) == IDCANCEL) {
             EndDialog (w, 0);
+            return (TRUE);
+        }
+        if (LOWORD(wp) == IDC_HOLD && IsDlgButtonChecked (w, IDC_HOLD) != BST_CHECKED) {
+            // scrolling again: catch up now rather than at the next line
+            SendDlgItemMessageW (w, IDC_LOG, WM_VSCROLL, SB_BOTTOM, 0);
             return (TRUE);
         }
         break;
