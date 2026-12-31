@@ -757,6 +757,58 @@ jobs:
       allow_upload_failure: true
     secrets: inherit
 
+  # Publish stable Pebble releases to developer.repebble.com via GitHub OIDC (no stored secret).
+  # pebble.yml builds without id-token. Requires the PEBBLE_APP_ID repo variable. A failure logs
+  # a warning and does not abort the release workflow.
+  pebble-upload:
+    name: Upload Pebble (Rebble Store)
+    needs: [release, pebble]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.pebble.result == 'success' && vars.PEBBLE_APP_ID != '' && github.event.inputs.publish_release != 'false' }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - name: Check for stable release tag
+        id: tag
+        env:
+          TAG: ${{ github.event.inputs.tag_name }}
+        run: |
+          if [[ "$TAG" =~ ^[vV]([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "stable=true" >> "$GITHUB_OUTPUT"
+            echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping Rebble store upload for non-stable tag '$TAG'"
+            echo "stable=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download Pebble app
+        if: ${{ steps.tag.outputs.stable == 'true' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: HamClock-Pebble
+
+      - name: Publish to developer.repebble.com
+        id: upload
+        if: ${{ steps.tag.outputs.stable == 'true' }}
+        continue-on-error: true
+        env:
+          PEBBLE_APP_ID: ${{ vars.PEBBLE_APP_ID }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          TOKEN=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://appstore-api.repebble.com" | jq -r .value)
+          curl -fsS -H "Authorization: Bearer $TOKEN" \
+            --form-string "version=$VERSION" \
+            -F "pbwFile=@HamClock-Pebble.pbw" \
+            --form-string "isPublished=true" \
+            "https://appstore-api.repebble.com/api/dashboard/apps/$PEBBLE_APP_ID/releases"
+
+      - name: Warn if Rebble store upload failed
+        if: ${{ steps.upload.outcome == 'failure' }}
+        run: echo "::warning::Pebble store upload failed — upload HamClock-Pebble-$TAG.pbw manually to developer.repebble.com. Release continues."
+        env:
+          TAG: ${{ github.event.inputs.tag_name }}
+
   docker:
     name: Build and Push Docker Image
     needs: release
