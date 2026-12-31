@@ -270,18 +270,21 @@ class Launcher:
         out = ttk.LabelFrame(main, text='HamClock Output', padding=(10, 6))
         out.grid(row=4, column=0, sticky='nsew', pady=(10, 0))
         main.rowconfigure(4, weight=1)
-        out.columnconfigure(0, weight=1)
+        out.columnconfigure(2, weight=1)
         out.rowconfigure(0, weight=1)
         self.text = ScrolledText(out, height=14, wrap='word', font='TkFixedFont',
                                  state='disabled', borderwidth=1, relief='solid')
-        self.text.grid(row=0, column=0, columnspan=2, sticky='nsew')
+        self.text.grid(row=0, column=0, columnspan=3, sticky='nsew')
         self.text.tag_configure('problem', foreground='#d32f2f')
         self.text.tag_configure('launcher', foreground='#1e88e5')
         self.show_requests = tk.BooleanVar(value=self.settings.get('show_requests', False))
         ttk.Checkbutton(out, text='Show file requests', variable=self.show_requests,
                         command=self.redisplay).grid(row=1, column=0, sticky='w', pady=(6, 0))
+        self.hold = tk.BooleanVar(value=False)
+        ttk.Checkbutton(out, text='Stop scrolling log', variable=self.hold,
+                        command=self.follow).grid(row=1, column=1, sticky='w', padx=(14, 0), pady=(6, 0))
         ttk.Button(out, text='Save Output…', command=self.save_output).grid(
-            row=1, column=1, sticky='e', pady=(6, 0))
+            row=1, column=2, sticky='e', pady=(6, 0))
 
     def hint_on(self, *_):
         if not self.custom.get():
@@ -523,11 +526,14 @@ class Launcher:
         tag = ('problem' if line.startswith('!! ') or (not line.startswith('HC: ') and
                                                       PROBLEM_LINE.search(line))
                else 'launcher' if line.startswith('-- ') else ())
-        at_end = self.text.yview()[1] > 0.999
         self.text.configure(state='normal')
         self.text.insert('end', line + '\n', tag)
         self.text.configure(state='disabled')
-        if at_end:                  # follow new output unless scrolled back to read
+        self.follow()
+
+    def follow(self):
+        """show the newest output, unless Stop scrolling log is checked"""
+        if not self.hold.get():
             self.text.see('end')
 
     def redisplay(self):
@@ -536,6 +542,7 @@ class Launcher:
         self.text.configure(state='disabled')
         for line in self.lines[-5000:]:
             self.show_line(line)
+        self.text.see('end')
         self.save_settings()
 
     def clear(self):

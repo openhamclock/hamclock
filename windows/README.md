@@ -45,8 +45,8 @@ That file is installed along with HamClock.
 - makes sure HamClock is never left running on its own, even if `HamClock.exe` itself is stopped.
 
 Settings, also in the Start menu as HamClock Settings, has the screen size, the backend, starting at sign-in, and the address other devices on the
-network can use to show the same HamClock. It also shows HamClock's log as it grows, newest at the bottom; scroll
-up to read and it stays put.
+network can use to show the same HamClock. It also shows HamClock's log as it grows, newest at the bottom; check
+Stop scrolling log to read or copy from it while it stays put.
 
 F11 shows it full screen. HamClock is scaled to fit its window; the best match for the screen in Settings looks sharpest.
 
