@@ -4,8 +4,8 @@ HamClock is under the [MIT License](../LICENSE). It includes the following softw
 
 ## The iOS app has no GPL code
 
-The iPhone and iPad app contains **no GPL or LGPL code, and no code from Stack Overflow** (CC BY-SA), because those terms
-don't suit the App Store. Where the other platforms use such code, the iOS app has its own:
+The iPhone and iPad app contains **no GPL, LGPL or GNU FDL code, and no code from Stack Overflow** (CC BY-SA), because those
+terms don't suit the App Store. Where the other platforms use such code, the iOS app has its own:
 
 | Other platforms | iOS app |
 |---|---|
@@ -15,6 +15,7 @@ don't suit the App Store. Where the other platforms use such code, the iOS app h
 | HSV conversion from Stack Overflow | `ios/HamClock/Engine/hc_ios_color.cpp` |
 | Bit count from Stack Overflow | the compiler's own, in `ESPHamClock/HamClock.h` |
 | X11 clipboard from Stack Overflow | left out, it is for X11 |
+| Nearest point search from Rosetta Code (GNU FDL) | `ios/HamClock/Engine/hc_ios_nearest.cpp` |
 | Moon picture from Lick Observatory | NASA's, `ios/HamClock/Engine/hc_ios_moon.cpp` |
 
 `ESPHamClock/ontheair.cpp` links to Stack Overflow only to explain a hash, which is Dan Bernstein's djb2.
@@ -48,7 +49,7 @@ Rows marked "not iOS" are not in the iOS app.
 | Point in polygon test, Wm. Randolph Franklin | [MIT-style](pnpoly.txt) | `ESPHamClock/zones.cpp` |
 | stb_image_write, Sean Barrett | [MIT](stb_image_write.txt) | `ESPHamClock/stb_image_write.h` |
 | zlib | [zlib](zlib.txt) | `ESPHamClock/zlib-hc` |
-| Nearest point search, inspired by [Rosetta Code](https://rosettacode.org/wiki/K-d_tree) | GNU Free Documentation License (not the GPL) | `ESPHamClock/kd3tree.cpp` |
+| Nearest point search (not iOS), inspired by [Rosetta Code](https://rosettacode.org/wiki/K-d_tree) | GNU Free Documentation License | `ESPHamClock/kd3tree.cpp` |
 | HSV conversion (not iOS), [Leszek Szary on Stack Overflow](https://stackoverflow.com/questions/3018313) | CC BY-SA | `ESPHamClock/color.cpp` |
 | Bit count (not iOS), [Stack Overflow](https://stackoverflow.com/questions/109023) and Stanford Bit Twiddling Hacks | CC BY-SA, and public domain | `ESPHamClock/HamClock.h` |
 | X11 clipboard (not iOS), [Stack Overflow](https://stackoverflow.com/questions/27378318) | CC BY-SA | `ESPHamClock/ArduinoLib/Adafruit_RA8875.cpp` |
@@ -64,5 +65,5 @@ photographs, and we know of none for this one. The NASA picture could replace it
 
 The Windows installer adds the licenses of the programs it brings along, see [windows/licenses](../windows/licenses/README.txt).
 
-When adding code, fonts or data from elsewhere, add a line here and its license text. If it is GPL, LGPL or from
-Stack Overflow, leave it out of the iOS app.
+When adding code, fonts or data from elsewhere, add a line here and its license text. If it is GPL, LGPL,
+GNU FDL or from Stack Overflow, leave it out of the iOS app.
