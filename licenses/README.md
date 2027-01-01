@@ -35,7 +35,7 @@ Rows marked "not iOS" are not in the iOS app.
 | zlib | [zlib](zlib.txt) | `ESPHamClock/zlib-hc` |
 | Nearest point search (not iOS), inspired by [Rosetta Code](https://rosettacode.org/wiki/K-d_tree) | [GNU FDL 1.3](GFDL-1.3.txt) | `ESPHamClock/kd3tree.cpp` |
 | HSV conversion (not iOS), [Leszek Szary on Stack Overflow](https://stackoverflow.com/questions/3018313) | [CC BY-SA 4.0](CC-BY-SA-4.0.txt) | `ESPHamClock/color.cpp` |
-| Bit count (not iOS), [Matt Howells on Stack Overflow](https://stackoverflow.com/a/109025) and Stanford Bit Twiddling Hacks | [CC BY-SA 4.0](CC-BY-SA-4.0.txt), and public domain | `ESPHamClock/HamClock.h` |
+| Bit count (not iOS), [Stack Overflow](https://stackoverflow.com/questions/109023) and Stanford Bit Twiddling Hacks | [CC BY-SA 4.0](CC-BY-SA-4.0.txt), and public domain | `ESPHamClock/HamClock.h` |
 | X11 clipboard (not iOS), [x11user on Stack Overflow](https://stackoverflow.com/a/44992938) | [CC BY-SA 3.0](CC-BY-SA-3.0.txt) | `ESPHamClock/ArduinoLib/Adafruit_RA8875.cpp` |
 | Moon picture on iOS, NASA/GSFC/Arizona State University, from the [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) | [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/) | `ios/HamClock/Engine/hc_ios_moon.cpp` |
 | Moon picture elsewhere (not iOS), Lick Observatory, by way of XEphem | terms unclear, see below | `ESPHamClock/moon_imgs.cpp` |
