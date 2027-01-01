@@ -37,7 +37,8 @@ class SettingsPanelController(private val activity: MainActivity) {
 
     enum class Page {
         MAIN,
-        SETTINGS
+        SETTINGS,
+        LICENSES
     }
 
     enum class EndpointTab(
@@ -158,6 +159,8 @@ class SettingsPanelController(private val activity: MainActivity) {
         val tvLocationSettingStatus = dialogView.findViewById<TextView>(R.id.tv_location_setting_status)
         val btnRefreshLocation = dialogView.findViewById<Button>(R.id.btn_refresh_location)
         val btnSettingsBack = dialogView.findViewById<Button>(R.id.btn_settings_back)
+        val btnLicenses = dialogView.findViewById<Button>(R.id.btn_licenses)
+        val btnLicensesBack = dialogView.findViewById<Button>(R.id.btn_licenses_back)
 
         cbAutoUpdateRef = cbAutoUpdate
         btnUpdateOnRef = btnUpdateOn
@@ -471,17 +474,29 @@ class SettingsPanelController(private val activity: MainActivity) {
                 if (checkBackendChangeAndRestart()) return
             }
 
+            val fromLicenses = currentPage == Page.LICENSES
             currentPage = targetPage
-            flipper.displayedChild = if (targetPage == Page.MAIN) 0 else 1
+            flipper.displayedChild = when (targetPage) {
+                Page.MAIN -> 0
+                Page.SETTINGS -> 1
+                Page.LICENSES -> 2
+            }
 
-            if (targetPage == Page.MAIN) {
-                updateEngineStatusAndPorts()
-                updateLanCardAndToggle()
-                btnGoToSettings.post { btnGoToSettings.requestFocus() }
-            } else {
-                updateMdnsHelpText()
-                setupPage2FocusNavigation()
-                etMdnsName.post { etMdnsName.requestFocus() }
+            when (targetPage) {
+                Page.MAIN -> {
+                    updateEngineStatusAndPorts()
+                    updateLanCardAndToggle()
+                    btnGoToSettings.post { btnGoToSettings.requestFocus() }
+                }
+                Page.SETTINGS -> {
+                    updateMdnsHelpText()
+                    setupPage2FocusNavigation()
+                    if (fromLicenses) btnLicenses.post { btnLicenses.requestFocus() }
+                    else etMdnsName.post { etMdnsName.requestFocus() }
+                }
+                Page.LICENSES -> {
+                    btnLicensesBack.post { btnLicensesBack.requestFocus() }
+                }
             }
         }
 
@@ -790,6 +805,16 @@ class SettingsPanelController(private val activity: MainActivity) {
             switchToPage(Page.MAIN)
         }
 
+        applyFocusZoom(btnLicenses)
+        btnLicenses.setOnClickListener {
+            switchToPage(Page.LICENSES)
+        }
+
+        applyFocusZoom(btnLicensesBack)
+        btnLicensesBack.setOnClickListener {
+            switchToPage(Page.SETTINGS)
+        }
+
         // Build AlertDialog
         val builder = AlertDialog.Builder(activity, R.style.Theme_HamClock_SettingsDialog)
         builder.setView(dialogView)
@@ -803,7 +828,9 @@ class SettingsPanelController(private val activity: MainActivity) {
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 if (event.action == KeyEvent.ACTION_UP) {
                     if (android.os.SystemClock.uptimeMillis() - dialogShownTime > 350L) {
-                        if (currentPage == Page.SETTINGS) {
+                        if (currentPage == Page.LICENSES) {
+                            switchToPage(Page.SETTINGS)
+                        } else if (currentPage == Page.SETTINGS) {
                             switchToPage(Page.MAIN)
                         } else if (currentPage == Page.MAIN) {
                             dlg.dismiss()

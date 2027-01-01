@@ -469,17 +469,37 @@
             android:text="@string/location_disclosure_privacy" />
     </LinearLayout>
 
-    <!-- Back Button -->
-    <Button
-        android:id="@+id/btn_settings_back"
-        style="@style/Settings.Button"
-        android:layout_width="wrap_content"
+    <!-- Back and Licenses Buttons -->
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="6dp"
         android:layout_marginTop="8dp"
-        android:text="@string/btn_back"
-        android:nextFocusUp="@+id/btn_refresh_location"
-        android:nextFocusDown="@+id/et_mdns_name" />
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btn_settings_back"
+            style="@style/Settings.Button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:text="@string/btn_back"
+            android:nextFocusUp="@+id/btn_refresh_location"
+            android:nextFocusDown="@+id/et_mdns_name"
+            android:nextFocusRight="@+id/btn_licenses" />
+
+        <Button
+            android:id="@+id/btn_licenses"
+            style="@style/Settings.Button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/btn_licenses"
+            android:nextFocusUp="@+id/btn_refresh_location"
+            android:nextFocusDown="@+id/et_mdns_name"
+            android:nextFocusLeft="@+id/btn_settings_back" />
+    </LinearLayout>
 
 </LinearLayout>
 

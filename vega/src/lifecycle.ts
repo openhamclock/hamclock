@@ -11,7 +11,7 @@ export type Lifecycle =
   | 'STOPPED' // engine stopped or exited on its own
   | 'ERROR';
 
-export type PanelPage = 'main' | 'settings';
+export type PanelPage = 'main' | 'settings' | 'licenses';
 
 export interface AppState {
   lifecycle: Lifecycle;

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/panel_licenses_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/tv_licenses_title"
+        style="@style/Settings.Text.Title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/licenses_title" />
+
+    <Button
+        android:id="@+id/btn_licenses_back"
+        style="@style/Settings.Button"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginBottom="16dp"
+        android:text="@string/btn_back"
+        android:nextFocusDown="@+id/tv_licenses_body" />
+
+    <TextView
+        android:id="@+id/tv_licenses_body"
+        style="@style/Settings.Text.Meta"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:autoLink="web"
+        android:focusable="true"
+        android:lineSpacingExtra="3dp"
+        android:text="@string/licenses_body"
+        android:textColor="@color/settings_text"
+        android:textColorLink="@color/settings_accent"
+        android:textSize="13sp"
+        android:nextFocusUp="@+id/btn_licenses_back" />
+
+</LinearLayout>

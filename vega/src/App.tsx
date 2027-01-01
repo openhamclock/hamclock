@@ -1134,14 +1134,73 @@ function PanelSettings(props: {
         </Text>
       </View>
 
-      <View style={[styles.stepRow, {marginTop: 20 * m.dp}]}>
+      <View style={[styles.stepRow, {marginTop: 20 * m.dp, columnGap: 16 * m.dp}]}>
         <FocusButton
           metrics={m}
           label="Back"
           onPress={() => dispatch({type: 'PANEL_PAGE', page: 'main'})}
           preferred={!fieldCtx?.lastEdited}
         />
+        <FocusButton
+          metrics={m}
+          label="Licenses"
+          onPress={() => dispatch({type: 'PANEL_PAGE', page: 'licenses'})}
+        />
       </View>
+    </ScrollView>
+  );
+}
+
+const LICENSE_NOTICES = [
+  'HamClock — MIT License\nCopyright (c) 2026 Dave Koberstein, (c) 2020-2025 Elwood Charles Downey\nhttps://github.com/openhamclock/hamclock',
+  'Third-party software, fonts and data in HamClock:',
+  '• Antenna patterns (David Strickland KR8X) — MIT License\n' +
+    '• wsServer (Davidson Francis) — GPL 3.0 or later\n' +
+    '  - Base64 (Jouni Malinen) — BSD\n' +
+    '  - UTF-8 decoder — MIT License\n' +
+    '• Mouse/touch search, based on evtest (Vojtech Pavlik) — GPL 2.0 or later\n' +
+    '• Adafruit BME280, LTR329, MCP23X17, RA8875 drivers — BSD 3-Clause\n' +
+    '• Adafruit GFX font format — BSD 2-Clause\n' +
+    '• Adafruit Sensor (The Android Open Source Project) — Apache 2.0\n' +
+    '• I2CDriver (James Bowman) — BSD 3-Clause\n' +
+    '• Courier Prime Sans font — SIL OFL 1.1\n' +
+    '• Germano font (Google / Cristiano Sobral) — Apache 2.0\n' +
+    '• Plan 13 satellite orbits (Mark VandeWettering) — BSD 2-Clause\n' +
+    '• Star list from d3-celestial (Olaf Frohn) — BSD 3-Clause\n' +
+    '• QR Code generator (Project Nayuki) — MIT License\n' +
+    '• Point in polygon test (Wm. Randolph Franklin) — MIT-style\n' +
+    '• stb_image_write (Sean Barrett) — MIT License\n' +
+    '• zlib (Jean-loup Gailly & Mark Adler) — zlib License\n' +
+    '• X11 clipboard (x11user, Stack Overflow) — CC BY-SA 3.0\n' +
+    '• Moon picture — NASA/GSFC/Arizona State University (CGI Moon Kit)\n' +
+    '• Time zone borders — Natural Earth (public domain)',
+  'Vega platform libraries:\n• React / React Native — MIT License\n• Amazon Kepler / WebView SDK (@amazon-devices/*)',
+  'Full license texts:\nhttps://github.com/openhamclock/hamclock/tree/main/licenses',
+];
+
+function PanelLicenses(props: {metrics: TvMetrics; dispatch: React.Dispatch<AppEvent>}) {
+  const {metrics: m, dispatch} = props;
+  return (
+    <ScrollView
+      style={[styles.panelSide, {marginHorizontal: -12 * m.dp}]}
+      contentContainerStyle={{paddingHorizontal: 12 * m.dp, paddingBottom: 24 * m.dp}}
+      showsVerticalScrollIndicator={false}>
+      <Text style={[styles.panelTitle, {fontSize: 44 * m.dp}]}>Open Source Licenses</Text>
+      <View style={[styles.stepRow, {marginTop: 12 * m.dp}]}>
+        <FocusButton
+          metrics={m}
+          label="Back"
+          onPress={() => dispatch({type: 'PANEL_PAGE', page: 'settings'})}
+          preferred
+        />
+      </View>
+      {LICENSE_NOTICES.map((text, i) => (
+        <Text
+          key={i}
+          style={[styles.panelMeta, {color: C.text, fontSize: 22 * m.dp, lineHeight: 32 * m.dp, marginTop: 18 * m.dp}]}>
+          {text}
+        </Text>
+      ))}
     </ScrollView>
   );
 }
@@ -1168,7 +1227,13 @@ function SettingsPanel(props: {
           styles.panel,
           {width: 1120 * m.dp, right: m.safeX, top: m.safeY, bottom: m.safeY, padding: 40 * m.dp, borderRadius: 24 * m.dp},
         ]}>
-        {state.panelPage === 'settings' ? <PanelSettings {...props} /> : <PanelMain {...props} />}
+        {state.panelPage === 'licenses' ? (
+          <PanelLicenses metrics={m} dispatch={props.dispatch} />
+        ) : state.panelPage === 'settings' ? (
+          <PanelSettings {...props} />
+        ) : (
+          <PanelMain {...props} />
+        )}
       </TVFocusGuideView>
     </View>
   );
@@ -1342,8 +1407,8 @@ export const App = () => {
   }, [state.restartHold]);
 
   // Leaving the Settings page (Back button or remote Back) applies a saved backend change with
-  // one restart, so several edits on the page cost one restart.
-  const onSettingsPage = state.settingsOpen && state.panelPage === 'settings';
+  // one restart, so several edits on the page cost one restart. Viewing Licenses keeps this active.
+  const onSettingsPage = state.settingsOpen && (state.panelPage === 'settings' || state.panelPage === 'licenses');
   const wasOnSettingsPage = useRef(false);
   useEffect(() => {
     const was = wasOnSettingsPage.current;
@@ -1485,6 +1550,7 @@ export const App = () => {
     const nav = webNavRef.current;
     if (editCancelRef.current) editCancelRef.current(); // Back while typing: cancel the edit only
     else if (showUpdateRef.current) updateLater(); // Back on the update notice: Later
+    else if (st.settingsOpen && st.panelPage === 'licenses') dispatch({type: 'PANEL_PAGE', page: 'settings'});
     else if (st.settingsOpen && st.panelPage === 'settings') dispatch({type: 'PANEL_PAGE', page: 'main'});
     else if (!st.settingsOpen && nav.url && !isLivePage(nav.url)) {
       debugLog(`[HCWEB] back from ${nav.url}`);

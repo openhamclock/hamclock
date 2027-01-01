@@ -50,6 +50,11 @@
                     android:id="@+id/panel_settings"
                     layout="@layout/view_settings_panel_settings" />
 
+                <!-- Page 2: Open Source Licenses Panel -->
+                <include
+                    android:id="@+id/panel_licenses"
+                    layout="@layout/view_settings_panel_licenses" />
+
             </ViewFlipper>
         </FrameLayout>
     </ScrollView>
