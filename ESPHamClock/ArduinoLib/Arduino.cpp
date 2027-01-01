@@ -99,6 +99,9 @@ static void initBuildVariables(void)
     #if defined(_WIFI_NEVER)
         strcat(build_variables, "WIFI_NEVER=1 ");
     #endif
+    #if defined(DEFAULT_NTP_OS)
+        strcat(build_variables, "DEFAULT_NTP_OS=1 ");
+    #endif
     strTrimAll (build_variables);
 }
 

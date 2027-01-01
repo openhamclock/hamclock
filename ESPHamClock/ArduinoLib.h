@@ -122,10 +122,6 @@
   #define HC_PLATFORM_NAME "HamClock-wasm"
 #elif defined(_IS_IOS)
   #define HC_PLATFORM_NAME "HamClock-ios"
-#elif defined(_IS_LINUX_ARMBIAN)
-  #define HC_PLATFORM_NAME "HamClock-armbian"
-#elif defined(_IS_LINUX_RPI)
-  #define HC_PLATFORM_NAME "HamClock-rpi"
 #elif defined(_IS_LINUX)
   #define HC_PLATFORM_NAME "HamClock-linux"
 #elif defined(_IS_APPLE)

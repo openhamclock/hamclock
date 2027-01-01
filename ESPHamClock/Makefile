@@ -43,6 +43,10 @@ endif
 ifeq ($(WIFI_NEVER),1)
     CXXFLAGS += -D_WIFI_NEVER
 endif
+# default NTP source to OS clock rather than remote NTP servers
+ifeq ($(DEFAULT_NTP_OS),1)
+    CXXFLAGS += -DDEFAULT_NTP_OS
+endif
 
 LDXXFLAGS = -LArduinoLib -LwsServer -Lzlib-hc -g -pthread
 LIBS = -lpthread -larduino -lzlib-hc -lws

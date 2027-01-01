@@ -7,8 +7,8 @@
 #include <vector>
 
 
-// platform (Android mutates this at runtime to "HamClock-amazon" on Fire/Amazon devices)
-#if defined(_IS_ANDROID)
+// platform (Android and Linux detect hardware variants at runtime)
+#if defined(_IS_ANDROID) || (defined(_IS_LINUX) && !defined(_IS_VEGA))
 char platform[32] = HC_PLATFORM_NAME;
 #else
 const char platform[] = HC_PLATFORM_NAME;
