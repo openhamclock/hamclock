@@ -42,6 +42,8 @@ What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
 - Maps and call sign pages that other versions embed open in Safari.
 - The settings panel links to the privacy policy and support, and shows the licenses in `HamClock/Licenses.txt`:
   add to it when HamClock includes new third-party code.
+- No GPL code, whose terms the App Store's conflict with. `HamClock/Engine/hc_ios_ws.cpp` (WebSockets) and
+  `hc_ios_line.cpp` (lines) replace `wsServer` and part of `Adafruit_RA8875.cpp`, which the other platforms use.
 - The log and settings are never sent to the backend: no Post diagnostics (`NO_POST_DIAGS`).
 - The screen stays on while the app is open. iOS pauses the app in the background.
 

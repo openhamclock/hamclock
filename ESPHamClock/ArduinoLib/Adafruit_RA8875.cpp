@@ -1472,6 +1472,7 @@ void Adafruit_RA8875::plotFillCircle(int16_t x0, int16_t y0, uint16_t r0, fbpix_
 }
 
 
+#if !defined(_IS_IOS)           // ios/HamClock/Engine/hc_ios_line.cpp instead: the GPL doesn't suit the App Store
 /********************************************************************************************************
  *
  * thick brezenham from https://github.com/ArminJo/Arduino-BlueDisplay/blob/master/src/LocalGUI/ThickLine.hpp
@@ -1767,6 +1768,7 @@ int16_t thick, fbpix_t color)
  * end of thick brezenham
  * 
  *********************************************************************************************************/
+#endif // !_IS_IOS
 
 
 
