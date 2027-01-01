@@ -6,10 +6,12 @@ on:
       - main
     paths:
       - 'ESPHamClock/**'
+      - 'tests/**'
       - '.github/workflows/tests.yml'
   pull_request:
     paths:
       - 'ESPHamClock/**'
+      - 'tests/**'
       - '.github/workflows/tests.yml'
   workflow_dispatch:
 
@@ -28,7 +30,7 @@ jobs:
 
     steps:
       - name: Install dependencies
-        run: apk add --no-cache git make python3 bash perl
+        run: apk add --no-cache git make g++ python3 bash perl
 
       - name: Check out repository
         uses: actions/checkout@v5
