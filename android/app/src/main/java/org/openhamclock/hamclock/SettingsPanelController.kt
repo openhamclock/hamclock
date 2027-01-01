@@ -166,6 +166,13 @@ class SettingsPanelController(private val activity: MainActivity) {
         val btnRefreshLocation = dialogView.findViewById<Button>(R.id.btn_refresh_location)
         val btnSettingsBack = dialogView.findViewById<Button>(R.id.btn_settings_back)
         val btnLicensesBack = dialogView.findViewById<Button>(R.id.btn_licenses_back)
+        val tvLicensesBody = dialogView.findViewById<TextView>(R.id.tv_licenses_body)
+        if (activity.isFireTvOrTv()) {
+            // Avoid Fire OS's broken browser chooser on D-pad devices.
+            tvLicensesBody.autoLinkMask = 0
+            tvLicensesBody.movementMethod = null
+            tvLicensesBody.text = activity.getString(R.string.licenses_body)
+        }
 
         cbAutoUpdateRef = cbAutoUpdate
         btnUpdateOnRef = btnUpdateOn
@@ -816,22 +823,46 @@ class SettingsPanelController(private val activity: MainActivity) {
             switchToPage(Page.MAIN)
         }
 
-        fun openExternalUrl(url: String) {
+        fun showLinkQrDialog(title: String, url: String) {
+            val qrView = activity.layoutInflater.inflate(R.layout.dialog_link_qr, null)
+            qrView.findViewById<TextView>(R.id.tv_link_qr_title).text = title
+            qrView.findViewById<TextView>(R.id.tv_link_qr_url).text = url
+            qrView.findViewById<ImageView>(R.id.iv_link_qr)
+                .setImageBitmap(HamClockNative.generateQRCodeBitmap(url, scale = 5, border = 2))
+            val btnClose = qrView.findViewById<Button>(R.id.btn_link_qr_close)
+            val qrDlg = AlertDialog.Builder(activity, R.style.Theme_HamClock_SettingsDialog)
+                .setView(qrView)
+                .create()
+            btnClose.setOnClickListener { qrDlg.dismiss() }
+            qrDlg.setOnShowListener { btnClose.post { btnClose.requestFocus() } }
+            qrDlg.show()
+            qrDlg.window?.let { w ->
+                w.setBackgroundDrawableResource(android.R.color.transparent)
+                val dm = activity.resources.displayMetrics
+                w.setLayout((minOf(420f, dm.widthPixels / dm.density * 0.85f) * dm.density).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+            }
+        }
+
+        fun openExternalUrl(title: String, url: String) {
+            if (activity.isFireTvOrTv()) {
+                showLinkQrDialog(title, url)
+                return
+            }
             try {
                 activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             } catch (e: ActivityNotFoundException) {
-                Toast.makeText(activity, activity.getString(R.string.no_browser_found), Toast.LENGTH_SHORT).show()
+                showLinkQrDialog(title, url)
             }
         }
 
         applyFocusZoom(btnPrivacyPolicy)
         btnPrivacyPolicy.setOnClickListener {
-            openExternalUrl(activity.getString(R.string.privacy_policy_url))
+            openExternalUrl(activity.getString(R.string.btn_privacy_policy), activity.getString(R.string.privacy_policy_url))
         }
 
         applyFocusZoom(btnSupport)
         btnSupport.setOnClickListener {
-            openExternalUrl(activity.getString(R.string.support_url))
+            openExternalUrl(activity.getString(R.string.btn_support), activity.getString(R.string.support_url))
         }
 
         applyFocusZoom(btnLicenses)
