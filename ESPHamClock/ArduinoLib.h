@@ -190,6 +190,18 @@
   #ifndef NO_SYSTEM_CONTROLS
     #define NO_SYSTEM_CONTROLS
   #endif
+  #ifndef NO_EXIT
+    #define NO_EXIT             // iOS apps don't
+  #endif
+  #ifndef NO_EASTER_EGGS
+    #define NO_EASTER_EGGS      // App Store rules: no hidden features
+  #endif
+  #ifndef NO_RELEASE_NOTES
+    #define NO_RELEASE_NOTES    // App Store rules: they name other platforms
+  #endif
+  #ifndef NO_HW_IO
+    #define NO_HW_IO            // apps can't open serial or I2C devices
+  #endif
   #ifndef NO_MAIN
     #define NO_MAIN
   #endif

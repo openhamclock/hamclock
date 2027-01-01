@@ -124,10 +124,17 @@ void WiFiUDP::beginPacket (const char *host, int port)
             return;
         }
 
-        /* begin() made an IPv4 socket */
-        if (sa.ss_family == AF_INET6) {
+        /* start over if the socket is for the other family: begin() makes an IPv4 one */
+        struct sockaddr_storage me;
+        socklen_t me_len = sizeof(me);
+        if (sockfd >= 0 && getsockname (sockfd, (struct sockaddr *)&me, &me_len) == 0
+                                && me.ss_family != sa.ss_family) {
             stop();
-            sockfd = ::socket (AF_INET6, SOCK_DGRAM, 0);
+            sockfd = ::socket (sa.ss_family, SOCK_DGRAM, 0);
+        }
+        if (sockfd < 0) {
+            printf ("UDP: socket(%s,%d): %s\n", host, port, strerror(errno));
+            return;
         }
 
         /* connect */
