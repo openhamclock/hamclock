@@ -2728,15 +2728,7 @@ extern PlotMask plot_rotset[PANE_N];       // each pane's PlotChoice rotation ch
                                  // are all defensively width-guarded in potasched.cpp regardless.
 
 // compute number of bits set in PANE_0_CH_MASK at compile time :-)
-#if defined(_IS_IOS)            // no Stack Overflow code: CC BY-SA doesn't suit the App Store
 #define N_PANE_0_CH             __builtin_popcountll(PANE_0_CH_MASK)
-#else
-// https://stackoverflow.com/questions/109023/count-the-number-of-set-bits-in-a-32-bit-integer
-// https://graphics.stanford.edu/~seander/bithacks.html#CountBitsSetParallel
-#define NBITS_SET(v) ((((((((v) - (((v) >> 1) & 0x55555555)) & 0x33333333) + ((((v) - (((v) >> 1) & 0x55555555)) >> 2) & 0x33333333)) + (((((v) - (((v) >> 1) & 0x55555555)) & 0x33333333) + ((((v) - (((v) >> 1) & 0x55555555)) >> 2) & 0x33333333)) >> 4)) & 0xF0F0F0F) * 0x1010101) >> 24)
-#define N_PANE_0_CH             ((int)(NBITS_SET((uint32_t)PANE_0_CH_MASK) + \
-                                                 NBITS_SET((uint32_t)(PANE_0_CH_MASK >> 32))))
-#endif
 
 #define PLOT_ROTWARN_DT        4           // show rotation about to occur, secs
 

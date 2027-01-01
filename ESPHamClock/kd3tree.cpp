@@ -59,7 +59,7 @@ typedef struct kd_node_t KD3Node;
 
 #if defined(_IS_UNIX)
 
-#if !defined(_IS_IOS)           // ios/HamClock/Engine/hc_ios_nearest.cpp instead: the GNU FDL doesn't suit the App Store
+#if !defined(USE_HC_REPLACEMENTS) // ios/HamClock/Engine/hc_ios_nearest.cpp instead: the GNU FDL doesn't suit the App Store
 // handy
 static float sqr(float a) { return (a*a); }
 
@@ -129,7 +129,7 @@ KD3Node *mkKD3NodeTree (KD3Node *t, int len, int level)
     return n;
 }
 
-#endif // !_IS_IOS
+#endif // !USE_HC_REPLACEMENTS
 
 /* free the given kd3 array and its data.
  * N.B. a is NOT the root node, it is the array of all nodes (the logical root could be anywhere)
@@ -143,7 +143,7 @@ void freeKD3NodeTree (KD3Node *a, int n_a)
 }
 
  
-#if !defined(_IS_IOS)           // ios/HamClock/Engine/hc_ios_nearest.cpp instead: the GNU FDL doesn't suit the App Store
+#if !defined(USE_HC_REPLACEMENTS) // ios/HamClock/Engine/hc_ios_nearest.cpp instead: the GNU FDL doesn't suit the App Store
 /* given a kd3tree created with mkKD3NodeTree, find the closest entry to nd.
  * initial call with level 0.
  */
@@ -171,7 +171,7 @@ void nearestKD3Node (const KD3Node *root, const KD3Node *nd, int level, const KD
     nearestKD3Node(dx > 0 ? root->right : root->left, nd, level, best, best_dist, n_visited);
 }
 
-#endif // !_IS_IOS
+#endif // !USE_HC_REPLACEMENTS
 
 /* handy convert ll.lat/lng to KD3Node
  */

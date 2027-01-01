@@ -374,12 +374,7 @@ class Adafruit_RA8875 {
         void plotDrawCircle (int16_t x0, int16_t y0, uint16_t r0, fbpix_t fbpix);
         void plotFillCircle(int16_t x0, int16_t y0, uint16_t r0, fbpix_t fbpix);
 
-        // brezenham implementation
         void plotLineRaw (int16_t x0, int16_t y0, int16_t x1, int16_t y1, int16_t thick, fbpix_t color);
-        void drawLineOverlap (int16_t aXStart, int16_t aYStart, int16_t aXEnd, int16_t aYEnd,
-                        uint8_t aOverlap, fbpix_t aColor);
-        void drawThickLine (int16_t aXStart, int16_t aYStart, int16_t aXEnd, int16_t aYEnd,
-                        int16_t aThickness, uint8_t aThicknessMode, fbpix_t aColor);
 
 	// big earth mmap'd maps, actually 2d EARTH_BIG_H rows x EARTH_BIG_W columns
         uint16_t *DEARTH_BIG;

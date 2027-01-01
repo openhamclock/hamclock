@@ -1,6 +1,6 @@
 #include "HamClock.h"
 
-#if !defined(_IS_IOS)           // ios/HamClock/Engine/hc_ios_color.cpp instead: CC BY-SA doesn't suit the App Store
+#if !defined(USE_HC_REPLACEMENTS) // ios/HamClock/Engine/hc_ios_color.cpp instead: CC BY-SA doesn't suit the App Store
 /* https://stackoverflow.com/questions/3018313/algorithm-to-convert-rgb-to-hsv-and-hsv-to-rgb-in-range-0-255-for-both Leszek Szary
  */
 
@@ -78,7 +78,7 @@ void rgbtohsv(uint8_t *h, uint8_t *s, uint8_t *v, uint8_t r, uint8_t g, uint8_t 
         *h = 171 + 43 * (r - g) / (rgbMax - rgbMin);
 }
 
-#endif // !_IS_IOS
+#endif // !USE_HC_REPLACEMENTS
 
 /* handy function to get h, s, v from RGB565
  */

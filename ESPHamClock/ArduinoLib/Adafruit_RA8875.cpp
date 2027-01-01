@@ -38,6 +38,8 @@
 #include <sys/types.h>
 #include <sys/mman.h>
 
+#include <algorithm>
+
 #include "Adafruit_RA8875.h"
 
 #if defined(_IS_WASM)
@@ -1472,303 +1474,69 @@ void Adafruit_RA8875::plotFillCircle(int16_t x0, int16_t y0, uint16_t r0, fbpix_
 }
 
 
-#if !defined(_IS_IOS)           // ios/HamClock/Engine/hc_ios_line.cpp instead: the GPL doesn't suit the App Store
-/********************************************************************************************************
- *
- * thick brezenham from https://github.com/ArminJo/Arduino-BlueDisplay/blob/master/src/LocalGUI/ThickLine.hpp
- * 
+/* draw a line in raw fb coords. caller holds fb_lock.
  */
-
-/*  STMF3-Discovery-Demos is free software: you can redistribute it and/or modify
- *  it under the terms of the GNU General Public License as published by
- *  the Free Software Foundation, either version 3 of the License, or
- *  (at your option) any later version.
- *
- *  This program is distributed in the hope that it will be useful,
- *  but WITHOUT ANY WARRANTY; without even the implied warranty of
- *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
- *  See the GNU General Public License for more details.
- *
- *  You should have received a copy of the GNU General Public License
- *  along with this program. If not, see <http://www.gnu.org/licenses/gpl.html>.
- */
-
-/*
- * Overlap means drawing additional pixel when changing minor direction
- * Needed for drawThickLine, otherwise some pixels will be missing in the thick line
- */
-#define LINE_OVERLAP_NONE 0 	// No line overlap, like in standard Bresenham
-#define LINE_OVERLAP_MAJOR 0x01 // Overlap - first go major then minor direction. Pixel is drawn as extension after actual line
-#define LINE_OVERLAP_MINOR 0x02 // Overlap - first go minor then major direction. Pixel is drawn as extension before next line
-#define LINE_OVERLAP_BOTH 0x03  // Overlap - both
-
-#define LINE_THICKNESS_MIDDLE 0                 // Start point is on the line at center of the thick line
-#define LINE_THICKNESS_DRAW_CLOCKWISE 1         // Start point is on the counter clockwise border line
-#define LINE_THICKNESS_DRAW_COUNTERCLOCKWISE 2  // Start point is on the clockwise border line
-
-
-/**
- * Modified Bresenham draw(line) with optional overlap. Required for drawThickLine().
- * Overlap draws additional pixel when changing minor direction. For standard bresenham overlap, choose LINE_OVERLAP_NONE (0).
- *
- *  Sample line:
- *
- *    00+
- *     -0000+
- *         -0000+
- *             -00
- *
- *  0 pixels are drawn for normal line without any overlap LINE_OVERLAP_NONE
- *  + pixels are drawn if LINE_OVERLAP_MAJOR
- *  - pixels are drawn if LINE_OVERLAP_MINOR
- */
-
-/**
- * Draws a line from aXStart/aYStart to aXEnd/aYEnd including both ends
- * @param aOverlap One of LINE_OVERLAP_NONE, LINE_OVERLAP_MAJOR, LINE_OVERLAP_MINOR, LINE_OVERLAP_BOTH
- */
-void Adafruit_RA8875::drawLineOverlap(int16_t aXStart, int16_t aYStart, int16_t aXEnd, int16_t aYEnd,
-uint8_t aOverlap, fbpix_t aColor)
+void Adafruit_RA8875::plotLineRaw (int16_t x0, int16_t y0, int16_t x1, int16_t y1, int16_t thick, fbpix_t color)
 {
-    int16_t tDeltaX, tDeltaY, tDeltaXTimes2, tDeltaYTimes2, tError, tStepX, tStepY;
+    int dx = x1 - x0, dy = y1 - y0;
 
-    // calculate direction
-    tDeltaX = aXEnd - aXStart;
-    tDeltaY = aYEnd - aYStart;
-    if (tDeltaX < 0) {
-        tDeltaX = -tDeltaX;
-        tStepX = -1;
-    } else {
-        tStepX = +1;
-    }
-    if (tDeltaY < 0) {
-        tDeltaY = -tDeltaY;
-        tStepY = -1;
-    } else {
-        tStepY = +1;
-    }
-    tDeltaXTimes2 = tDeltaX << 1;
-    tDeltaYTimes2 = tDeltaY << 1;
-    // draw start pixel
-    plotfb(aXStart, aYStart, aColor);
-    if (tDeltaX > tDeltaY) {
-        // start value represents a half step in Y direction
-        tError = tDeltaYTimes2 - tDeltaX;
-        while (aXStart != aXEnd) {
-            // step in main direction
-            aXStart += tStepX;
-            if (tError >= 0) {
-                if (aOverlap & LINE_OVERLAP_MAJOR) {
-                    // draw pixel in main direction before changing
-                    plotfb (aXStart, aYStart, aColor);
-                }
-                // change Y
-                aYStart += tStepY;
-                if (aOverlap & LINE_OVERLAP_MINOR) {
-                    // draw pixel in minor direction before changing
-                    plotfb (aXStart - tStepX, aYStart, aColor);
-                }
-                tError -= tDeltaXTimes2;
+    if (thick <= 1) {
+        // step along the longer axis. a diagonal step also fills both its corners, so thin lines have no gaps
+        int sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1;
+        int ax = abs (dx), ay = abs (dy);
+        int err = (ax > ay ? ax : ay)/2;
+        int x = x0, y = y0;
+        plotfb (x, y, color);
+        for (int n = ax > ay ? ax : ay; n > 0; --n) {
+            bool step_x = true, step_y = true;
+            err -= ax > ay ? ay : ax;
+            if (err < 0)
+                err += ax > ay ? ax : ay;
+            else if (ax > ay)
+                step_y = false;
+            else
+                step_x = false;
+            if (step_x && step_y) {
+                plotfb (x + sx, y, color);
+                plotfb (x, y + sy, color);
             }
-            tError += tDeltaYTimes2;
-            plotfb (aXStart, aYStart, aColor);
+            x += step_x ? sx : 0;
+            y += step_y ? sy : 0;
+            plotfb (x, y, color);
         }
-    } else {
-        tError = tDeltaXTimes2 - tDeltaY;
-        while (aYStart != aYEnd) {
-            aYStart += tStepY;
-            if (tError >= 0) {
-                if (aOverlap & LINE_OVERLAP_MAJOR) {
-                    // draw pixel in main direction before changing
-                    plotfb (aXStart, aYStart, aColor);
-                }
-                aXStart += tStepX;
-                if (aOverlap & LINE_OVERLAP_MINOR) {
-                    // draw pixel in minor direction before changing
-                    plotfb (aXStart, aYStart - tStepY, aColor);
-                }
-                tError -= tDeltaYTimes2;
-            }
-            tError += tDeltaXTimes2;
-            plotfb (aXStart, aYStart, aColor);
-        }
-    }
-}
-
-/**
- * Bresenham with thickness
- * No pixel missed and every pixel only drawn once!
- * aThicknessMode can be one of LINE_THICKNESS_MIDDLE, LINE_THICKNESS_DRAW_CLOCKWISE, LINE_THICKNESS_DRAW_COUNTERCLOCKWISE
- */
-void Adafruit_RA8875::drawThickLine (int16_t aXStart, int16_t aYStart, int16_t aXEnd, int16_t aYEnd,
-int16_t aThickness, uint8_t aThicknessMode, fbpix_t aColor)
-{
-    int16_t i, tDeltaX, tDeltaY, tDeltaXTimes2, tDeltaYTimes2, tError, tStepX, tStepY;
-
-    if (aThickness <= 1) {
-        drawLineOverlap(aXStart, aYStart, aXEnd, aYEnd, LINE_OVERLAP_BOTH, aColor);
         return;
     }
 
-    /**
-     * For coordinate system with 0.0 top left
-     * Swap X and Y delta and calculate clockwise (new delta X inverted)
-     * or counterclockwise (new delta Y inverted) rectangular direction.
-     * The right rectangular direction for LINE_OVERLAP_MAJOR toggles with each octant
-     */
-    tDeltaY = aXEnd - aXStart;
-    tDeltaX = aYEnd - aYStart;
-    // mirror 4 quadrants to one and adjust deltas and stepping direction
-    bool tSwap = true; // count effective mirroring
-    if (tDeltaX < 0) {
-        tDeltaX = -tDeltaX;
-        tStepX = -1;
-        tSwap = !tSwap;
-    } else {
-        tStepX = +1;
-    }
-    if (tDeltaY < 0) {
-        tDeltaY = -tDeltaY;
-        tStepY = -1;
-        tSwap = !tSwap;
-    } else {
-        tStepY = +1;
-    }
-    tDeltaXTimes2 = tDeltaX << 1;
-    tDeltaYTimes2 = tDeltaY << 1;
-    bool tOverlap;
-    // adjust for right direction of thickness from line origin
-    int tDrawStartAdjustCount = aThickness / 2;
-    if (aThicknessMode == LINE_THICKNESS_DRAW_COUNTERCLOCKWISE) {
-        tDrawStartAdjustCount = aThickness - 1;
-    } else if (aThicknessMode == LINE_THICKNESS_DRAW_CLOCKWISE) {
-        tDrawStartAdjustCount = 0;
-    }
+    // a rectangle along the line, square at both ends: in each row, the pixels whose centers are in it
+    float len = hypotf (dx, dy);
+    float ux = len > 0 ? dx/len : 1, uy = len > 0 ? dy/len : 0;
+    float half = thick/2.0F;
+    int reach = (int) ceilf (half) + 1;
+    int top = std::max ((int) std::min (y0, y1) - reach, 0);
+    int bottom = std::min ((int) std::max (y0, y1) + reach, FB_YRES - 1);
+    for (int y = top; y <= bottom; y++) {
+        float ry = y - y0;
+        float from = std::min (x0, x1) - reach, to = std::max (x0, x1) + reach;
 
-    /*
-     * Now tDelta* are positive and tStep* define the direction
-     * tSwap is false if we mirrored only once
-     */
-    // which octant are we now
-    if (tDeltaX >= tDeltaY) {
-        // Octant 1, 3, 5, 7 (between 0 and 45, 90 and 135, ... degree)
-        if (tSwap) {
-            tDrawStartAdjustCount = (aThickness - 1) - tDrawStartAdjustCount;
-            tStepY = -tStepY;
-        } else {
-            tStepX = -tStepX;
-        }
-        /*
-         * Vector for draw direction of the starting points of lines is rectangular and counterclockwise to main line direction
-         * Therefore no pixel will be missed if LINE_OVERLAP_MAJOR is used on change in minor rectangular direction
-         */
-        // adjust draw start point
-        tError = tDeltaYTimes2 - tDeltaX;
-        for (i = tDrawStartAdjustCount; i > 0; i--) {
-            // change X (main direction here)
-            aXStart -= tStepX;
-            aXEnd -= tStepX;
-            if (tError >= 0) {
-                // change Y
-                aYStart -= tStepY;
-                aYEnd -= tStepY;
-                tError -= tDeltaXTimes2;
+        // keep lo <= a*x + b < hi
+        auto clip = [&] (float a, float b, float lo, float hi) {
+            if (fabsf (a) < 1e-6F) {
+                if (b < lo || b >= hi)
+                    to = from - 1;
+                return;
             }
-            tError += tDeltaYTimes2;
-        }
-        // draw start line. We can alternatively use drawLineOverlap(aXStart, aYStart, aXEnd, aYEnd, LINE_OVERLAP_NONE, aColor) here.
-        drawLineOverlap(aXStart, aYStart, aXEnd, aYEnd, LINE_OVERLAP_NONE, aColor);
-        // draw aThickness number of lines
-        tError = tDeltaYTimes2 - tDeltaX;
-        for (i = aThickness; i > 1; i--) {
-            // change X (main direction here)
-            aXStart += tStepX;
-            aXEnd += tStepX;
-            tOverlap = LINE_OVERLAP_NONE;
-            if (tError >= 0) {
-                // change Y
-                aYStart += tStepY;
-                aYEnd += tStepY;
-                tError -= tDeltaXTimes2;
-                /*
-                 * Change minor direction reverse to line (main) direction
-                 * because of choosing the right (counter)clockwise draw vector
-                 * Use LINE_OVERLAP_MAJOR to fill all pixel
-                 *
-                 * EXAMPLE:
-                 * 1,2 = Pixel of first 2 lines
-                 * 3 = Pixel of third line in normal line mode
-                 * - = Pixel which will additionally be drawn in LINE_OVERLAP_MAJOR mode
-                 *           33
-                 *       3333-22
-                 *   3333-222211
-                 * 33-22221111
-                 *  221111                     /\
-                 *  11                          Main direction of start of lines draw vector
-                 *  -> Line main direction
-                 *  <- Minor direction of counterclockwise of start of lines draw vector
-                 */
-                tOverlap = LINE_OVERLAP_MAJOR;
-            }
-            tError += tDeltaYTimes2;
-            drawLineOverlap(aXStart, aYStart, aXEnd, aYEnd, tOverlap, aColor);
-        }
-    } else {
-        // the other octant 2, 4, 6, 8 (between 45 and 90, 135 and 180, ... degree)
-        if (tSwap) {
-            tStepX = -tStepX;
-        } else {
-            tDrawStartAdjustCount = (aThickness - 1) - tDrawStartAdjustCount;
-            tStepY = -tStepY;
-        }
-        // adjust draw start point
-        tError = tDeltaXTimes2 - tDeltaY;
-        for (i = tDrawStartAdjustCount; i > 0; i--) {
-            aYStart -= tStepY;
-            aYEnd -= tStepY;
-            if (tError >= 0) {
-                aXStart -= tStepX;
-                aXEnd -= tStepX;
-                tError -= tDeltaYTimes2;
-            }
-            tError += tDeltaXTimes2;
-        }
-        //draw start line
-        drawLineOverlap(aXStart, aYStart, aXEnd, aYEnd, LINE_OVERLAP_NONE, aColor);
-        // draw aThickness number of lines
-        tError = tDeltaXTimes2 - tDeltaY;
-        for (i = aThickness; i > 1; i--) {
-            aYStart += tStepY;
-            aYEnd += tStepY;
-            tOverlap = LINE_OVERLAP_NONE;
-            if (tError >= 0) {
-                aXStart += tStepX;
-                aXEnd += tStepX;
-                tError -= tDeltaYTimes2;
-                tOverlap = LINE_OVERLAP_MAJOR;
-            }
-            tError += tDeltaXTimes2;
-            drawLineOverlap(aXStart, aYStart, aXEnd, aYEnd, tOverlap, aColor);
-        }
+            float p = x0 + (lo - b)/a, q = x0 + (hi - b)/a;
+            from = std::max (from, std::min (p, q));
+            to = std::min (to, std::max (p, q));
+        };
+        clip (ux, uy*ry, -0.5F, len + 0.5F);            // along the line
+        clip (-uy, ux*ry, -half, half);                 // across it
+
+        int last = std::min ((int) ceilf (to) - 1, FB_XRES - 1);
+        for (int x = std::max ((int) ceilf (from), 0); x <= last; x++)
+            plotfb (x, y, color);
     }
 }
-
-
-/* brezenham entry point, raw fb coords.
- */
-void Adafruit_RA8875::plotLineRaw (int16_t x0, int16_t y0, int16_t x1, int16_t y1,
-int16_t thick, fbpix_t color)
-{
-    drawThickLine (x0, y0, x1, y1, thick, LINE_THICKNESS_MIDDLE, color);
-}
-
-
-
-/*
- * end of thick brezenham
- * 
- *********************************************************************************************************/
-#endif // !_IS_IOS
 
 
 
