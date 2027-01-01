@@ -99,6 +99,31 @@
                                 <File Id="LicDash" Source="$(var.App)\licenses\dash-LICENSE.txt" />
                                 <RemoveFolder Id="RmLicenses" On="uninstall" />
                             </Component>
+                            <Directory Id="HamClockLicensesDir" Name="hamclock">
+                                <Component Id="HamClockLicenses" Guid="B7F1FFFF-7E69-4F28-92BA-E4A07F4308A8">
+                                    <RegistryValue Root="HKCU" Key="Software\Open HamClock\Installer" Name="HamClockLicenses" Type="integer" Value="1" KeyPath="yes" />
+                                    <File Id="HcLicReadme" Source="$(var.App)\licenses\hamclock\README.md" />
+                                    <File Id="HcLicAdafruitBME280" Source="$(var.App)\licenses\hamclock\Adafruit-BME280.txt" />
+                                    <File Id="HcLicAdafruitGFX" Source="$(var.App)\licenses\hamclock\Adafruit-GFX.txt" />
+                                    <File Id="HcLicAdafruitLTR329" Source="$(var.App)\licenses\hamclock\Adafruit-LTR329-MCP23X17.txt" />
+                                    <File Id="HcLicAdafruitRA8875" Source="$(var.App)\licenses\hamclock\Adafruit-RA8875.txt" />
+                                    <File Id="HcLicApache20" Source="$(var.App)\licenses\hamclock\Apache-2.0.txt" />
+                                    <File Id="HcLicCCBYSA30" Source="$(var.App)\licenses\hamclock\CC-BY-SA-3.0.txt" />
+                                    <File Id="HcLicCourierPrimeSans" Source="$(var.App)\licenses\hamclock\Courier-Prime-Sans.txt" />
+                                    <File Id="HcLicD3Celestial" Source="$(var.App)\licenses\hamclock\d3-celestial.txt" />
+                                    <File Id="HcLicGermano" Source="$(var.App)\licenses\hamclock\Germano.txt" />
+                                    <File Id="HcLicGPL20" Source="$(var.App)\licenses\hamclock\GPL-2.0.txt" />
+                                    <File Id="HcLicGPL30" Source="$(var.App)\licenses\hamclock\GPL-3.0.txt" />
+                                    <File Id="HcLicI2CDriver" Source="$(var.App)\licenses\hamclock\I2CDriver.txt" />
+                                    <File Id="HcLicPlan13" Source="$(var.App)\licenses\hamclock\Plan13.txt" />
+                                    <File Id="HcLicPnpoly" Source="$(var.App)\licenses\hamclock\pnpoly.txt" />
+                                    <File Id="HcLicQrcodegen" Source="$(var.App)\licenses\hamclock\qrcodegen.txt" />
+                                    <File Id="HcLicStbImageWrite" Source="$(var.App)\licenses\hamclock\stb_image_write.txt" />
+                                    <File Id="HcLicUtf8Decoder" Source="$(var.App)\licenses\hamclock\utf8-decoder.txt" />
+                                    <File Id="HcLicZlib" Source="$(var.App)\licenses\hamclock\zlib.txt" />
+                                    <RemoveFolder Id="RmHamClockLicenses" On="uninstall" />
+                                </Component>
+                            </Directory>
                         </Directory>
                     </Directory>
                 </Directory>
@@ -128,6 +153,7 @@
             <ComponentRef Id="Etc" />
             <ComponentRef Id="Engine" />
             <ComponentRef Id="Licenses" />
+            <ComponentRef Id="HamClockLicenses" />
             <ComponentRef Id="DesktopIcon" />
             <ComponentRef Id="Menu" />
         </Feature>
