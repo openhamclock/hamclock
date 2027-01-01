@@ -122,6 +122,7 @@ class SettingsPanelController(private val activity: MainActivity) {
         val btnGoToSettings = dialogView.findViewById<Button>(R.id.btn_go_to_settings)
         val btnOpenSetup = dialogView.findViewById<Button>(R.id.btn_open_setup)
         val btnExitApp = dialogView.findViewById<Button>(R.id.btn_exit_app)
+        val btnLicenses = dialogView.findViewById<Button>(R.id.btn_licenses)
         val llLanOffContainer = dialogView.findViewById<LinearLayout>(R.id.ll_lan_off_container)
         val llLanOnContainer = dialogView.findViewById<LinearLayout>(R.id.ll_lan_on_container)
         val btnTabLive = dialogView.findViewById<Button>(R.id.btn_tab_live)
@@ -159,7 +160,6 @@ class SettingsPanelController(private val activity: MainActivity) {
         val tvLocationSettingStatus = dialogView.findViewById<TextView>(R.id.tv_location_setting_status)
         val btnRefreshLocation = dialogView.findViewById<Button>(R.id.btn_refresh_location)
         val btnSettingsBack = dialogView.findViewById<Button>(R.id.btn_settings_back)
-        val btnLicenses = dialogView.findViewById<Button>(R.id.btn_licenses)
         val btnLicensesBack = dialogView.findViewById<Button>(R.id.btn_licenses_back)
 
         cbAutoUpdateRef = cbAutoUpdate
@@ -263,6 +263,7 @@ class SettingsPanelController(private val activity: MainActivity) {
                     btnGoToSettings.nextFocusRightId = R.id.btn_tab_live
                     btnOpenSetup.nextFocusRightId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_tab_adif
                     btnExitApp.nextFocusRightId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_tab_parks
+                    btnLicenses.nextFocusRightId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_tab_parks
 
                     btnTabAdif.nextFocusDownId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_tab_adif
                     btnTabParks.nextFocusDownId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_tab_parks
@@ -274,17 +275,18 @@ class SettingsPanelController(private val activity: MainActivity) {
                     btnGoToSettings.nextFocusRightId = R.id.btn_go_to_settings
                     btnOpenSetup.nextFocusRightId = R.id.btn_open_setup
                     btnExitApp.nextFocusRightId = R.id.btn_exit_app
+                    btnLicenses.nextFocusRightId = R.id.btn_licenses
                 }
             } else {
                 // Portrait
                 if (lanAccessEnabled) {
-                    btnExitApp.nextFocusDownId = R.id.btn_tab_live
+                    btnLicenses.nextFocusDownId = R.id.btn_tab_live
                     btnTabAdif.nextFocusDownId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_resume
                     btnTabParks.nextFocusDownId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_resume
                     btnResume.nextFocusUpId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_tab_adif
                 } else {
-                    btnExitApp.nextFocusDownId = R.id.btn_resume
-                    btnResume.nextFocusUpId = R.id.btn_exit_app
+                    btnLicenses.nextFocusDownId = R.id.btn_resume
+                    btnResume.nextFocusUpId = R.id.btn_licenses
                 }
             }
         }
@@ -486,13 +488,13 @@ class SettingsPanelController(private val activity: MainActivity) {
                 Page.MAIN -> {
                     updateEngineStatusAndPorts()
                     updateLanCardAndToggle()
-                    btnGoToSettings.post { btnGoToSettings.requestFocus() }
+                    if (fromLicenses) btnLicenses.post { btnLicenses.requestFocus() }
+                    else btnGoToSettings.post { btnGoToSettings.requestFocus() }
                 }
                 Page.SETTINGS -> {
                     updateMdnsHelpText()
                     setupPage2FocusNavigation()
-                    if (fromLicenses) btnLicenses.post { btnLicenses.requestFocus() }
-                    else etMdnsName.post { etMdnsName.requestFocus() }
+                    etMdnsName.post { etMdnsName.requestFocus() }
                 }
                 Page.LICENSES -> {
                     btnLicensesBack.post { btnLicensesBack.requestFocus() }
@@ -812,7 +814,7 @@ class SettingsPanelController(private val activity: MainActivity) {
 
         applyFocusZoom(btnLicensesBack)
         btnLicensesBack.setOnClickListener {
-            switchToPage(Page.SETTINGS)
+            switchToPage(Page.MAIN)
         }
 
         // Build AlertDialog
@@ -828,9 +830,7 @@ class SettingsPanelController(private val activity: MainActivity) {
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 if (event.action == KeyEvent.ACTION_UP) {
                     if (android.os.SystemClock.uptimeMillis() - dialogShownTime > 350L) {
-                        if (currentPage == Page.LICENSES) {
-                            switchToPage(Page.SETTINGS)
-                        } else if (currentPage == Page.SETTINGS) {
+                        if (currentPage == Page.LICENSES || currentPage == Page.SETTINGS) {
                             switchToPage(Page.MAIN)
                         } else if (currentPage == Page.MAIN) {
                             dlg.dismiss()

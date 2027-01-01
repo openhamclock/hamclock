@@ -96,7 +96,7 @@
             android:layout_marginEnd="8dp"
             android:layout_marginBottom="8dp"
             android:text="@string/resume_hamclock"
-            android:nextFocusUp="@+id/btn_exit_app"
+            android:nextFocusUp="@+id/btn_licenses"
             android:nextFocusDown="@+id/btn_toggle_lan"
             android:nextFocusRight="@+id/btn_tab_live" />
 
@@ -146,8 +146,20 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_marginEnd="8dp"
+            android:layout_marginBottom="8dp"
             android:text="@string/exit_hamclock"
             android:nextFocusUp="@+id/btn_open_setup"
+            android:nextFocusDown="@+id/btn_licenses"
+            android:nextFocusRight="@+id/btn_copy_local_url" />
+
+        <Button
+            android:id="@+id/btn_licenses"
+            style="@style/Settings.Button.Tab"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="@string/btn_licenses"
+            android:nextFocusUp="@+id/btn_exit_app"
             android:nextFocusDown="@+id/btn_resume"
             android:nextFocusRight="@+id/btn_copy_local_url" />
 

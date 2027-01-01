@@ -622,6 +622,12 @@ function FirstRunScreen(props: {state: AppState; metrics: TvMetrics; dispatch: R
             preferred={!!s?.lanAccess && !state.settingsOpen}
           />
           <FocusButton metrics={m} label="Exit HamClock" onPress={() => BackHandler.exitApp()} tone="danger" />
+        <FocusButton
+          metrics={m}
+          label="Licenses"
+          compact
+          onPress={() => dispatch({type: 'PANEL_PAGE', page: 'licenses'})}
+        />
         </TVFocusGuideView>
       </View>
 
@@ -864,6 +870,12 @@ function PanelMain(props: {
         <FocusButton metrics={m} label="Settings…" onPress={() => dispatch({type: 'PANEL_PAGE', page: 'settings'})} />
         <FocusButton metrics={m} label="Setup HamClock" onPress={openSetup} />
         <FocusButton metrics={m} label="Exit HamClock" onPress={() => BackHandler.exitApp()} tone="danger" />
+        <FocusButton
+          metrics={m}
+          label="Licenses"
+          compact
+          onPress={() => dispatch({type: 'PANEL_PAGE', page: 'licenses'})}
+        />
         {!!error && <Text style={[styles.fieldError, {fontSize: 22 * m.dp, marginTop: 12 * m.dp}]}>{error}</Text>}
       </View>
       <View style={[styles.panelSide, {marginLeft: 40 * m.dp}]}>
@@ -1134,17 +1146,12 @@ function PanelSettings(props: {
         </Text>
       </View>
 
-      <View style={[styles.stepRow, {marginTop: 20 * m.dp, columnGap: 16 * m.dp}]}>
+      <View style={[styles.stepRow, {marginTop: 20 * m.dp}]}>
         <FocusButton
           metrics={m}
           label="Back"
           onPress={() => dispatch({type: 'PANEL_PAGE', page: 'main'})}
           preferred={!fieldCtx?.lastEdited}
-        />
-        <FocusButton
-          metrics={m}
-          label="Licenses"
-          onPress={() => dispatch({type: 'PANEL_PAGE', page: 'licenses'})}
         />
       </View>
     </ScrollView>
@@ -1190,7 +1197,7 @@ function PanelLicenses(props: {metrics: TvMetrics; dispatch: React.Dispatch<AppE
         <FocusButton
           metrics={m}
           label="Back"
-          onPress={() => dispatch({type: 'PANEL_PAGE', page: 'settings'})}
+          onPress={() => dispatch({type: 'PANEL_PAGE', page: 'main'})}
           preferred
         />
       </View>
@@ -1407,8 +1414,8 @@ export const App = () => {
   }, [state.restartHold]);
 
   // Leaving the Settings page (Back button or remote Back) applies a saved backend change with
-  // one restart, so several edits on the page cost one restart. Viewing Licenses keeps this active.
-  const onSettingsPage = state.settingsOpen && (state.panelPage === 'settings' || state.panelPage === 'licenses');
+  // one restart, so several edits on the page cost one restart.
+  const onSettingsPage = state.settingsOpen && state.panelPage === 'settings';
   const wasOnSettingsPage = useRef(false);
   useEffect(() => {
     const was = wasOnSettingsPage.current;
@@ -1550,8 +1557,7 @@ export const App = () => {
     const nav = webNavRef.current;
     if (editCancelRef.current) editCancelRef.current(); // Back while typing: cancel the edit only
     else if (showUpdateRef.current) updateLater(); // Back on the update notice: Later
-    else if (st.settingsOpen && st.panelPage === 'licenses') dispatch({type: 'PANEL_PAGE', page: 'settings'});
-    else if (st.settingsOpen && st.panelPage === 'settings') dispatch({type: 'PANEL_PAGE', page: 'main'});
+    else if (st.settingsOpen && (st.panelPage === 'settings' || st.panelPage === 'licenses')) dispatch({type: 'PANEL_PAGE', page: 'main'});
     else if (!st.settingsOpen && nav.url && !isLivePage(nav.url)) {
       debugLog(`[HCWEB] back from ${nav.url}`);
       if (nav.canGoBack) webRef.current?.goBack();
