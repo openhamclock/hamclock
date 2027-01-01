@@ -2,15 +2,38 @@
 
 HamClock is under the [MIT License](../LICENSE). It includes the following software, fonts and data.
 
+## The iOS app has no GPL code
+
+The iPhone and iPad app contains **no GPL or LGPL code, and no code from Stack Overflow** (CC BY-SA), because those terms
+don't suit the App Store. Where the other platforms use such code, the iOS app has its own:
+
+| Other platforms | iOS app |
+|---|---|
+| wsServer (GPL) | `ios/HamClock/Engine/hc_ios_ws.cpp` |
+| Thick lines from Arduino-BlueDisplay (GPL) | `ios/HamClock/Engine/hc_ios_line.cpp` |
+| Mouse and touch search from evtest (GPL) | left out, it is for the Linux framebuffer |
+| HSV conversion from Stack Overflow | `ios/HamClock/Engine/hc_ios_color.cpp` |
+| Bit count from Stack Overflow | the compiler's own, in `ESPHamClock/HamClock.h` |
+| X11 clipboard from Stack Overflow | left out, it is for X11 |
+| Moon picture from Lick Observatory | NASA's, `ios/HamClock/Engine/hc_ios_moon.cpp` |
+
+`ESPHamClock/ontheair.cpp` links to Stack Overflow only to explain a hash, which is Dan Bernstein's djb2.
+The app's own list is `ios/HamClock/Licenses.txt`, shown on its Licenses page. Keep it and this list up to date together.
+
+## Everything HamClock includes
+
+Rows marked "not iOS" are not in the iOS app.
+
 | What | License | Where |
 |---|---|---|
 | HamClock | [MIT](../LICENSE), [with a note](../ESPHamClock/LICENSE) about backend services | everything not listed below |
 | Antenna patterns, David Strickland KR8X | MIT, the same terms, Copyright (c) 2026 | `ESPHamClock/antenna*` |
-| wsServer, Davidson Francis | [GPL 3.0 or later](GPL-3.0.txt) | `ESPHamClock/wsServer` |
-| Base64 in wsServer, Jouni Malinen, Copyright (c) 2005-2011 | BSD | `ESPHamClock/wsServer/src/base64.cpp` |
-| UTF-8 decoder in wsServer | [MIT](utf8-decoder.txt) | `ESPHamClock/wsServer/src/utf8.cpp` |
-| Thick lines from Arduino-BlueDisplay, Armin Joachimsmeyer | [GPL 3.0 or later](GPL-3.0.txt) | `ESPHamClock/ArduinoLib/Adafruit_RA8875.cpp` |
-| Arduino Time library, Michael Margolis | LGPL 2.1 or later | `ESPHamClock/ArduinoLib/Time.cpp`, `ESPHamClock/ArduinoLib/TimeLib.h`, `ESPHamClock/ArduinoLib/DateStrings.cpp` |
+| wsServer, Davidson Francis (not iOS) | [GPL 3.0 or later](GPL-3.0.txt) | `ESPHamClock/wsServer` |
+| Base64 in wsServer, Jouni Malinen, Copyright (c) 2005-2011 (not iOS) | BSD | `ESPHamClock/wsServer/src/base64.cpp` |
+| UTF-8 decoder in wsServer (not iOS) | [MIT](utf8-decoder.txt) | `ESPHamClock/wsServer/src/utf8.cpp` |
+| Thick lines from Arduino-BlueDisplay, Armin Joachimsmeyer (not iOS) | [GPL 3.0 or later](GPL-3.0.txt) | `ESPHamClock/ArduinoLib/Adafruit_RA8875.cpp` |
+| Mouse and touch search, based on evtest, Vojtech Pavlik, Copyright (c) 1999-2000 (not iOS) | GPL 2.0 or later | `ESPHamClock/ArduinoLib/Adafruit_RA8875.cpp` |
+| Arduino Time library, Michael Margolis (not iOS) | LGPL 2.1 or later | `ESPHamClock/ArduinoLib/Time.cpp`, `ESPHamClock/ArduinoLib/TimeLib.h`, `ESPHamClock/ArduinoLib/DateStrings.cpp` |
 | Adafruit BME280 driver | [BSD 3-Clause](Adafruit-BME280.txt) | `ESPHamClock/ArduinoLib/Adafruit_BME280.*` |
 | Adafruit LTR329 and MCP23X17 drivers | [BSD 3-Clause](Adafruit-LTR329-MCP23X17.txt) | `ESPHamClock/ArduinoLib/Adafruit_LTR329*`, `ESPHamClock/ArduinoLib/Adafruit_MCP23X17.*` |
 | Adafruit RA8875 interface | [BSD 3-Clause](Adafruit-RA8875.txt) | `ESPHamClock/ArduinoLib/Adafruit_RA8875.*` |
@@ -25,14 +48,21 @@ HamClock is under the [MIT License](../LICENSE). It includes the following softw
 | Point in polygon test, Wm. Randolph Franklin | [MIT-style](pnpoly.txt) | `ESPHamClock/zones.cpp` |
 | stb_image_write, Sean Barrett | [MIT](stb_image_write.txt) | `ESPHamClock/stb_image_write.h` |
 | zlib | [zlib](zlib.txt) | `ESPHamClock/zlib-hc` |
-| HSV conversion, [Leszek Szary on Stack Overflow](https://stackoverflow.com/questions/3018313) | CC BY-SA | `ESPHamClock/color.cpp` |
+| Nearest point search, inspired by [Rosetta Code](https://rosettacode.org/wiki/K-d_tree) | GNU Free Documentation License (not the GPL) | `ESPHamClock/kd3tree.cpp` |
+| HSV conversion (not iOS), [Leszek Szary on Stack Overflow](https://stackoverflow.com/questions/3018313) | CC BY-SA | `ESPHamClock/color.cpp` |
+| Bit count (not iOS), [Stack Overflow](https://stackoverflow.com/questions/109023) and Stanford Bit Twiddling Hacks | CC BY-SA, and public domain | `ESPHamClock/HamClock.h` |
+| X11 clipboard (not iOS), [Stack Overflow](https://stackoverflow.com/questions/27378318) | CC BY-SA | `ESPHamClock/ArduinoLib/Adafruit_RA8875.cpp` |
+| Moon picture on iOS, NASA/GSFC/Arizona State University, from the [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) | [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/) | `ios/HamClock/Engine/hc_ios_moon.cpp` |
+| Moon picture elsewhere (not iOS), Lick Observatory, by way of XEphem | terms unclear, see below | `ESPHamClock/moon_imgs.cpp` |
 | Time zone borders, Natural Earth | public domain | `ESPHamClock/natzones_data.cpp` |
 
 **Programs built with the GPL code above must follow the GPL as a whole when given to others**, although the rest of
-HamClock is MIT.
+HamClock is MIT. That does not apply to the iOS app, which has none of it.
 
-Origin not known: the Moon pictures (`ESPHamClock/moon_imgs.cpp`).
+The Lick Observatory [asks for written permission](https://publications.ucolick.org/photo/permissions.html) to use its
+photographs, and we know of none for this one. The NASA picture could replace it on the other platforms too.
 
 The Windows installer adds the licenses of the programs it brings along, see [windows/licenses](../windows/licenses/README.txt).
 
-When adding code, fonts or data from elsewhere, add a line here and its license text.
+When adding code, fonts or data from elsewhere, add a line here and its license text. If it is GPL, LGPL or from
+Stack Overflow, leave it out of the iOS app.
