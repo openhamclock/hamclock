@@ -44,9 +44,7 @@ targetTemplates:
           - "zlib-hc/*.cpp"
       - path: HamClock/Engine
         includes:
-          - hc_ios_color.cpp
           - hc_ios_entry.cpp
-          - hc_ios_nearest.cpp
           - hc_ios_stubs.cpp
           - hc_ios_ws.cpp          # not wsServer, which is GPL
           - PrivacyInfo.xcprivacy

@@ -119,6 +119,9 @@ NASA/GSFC/Arizona State University, from Lunar Reconnaissance Orbiter data, CGI 
 https://svs.gsfc.nasa.gov/4720
 Drawn by HamClock from NASA's map. NASA does not endorse this app.
 
+TIME ZONE BORDERS
+Natural Earth (public domain).
+
 ADAFRUIT DRIVERS
 For the BME280:
 Copyright (c) 2015, Limor Fried & Kevin Townsend for Adafruit Industries

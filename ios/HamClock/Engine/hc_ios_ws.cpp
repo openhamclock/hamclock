@@ -430,6 +430,8 @@ int ws_socket (struct ws_events *evs, uint16_t port, int, uint32_t timeout_ms)
                || listen (fd, 50) < 0
                || !startThread (serverThread, new Server {*evs, fd, port, timeout_ms})) {
         printf ("LIVE: port %d: %s\n", port, strerror (errno));
+        if (fd >= 0)
+            close (fd);
         exitFailure();
     }
     return (0);

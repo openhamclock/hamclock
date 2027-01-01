@@ -471,7 +471,7 @@ static void initWiFi (bool verbose)
         tftMsg (verbose, 0, "Public IP: %s", remote_addr);
         ip = WiFi.subnetMask();
         tftMsg (verbose, 0, "Mask: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
-#if !defined(_IS_IOS)           // apps can't look these up
+#if !defined(NO_NET_ROUTE_INFO) // apps can't look these up
         ip = WiFi.gatewayIP();
         tftMsg (verbose, 0, "GW: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
         ip = WiFi.dnsIP();

@@ -7,7 +7,7 @@
 
 static struct tm utc (time_t t)
 {
-    struct tm tm;
+    struct tm tm = {};
     gmtime_r (&t, &tm);
     return (tm);
 }

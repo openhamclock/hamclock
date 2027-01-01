@@ -150,6 +150,9 @@
   #ifndef NO_HAMCLOCK_CONTROLS
     #define NO_HAMCLOCK_CONTROLS
   #endif
+  #ifndef NO_HW_IO
+    #define NO_HW_IO
+  #endif
   #ifndef NO_NTP
     #define NO_NTP
   #endif
@@ -172,6 +175,9 @@
   #ifndef NO_SYSTEM_CONTROLS
     #define NO_SYSTEM_CONTROLS
   #endif
+  #ifndef NO_HW_IO
+    #define NO_HW_IO
+  #endif
   #ifndef DEFAULT_NTP_OS
     #define DEFAULT_NTP_OS
   #endif
@@ -190,9 +196,6 @@
   #ifndef NO_SYSTEM_CONTROLS
     #define NO_SYSTEM_CONTROLS
   #endif
-  #ifndef USE_HC_REPLACEMENTS
-    #define USE_HC_REPLACEMENTS // our own colors and nearest point search, in place of CC BY-SA and GNU FDL code.
-  #endif                        // also needs hc_ios_color.cpp and hc_ios_nearest.cpp from ios/HamClock/Engine in the build
   #ifndef NO_EXIT
     #define NO_EXIT             // iOS apps don't
   #endif
@@ -204,6 +207,15 @@
   #endif
   #ifndef NO_HW_IO
     #define NO_HW_IO            // apps can't open serial or I2C devices
+  #endif
+  #ifndef NO_NET_ROUTE_INFO
+    #define NO_NET_ROUTE_INFO   // apps can't look up gateway or DNS servers
+  #endif
+  #ifndef TOUCH_ONLY_UI
+    #define TOUCH_ONLY_UI       // no mouse right-click hint
+  #endif
+  #ifndef DEFAULT_BIG_DIALOGS
+    #define DEFAULT_BIG_DIALOGS // always a touch screen, often a small one
   #endif
   #ifndef NO_MAIN
     #define NO_MAIN

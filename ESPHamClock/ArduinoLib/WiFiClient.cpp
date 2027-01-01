@@ -66,6 +66,10 @@ static int lookupFamily (const char *host, int family, struct sockaddr_storage *
     hints.ai_family = family;
     int err = ::getaddrinfo (host, NULL, &hints, &aip);
     if (!err) {
+        if (aip->ai_addrlen > sizeof(*sa)) {
+            freeaddrinfo (aip);
+            return (EAI_FAMILY);
+        }
         memset (sa, 0, sizeof(*sa));
         memcpy (sa, aip->ai_addr, aip->ai_addrlen);
         freeaddrinfo (aip);
