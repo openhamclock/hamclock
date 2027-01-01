@@ -1195,7 +1195,7 @@ function PanelSettings(props: {
 }
 
 const LICENSE_NOTICES = [
-  'HamClock — MIT License\nCopyright (c) 2026 Dave Koberstein, (c) 2020-2025 Elwood Charles Downey\nhttps://github.com/openhamclock/hamclock',
+  'HamClock — MIT License\nCopyright (c) 2026 OHB Team and contributors, (c) 2020-2025 Elwood Charles Downey\nhttps://github.com/openhamclock/hamclock',
   'Third-party software, fonts and data in HamClock:',
   '• Antenna patterns (David Strickland KR8X) — MIT License\n' +
     '• wsServer (Davidson Francis) — GPL 3.0 or later\n' +
