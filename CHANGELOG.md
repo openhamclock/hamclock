@@ -1,7 +1,7 @@
 # HamClock Release Notes
 
 ## Unreleased
-- add native Windows app (x64/ARM installer & Microsoft Store MSIX; COM-port GPS, WSJT-X, tray menu for logs/ADIF/POTA/antennas)
+- add native Windows app (MSI installer & Microsoft Store MSIX; COM-port GPS, WSJT-X, tray menu for logs/ADIF/POTA/antennas)
 - add Linux packages (`.deb` and `.rpm`, amd64 and arm64) and signed apt and dnf repositories
 - add iOS/iPadOS app with Apple Watch companion (satellite passes, space weather & complication, HF bands, On The Air, Live Spots)
 - add Pebble watch app (6 screens, reorderable cards, pass cycling) and PebbleOS complication plugin (Space Weather, Next Pass)
@@ -25,13 +25,16 @@
   - fix main loop throttle, drop explicit `-t` CPU flags on Android/Docker, and retry stale Aurora data sooner
   - draw solid spot paths with longer chords and send full live web frame when an update is too wide
 - show `Yes` for `ADIF?` and `I2C file?` in Setup so a tap can turn them off; fit the city name bar to the name length
+- replace GPL/CC BY-SA/GNU FDL code across platforms (WebSocket server, line drawing, color, nearest-point search, NASA Moon image) and ship `licenses/` in packages
+- enable `NO_HW_IO` on non-hardware platforms; detect Linux User-Agent at runtime and pass `DEFAULT_NTP_OS=1` through OTA
+- add macOS WiFi RSSI via CoreWLAN; ask for missing call sign first in Setup and improve tap tolerance and call sign digit hits
 - fixes:
-  - Android: inset settings button oval to prevent clipping
+  - Android: inset settings button oval to prevent clipping; avoid killing process on activity recreation/config changes
   - black patch left on the map where the info box was
   - `dxpeds` zero-initialization and `freeDXPeds` / `checkActiveDXPeds` memory bugs
   - `plotfb` clipping so off-screen text cannot wrap
   - NCDXF Spc Wx menu selection and Linux WiFi dBm reading
-  - `-O2` UB in `doReboot()` / `doExit()` and `wsServer` connection table double-setup
+  - `-O2` UB in `doReboot()` / `doExit()`, `wsServer` connection table double-setup, and `ws_socket`/DNS/UDP/`Time.cpp`/`crackArgs`/restart-global bugs
 - remove deprecated `dashboard.html`
 
 ## v4.34.0
