@@ -33,12 +33,12 @@ RUN addgroup -g $HC_GID hamclock && \
     make clean && \
     \
     if [ -n "$HC_SIZE" ]; then \
-        make -j 4 hamclock-web-${HC_SIZE} CPPFLAGS="-MMD -MP -DDEFAULT_NTP_OS" && \
+        make -j 4 hamclock-web-${HC_SIZE} DEFAULT_NTP_OS=1 && \
         cp hamclock-web-${HC_SIZE} ../bin/hamclock && \
         make clean; \
     else \
         for size in 800x480 1600x960 2400x1440 3200x1920; do \
-            make -j 4 hamclock-web-$size CPPFLAGS="-MMD -MP -DDEFAULT_NTP_OS" && \
+            make -j 4 hamclock-web-$size DEFAULT_NTP_OS=1 && \
             cp hamclock-web-$size ../bin && \
             make clean; \
         done; \
