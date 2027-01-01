@@ -12,6 +12,7 @@ being developed by the [Open Hamclock Standards](https://github.com/openhamclock
 See [doc](./doc/) for all the information and documentation related to installing, using, and developing HamClock.
 
 The HamClock Client was originally created by Clear Sky Institute, and made available under an [MIT License](./LICENSE).
+It includes other software with licenses of its own, see [licenses](./licenses/README.md).
 This repository was started with the source code for Clear Sky Institute's HamClock v4.22, the final version they created.
 
 An archive of historical HamClock Client releases up to 4.22 is available at <https://github.com/openhamclock/hamclock-client-archive>.
