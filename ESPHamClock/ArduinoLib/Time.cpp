@@ -7,7 +7,7 @@
 
 static struct tm utc (time_t t)
 {
-    struct tm tm;
+    struct tm tm = {};
     gmtime_r (&t, &tm);
     return (tm);
 }
@@ -34,7 +34,7 @@ void breakTime (time_t t, tmElements_t &te)
 
 time_t makeTime (const tmElements_t &te)
 {
-    struct tm tm;
+    struct tm tm = {};
     memset (&tm, 0, sizeof(tm));
     tm.tm_sec = te.Second;
     tm.tm_min = te.Minute;

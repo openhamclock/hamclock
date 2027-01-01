@@ -208,6 +208,15 @@
   #ifndef NO_HW_IO
     #define NO_HW_IO            // apps can't open serial or I2C devices
   #endif
+  #ifndef NO_NET_ROUTE_INFO
+    #define NO_NET_ROUTE_INFO   // apps can't look up gateway or DNS servers
+  #endif
+  #ifndef TOUCH_ONLY_UI
+    #define TOUCH_ONLY_UI       // no mouse right-click hint
+  #endif
+  #ifndef DEFAULT_BIG_DIALOGS
+    #define DEFAULT_BIG_DIALOGS // always a touch screen, often a small one
+  #endif
   #ifndef NO_MAIN
     #define NO_MAIN
   #endif

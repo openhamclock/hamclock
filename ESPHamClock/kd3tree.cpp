@@ -169,7 +169,8 @@ int main(int ac, char *av[])
 {
     int i;
     KD3Node testNode;
-    KD3Node *root, *found, *million;
+    KD3Node *root, *million;
+    const KD3Node *found;
     float best_dist;
     int visited;
  

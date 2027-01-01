@@ -325,7 +325,7 @@ static const char *lbl_styles[LBL_N] = {
 #undef X
 
 // tooltip usage
-#if defined(_IS_IOS)
+#if defined(TOUCH_ONLY_UI)
 static const char tt_reminder[] = "Tap a label, or press and hold, to show a tooltip for most fields";
 #else
 static const char tt_reminder[] = "Tap a label, press-and-hold or right-click to show a tooltip for most fields";
@@ -4983,8 +4983,8 @@ static void initSetup()
     // on only if Setup stored BIGDIALOGS_ON, so a stray value left in this slot can not turn it on
     uint8_t big_dialogs;
     if (!NVReadUInt8 (NV_BIGDIALOGS, &big_dialogs)) {
-        #if defined(_IS_IOS)
-            big_dialogs = BIGDIALOGS_ON;        // always a touch screen, often a small one
+        #if defined(DEFAULT_BIG_DIALOGS)
+            big_dialogs = BIGDIALOGS_ON;
         #else
             big_dialogs = 0;
         #endif
