@@ -4,7 +4,11 @@ HamClock is under the [MIT License](../LICENSE). This folder covers the software
 `ESPHamClock/`, which the platforms share.
 
 What a platform adds of its own belongs with that platform: see [windows/licenses](../windows/licenses/README.txt), and
-[linux/build.sh](../linux/build.sh) for libgpiod. `android/`, `pebble/`, `vega/` and `wasm/` have not been checked yet.
+[linux/build.sh](../linux/build.sh) for libgpiod. Non-`ESPHamClock/` platforms:
+- `android/`: AndroidX (`core-ktx`, `appcompat`, `webkit`) and Material Components (Apache 2.0), plus Google Play In-App Updates (`play:app-update`).
+- `pebble/`: no runtime third-party dependencies in `pebble/package.json`.
+- `vega/`: React / React Native (MIT), plus Amazon Kepler / WebView SDK packages (`@amazon-devices/*`).
+- `wasm/`: builds from `ESPHamClock/` with no additional vendored libraries (Emscripten runtime is MIT/NCSA).
 
 ## What HamClock includes
 
@@ -32,8 +36,6 @@ Rows marked "not iOS" are not in the iOS app.
 | Point in polygon test, Wm. Randolph Franklin | [MIT-style](pnpoly.txt) | `ESPHamClock/zones.cpp` |
 | stb_image_write, Sean Barrett | [MIT](stb_image_write.txt) | `ESPHamClock/stb_image_write.h` |
 | zlib | [zlib](zlib.txt) | `ESPHamClock/zlib-hc` |
-| Nearest point search (not iOS), inspired by [Rosetta Code](https://rosettacode.org/wiki/K-d_tree) | [GNU FDL 1.3](GFDL-1.3.txt) | `ESPHamClock/kd3tree.cpp` |
-| HSV conversion (not iOS), [Leszek Szary on Stack Overflow](https://stackoverflow.com/questions/3018313) | [CC BY-SA 4.0](CC-BY-SA-4.0.txt) | `ESPHamClock/color.cpp` |
 | X11 clipboard (not iOS), [x11user on Stack Overflow](https://stackoverflow.com/a/44992938) | [CC BY-SA 3.0](CC-BY-SA-3.0.txt) | `ESPHamClock/ArduinoLib/Adafruit_RA8875.cpp` |
 | Moon picture, NASA/GSFC/Arizona State University, from the [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) | [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/) | `ESPHamClock/moon_imgs.cpp` |
 | Time zone borders, Natural Earth | public domain | `ESPHamClock/natzones_data.cpp` |
@@ -50,9 +52,7 @@ terms don't suit the App Store. Where the other platforms use such code, the iOS
 |---|---|
 | wsServer (GPL) | `ios/HamClock/Engine/hc_ios_ws.cpp` |
 | Mouse and touch search from evtest (GPL) | left out, it is for the Linux framebuffer |
-| HSV conversion from Stack Overflow | `ios/HamClock/Engine/hc_ios_color.cpp` |
 | X11 clipboard from Stack Overflow | left out, it is for X11 |
-| Nearest point search from Rosetta Code (GNU FDL) | `ios/HamClock/Engine/hc_ios_nearest.cpp` |
 
 `ESPHamClock/ontheair.cpp` links to Stack Overflow only to explain a hash, which is Dan Bernstein's djb2.
 The app's own list is `ios/HamClock/Licenses.txt`, shown on its Licenses page. Keep it and this list up to date together.

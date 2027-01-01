@@ -17,6 +17,8 @@ RUN apk update && \
 # Install Hamclock
 COPY ESPHamClock/ ESPHamClock/
 COPY hamclock-contrib/ hamclock-contrib/
+COPY LICENSE ./
+COPY licenses/ licenses/
 COPY docker/run.sh ./
 COPY docker/backend_host ./
 RUN addgroup -g $HC_GID hamclock && \

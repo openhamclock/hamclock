@@ -58,6 +58,8 @@ install -Dm644 $src/hamclock.png -t "$ROOT"/usr/share/pixmaps
 install -Dm644 $src/hamclock.1 -t "$ROOT"/usr/share/man/man1
 gzip -9n "$ROOT"/usr/share/man/man1/hamclock.1
 install -Dm644 ../LICENSE "$ROOT"/usr/share/doc/hamclock/copyright
+install -d "$ROOT"/usr/share/doc/hamclock/licenses
+install -m644 ../licenses/* "$ROOT"/usr/share/doc/hamclock/licenses/
 cat >> "$ROOT"/usr/share/doc/hamclock/copyright <<END
 
 The programs include libgpiod, under the GNU LGPL 2.1 or later: https://libgpiod.readthedocs.io
@@ -94,7 +96,7 @@ Name: hamclock
 Version: $version
 Release: 1
 Summary: $summary
-License: MIT AND LGPL-2.1-or-later
+License: MIT AND LGPL-2.1-or-later AND GPL-2.0-or-later AND GPL-3.0-or-later
 URL: https://github.com/openhamclock/hamclock
 Requires: curl
 Recommends: xdg-utils

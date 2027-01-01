@@ -118,6 +118,10 @@ for f in README.txt licenses/README.txt licenses/LGPL-3.txt licenses/msys2-runti
         s/\r*\$/\r/" $f > $APP/$f
 done
 sed 's/\r*$/\r/' ../LICENSE > $APP/licenses/HamClock-LICENSE.txt
+mkdir -p $APP/licenses/hamclock
+for f in ../licenses/*; do
+    sed 's/\r*$/\r/' "$f" > "$APP/licenses/hamclock/$(basename "$f")"
+done
 sed 's/\r*$/\r/' /usr/share/licenses/gcc-libs/COPYING3 > $APP/licenses/GPL-3.txt
 sed 's/\r*$/\r/' /usr/share/licenses/gcc-libs/RUNTIME.LIBRARY.EXCEPTION > $APP/licenses/GCC-runtime-exception.txt
 sed 's/\r*$/\r/' /usr/share/licenses/dash/COPYING > $APP/licenses/dash-LICENSE.txt
