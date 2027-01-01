@@ -31,7 +31,7 @@ except ImportError:
 APP = 'HamClock Launcher (Universal/WebAssembly)'
 REPO = 'https://github.com/openhamclock/hamclock'
 README = REPO + '/blob/main/wasm/README.md'      # the browser build's guide
-LICENSES = REPO + '/tree/main/licenses'
+LICENSES = REPO + '/blob/main/licenses/README.md'
 LATEST_RELEASE = REPO + '/releases/latest'        # has the user guide as a PDF of its own
 SIZES = ['800x480', '1600x960', '2400x1440', '3200x1920']
 BACKENDS = [                                # (setting, label, host:port)

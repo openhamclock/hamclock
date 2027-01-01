@@ -1218,7 +1218,7 @@ const LICENSE_NOTICES = [
     '• Moon picture — NASA/GSFC/Arizona State University (CGI Moon Kit)\n' +
     '• Time zone borders — Natural Earth (public domain)',
   'Vega platform libraries:\n• React / React Native — MIT License\n• Amazon Kepler / WebView SDK (@amazon-devices/*)',
-  'Full license texts:\nhttps://github.com/openhamclock/hamclock/tree/main/licenses',
+  'Full license texts:\nhttps://github.com/openhamclock/hamclock/blob/main/licenses/README.md',
 ];
 
 function PanelLicenses(props: {metrics: TvMetrics; dispatch: React.Dispatch<AppEvent>}) {
