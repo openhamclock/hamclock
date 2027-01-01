@@ -273,6 +273,45 @@ This license becomes null and void if any of the above conditions are not met.
 DISCLAIMER
 THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.
 
+GERMANO FONT
+https://fontlibrary.org/en/font/germano, here as bitmaps. The Apache License is at the end of this page.
+FONTLOG for the Germano font
+==========================
+This file provides detailed information on the Germano font.
+This information should be distributed along with the Germano font and any
+derivative works.
+
+Basic Font Information
+----------------------
+Germano is based on Open Sans Condensed by Steve Matheson, with adding of a
+BoldOblique Typeface, and changing to OpenType CFF. Germano is released under the Apache
+License v2.0 as shown below.
+
+Copyright (c) 2011-12 Google, (c) 2016 Cristiano Sobral.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+
+ChangeLog
+---------
+- 2016-03-09: Changes to OpenType CFF, and BoldOblique weight
+
+
+Contributors
+------------
+Steve Matheson (Google), and Cristiano Sobral (changing to OpenType CFF, and BoldOblique
+weight).
+
 I2CDRIVER
 https://github.com/jamesbowman/i2cdriver
 BSD 3-Clause License
@@ -345,7 +384,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-APACHE LICENSE, FOR ADAFRUIT_SENSOR.H
+APACHE LICENSE, FOR THE GERMANO FONT AND ADAFRUIT_SENSOR.H
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
