@@ -485,6 +485,13 @@ static void crackArgs (int ac, char *av[])
         bool cl_set = false;
         int max_lw = 0;
         // reset CLI-controlled globals for in-process restarts (Vega, iOS)
+        static const char *const default_backend_host = backend_host;
+        static const char *const default_software_host = software_host;
+        static const int default_backend_port = backend_port;
+        static std::string be_host_buf, sw_host_buf;
+        backend_host = default_backend_host;
+        software_host = default_software_host;
+        backend_port = default_backend_port;
         rm_eeprom = false;
         ignore_x11geom = false;
         version_https = false;
@@ -502,8 +509,7 @@ static void crackArgs (int ac, char *av[])
 // process build variables before processing command options that override them
     #if defined(_T)
         {
-            char *myt = strdup(TOSTRING(_T));
-            uint8_t to = atoi(myt);
+            uint8_t to = atoi(TOSTRING(_T));
             if (to < 1  || to > 65)
                 usage ("build error, T=timout, timeout must be [1,65] seconds");
             set_timeout_s(to);
@@ -512,13 +518,13 @@ static void crackArgs (int ac, char *av[])
 // Process B first since it modifies backend_host and software_host for backward compatibility to -b arg
     #if defined(_HC_BACKEND)
         {
-             char *myb = strdup(TOSTRING(_HC_BACKEND));
-             char *myb_colon = strchr (myb, ':');
-             if (myb_colon) {
-                *myb_colon = '\0';                  // put EOS after host
-                backend_host = myb;
-                software_host = myb;
-                backend_port = atoi(myb_colon+1);
+             be_host_buf = TOSTRING(_HC_BACKEND);
+             size_t colon = be_host_buf.find (':');
+             if (colon != std::string::npos) {
+                backend_port = atoi (be_host_buf.c_str() + colon + 1);
+                be_host_buf.resize (colon);
+                backend_host = be_host_buf.c_str();
+                software_host = be_host_buf.c_str();
                 if (backend_port < 1 || backend_port > 65535)
                    usage ("build error, B=host:port, port must be [1,65355]");
              } else {
@@ -528,8 +534,8 @@ static void crackArgs (int ac, char *av[])
     #endif
     #if defined(_HC_SOFTWARE)
         {
-            char *myb = strdup(TOSTRING(_HC_SOFTWARE));
-        software_host = myb;
+            sw_host_buf = TOSTRING(_HC_SOFTWARE);
+            software_host = sw_host_buf.c_str();
             version_https=true;
         }
     #endif
@@ -559,13 +565,13 @@ static void crackArgs (int ac, char *av[])
                 case 'b': {
                         if (ac < 2)
                             usage ("missing host:port for -b");
-                        char *myb = strdup(*++av);              // copy so we don't modify av[]
-                        char *myb_colon = strchr (myb, ':');
-                        if (myb_colon) {
-                            *myb_colon = '\0';                  // put EOS after host
-                            backend_host = myb;
-                            software_host = myb;
-                            backend_port = atoi(myb_colon+1);
+                        be_host_buf = *++av;
+                        size_t colon = be_host_buf.find (':');
+                        if (colon != std::string::npos) {
+                            backend_port = atoi (be_host_buf.c_str() + colon + 1);
+                            be_host_buf.resize (colon);
+                            backend_host = be_host_buf.c_str();
+                            software_host = be_host_buf.c_str();
                             if (backend_port < 1 || backend_port > 65535)
                                 usage ("-b port must be [1,65355]");
                         } else
@@ -641,7 +647,6 @@ static void crackArgs (int ac, char *av[])
                 case 'o':
                     diag_to_file = false;
                     break;
-                    break;
                 case 'p':
                     if (ac < 2)
                         usage ("missing file name for -p");
@@ -666,8 +671,8 @@ static void crackArgs (int ac, char *av[])
                case 'S': {
                         if (ac < 2)
                             usage ("missing software server for -S");
-                        char *mys = strdup(*++av);
-                        software_host = mys;
+                        sw_host_buf = *++av;
+                        software_host = sw_host_buf.c_str();
                         version_https=true;
                         ac--;
                     }
