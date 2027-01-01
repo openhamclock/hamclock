@@ -1,7 +1,7 @@
 # Licenses
 
 HamClock is under the [MIT License](../LICENSE). This folder covers the software, fonts and data of others in
-`ESPHamClock/`, which the platforms share, and the picture the iOS app uses instead of one of them.
+`ESPHamClock/`, which the platforms share.
 
 What a platform adds of its own belongs with that platform: see [windows/licenses](../windows/licenses/README.txt), and
 [linux/build.sh](../linux/build.sh) for libgpiod. `android/`, `pebble/`, `vega/` and `wasm/` have not been checked yet.
@@ -17,7 +17,6 @@ Rows marked "not iOS" are not in the iOS app.
 | wsServer, Davidson Francis (not iOS) | [GPL 3.0 or later](GPL-3.0.txt) | `ESPHamClock/wsServer` |
 | Base64 in wsServer, Jouni Malinen, Copyright (c) 2005-2011 (not iOS) | BSD | `ESPHamClock/wsServer/src/base64.cpp` |
 | UTF-8 decoder in wsServer (not iOS) | [MIT](utf8-decoder.txt) | `ESPHamClock/wsServer/src/utf8.cpp` |
-| Thick lines from Arduino-BlueDisplay, Armin Joachimsmeyer (not iOS) | [GPL 3.0 or later](GPL-3.0.txt) | `ESPHamClock/ArduinoLib/Adafruit_RA8875.cpp` |
 | Mouse and touch search, based on evtest, Vojtech Pavlik, Copyright (c) 1999-2000 (not iOS) | [GPL 2.0 or later](GPL-2.0.txt) | `ESPHamClock/ArduinoLib/Adafruit_RA8875.cpp` |
 | Adafruit BME280 driver | [BSD 3-Clause](Adafruit-BME280.txt) | `ESPHamClock/ArduinoLib/Adafruit_BME280.*` |
 | Adafruit LTR329 and MCP23X17 drivers | [BSD 3-Clause](Adafruit-LTR329-MCP23X17.txt) | `ESPHamClock/ArduinoLib/Adafruit_LTR329*`, `ESPHamClock/ArduinoLib/Adafruit_MCP23X17.*` |
@@ -35,17 +34,12 @@ Rows marked "not iOS" are not in the iOS app.
 | zlib | [zlib](zlib.txt) | `ESPHamClock/zlib-hc` |
 | Nearest point search (not iOS), inspired by [Rosetta Code](https://rosettacode.org/wiki/K-d_tree) | [GNU FDL 1.3](GFDL-1.3.txt) | `ESPHamClock/kd3tree.cpp` |
 | HSV conversion (not iOS), [Leszek Szary on Stack Overflow](https://stackoverflow.com/questions/3018313) | [CC BY-SA 4.0](CC-BY-SA-4.0.txt) | `ESPHamClock/color.cpp` |
-| Bit count (not iOS), [Stack Overflow](https://stackoverflow.com/questions/109023) and Stanford Bit Twiddling Hacks | [CC BY-SA 4.0](CC-BY-SA-4.0.txt), and public domain | `ESPHamClock/HamClock.h` |
 | X11 clipboard (not iOS), [x11user on Stack Overflow](https://stackoverflow.com/a/44992938) | [CC BY-SA 3.0](CC-BY-SA-3.0.txt) | `ESPHamClock/ArduinoLib/Adafruit_RA8875.cpp` |
-| Moon picture on iOS, NASA/GSFC/Arizona State University, from the [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) | [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/) | `ios/HamClock/Engine/hc_ios_moon.cpp` |
-| Moon picture elsewhere (not iOS), Lick Observatory, by way of XEphem | terms unclear, see below | `ESPHamClock/moon_imgs.cpp` |
+| Moon picture, NASA/GSFC/Arizona State University, from the [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720) | [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/) | `ESPHamClock/moon_imgs.cpp` |
 | Time zone borders, Natural Earth | public domain | `ESPHamClock/natzones_data.cpp` |
 
 **Programs built with the GPL code above must follow the GPL as a whole when given to others**, although the rest of
 HamClock is MIT. That does not apply to the iOS app, which has none of it.
-
-The Lick Observatory [asks for written permission](https://publications.ucolick.org/photo/permissions.html) to use its
-photographs, and we know of none for this one. The NASA picture could replace it on the other platforms too.
 
 ## The iOS app has no GPL code
 
@@ -55,13 +49,10 @@ terms don't suit the App Store. Where the other platforms use such code, the iOS
 | Other platforms | iOS app |
 |---|---|
 | wsServer (GPL) | `ios/HamClock/Engine/hc_ios_ws.cpp` |
-| Thick lines from Arduino-BlueDisplay (GPL) | `ios/HamClock/Engine/hc_ios_line.cpp` |
 | Mouse and touch search from evtest (GPL) | left out, it is for the Linux framebuffer |
 | HSV conversion from Stack Overflow | `ios/HamClock/Engine/hc_ios_color.cpp` |
-| Bit count from Stack Overflow | the compiler's own, in `ESPHamClock/HamClock.h` |
 | X11 clipboard from Stack Overflow | left out, it is for X11 |
 | Nearest point search from Rosetta Code (GNU FDL) | `ios/HamClock/Engine/hc_ios_nearest.cpp` |
-| Moon picture from Lick Observatory | NASA's, `ios/HamClock/Engine/hc_ios_moon.cpp` |
 
 `ESPHamClock/ontheair.cpp` links to Stack Overflow only to explain a hash, which is Dan Bernstein's djb2.
 The app's own list is `ios/HamClock/Licenses.txt`, shown on its Licenses page. Keep it and this list up to date together.
