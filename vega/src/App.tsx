@@ -803,8 +803,9 @@ function PanelMain(props: {
   metrics: TvMetrics;
   dispatch: React.Dispatch<AppEvent>;
   update: UpdateSettings;
+  onShowQr: (title: string, url: string) => void;
 }) {
-  const {state, metrics: m, dispatch, update} = props;
+  const {state, metrics: m, dispatch, update, onShowQr} = props;
   const s = state.status;
   const lan = s?.lanAccess ?? false;
   const [error, setError] = useState('');
@@ -823,7 +824,7 @@ function PanelMain(props: {
 
   return (
     <View style={styles.panelRow}>
-      <View style={{width: 440 * m.dp}}>
+      <View style={{width: 600 * m.dp}}>
         <Text style={[styles.panelTitle, {fontSize: 44 * m.dp}]}>HamClock</Text>
         <Text style={[styles.panelMeta, {fontSize: 24 * m.dp, marginTop: 8 * m.dp}]}>
           {s ? `Engine ${s.state}` : 'Engine unknown'}
@@ -864,28 +865,22 @@ function PanelMain(props: {
         <FocusButton metrics={m} label="Settings…" onPress={() => dispatch({type: 'PANEL_PAGE', page: 'settings'})} />
         <FocusButton metrics={m} label="Setup HamClock" onPress={openSetup} />
         <FocusButton metrics={m} label="Exit HamClock" onPress={() => BackHandler.exitApp()} tone="danger" />
-        <View style={[styles.stepRow, {columnGap: 10 * m.dp}]}>
+        <View style={[styles.stepRow, {columnGap: 12 * m.dp}]}>
           <FocusButton
             metrics={m}
             label="Privacy"
             compact
             fill
-            onPress={() => {
-              Linking.openURL('https://github.com/openhamclock/hamclock/blob/main/privacy-policy.md#fire-tv-vega-app').catch(
-                e => console.warn(`[HCAPP] privacy URL failed: ${String(e)}`),
-              );
-            }}
+            onPress={() =>
+              onShowQr('Privacy Policy', 'https://github.com/openhamclock/hamclock/blob/main/privacy-policy.md#fire-tv-vega-app')
+            }
           />
           <FocusButton
             metrics={m}
             label="Support"
             compact
             fill
-            onPress={() => {
-              Linking.openURL('https://github.com/openhamclock/hamclock/issues').catch(e =>
-                console.warn(`[HCAPP] support URL failed: ${String(e)}`),
-              );
-            }}
+            onPress={() => onShowQr('Support', 'https://github.com/openhamclock/hamclock/issues')}
           />
           <FocusButton
             metrics={m}
@@ -1231,12 +1226,47 @@ function PanelLicenses(props: {metrics: TvMetrics; dispatch: React.Dispatch<AppE
   );
 }
 
+function LinkQrModal(props: {title: string; url: string; metrics: TvMetrics; onClose: () => void}) {
+  const {title, url, metrics: m, onClose} = props;
+  const matrix = useQrMatrix(url);
+  const qrSize = 360 * m.dp;
+  const pad = Math.round(qrSize * 0.06);
+  return (
+    <View style={[styles.backdrop, styles.center]}>
+      <TVFocusGuideView
+        autoFocus
+        trapFocusUp
+        trapFocusDown
+        trapFocusLeft
+        trapFocusRight
+        style={[styles.statusCard, {width: 820 * m.dp, padding: 40 * m.dp, borderRadius: 24 * m.dp}]}>
+        <Text style={[styles.panelTitle, {fontSize: 40 * m.dp}]}>{title}</Text>
+        <Text style={[styles.panelMeta, styles.textCenter, {fontSize: 24 * m.dp, marginTop: 12 * m.dp}]}>
+          Scan with your phone or open this address:
+        </Text>
+        <View
+          style={[
+            styles.qrFrame,
+            {width: qrSize + 2 * pad, height: qrSize + 2 * pad, borderRadius: 20 * m.dp, marginTop: 24 * m.dp},
+          ]}>
+          {matrix.length > 0 && <QrCode matrix={matrix} size={qrSize} />}
+        </View>
+        <Text style={[styles.lanUrlAlt, styles.textCenter, {fontSize: 22 * m.dp, marginTop: 20 * m.dp}]}>{url}</Text>
+        <View style={{marginTop: 12 * m.dp}}>
+          <FocusButton metrics={m} label="Close" onPress={onClose} preferred />
+        </View>
+      </TVFocusGuideView>
+    </View>
+  );
+}
+
 function SettingsPanel(props: {
   state: AppState;
   settings: VegaSettings | null;
   metrics: TvMetrics;
   dispatch: React.Dispatch<AppEvent>;
   update: UpdateSettings;
+  onShowQr: (title: string, url: string) => void;
 }) {
   const {state, metrics: m} = props;
   const fieldCtx = useContext(FieldContext);
@@ -1251,7 +1281,7 @@ function SettingsPanel(props: {
         trapFocusRight
         style={[
           styles.panel,
-          {width: 1120 * m.dp, right: m.safeX, top: m.safeY, bottom: m.safeY, padding: 40 * m.dp, borderRadius: 24 * m.dp},
+          {width: 1360 * m.dp, right: m.safeX, top: m.safeY, bottom: m.safeY, padding: 40 * m.dp, borderRadius: 24 * m.dp},
         ]}>
         {state.panelPage === 'licenses' ? (
           <PanelLicenses metrics={m} dispatch={props.dispatch} />
@@ -1509,6 +1539,13 @@ export const App = () => {
   // every CHECK_INTERVAL_MS, ask the backend for the latest release; if it's newer than the
   // running HamClock, show UpdateNotice. "Later" snoozes that version for SNOOZE_MS (this run).
   const [updateNotice, setUpdateNotice] = useState<string | null>(null);
+  const [linkQr, setLinkQr] = useState<{title: string; url: string} | null>(null);
+  const linkQrRef = useRef(linkQr);
+  linkQrRef.current = linkQr;
+  const showQr = useCallback((title: string, url: string) => setLinkQr({title, url}), []);
+  useEffect(() => {
+    if (!state.settingsOpen) setLinkQr(null);
+  }, [state.settingsOpen]);
   const [canOpenStore, setCanOpenStore] = useState(false);
   const snoozeRef = useRef<{version: string; until: number} | null>(null);
   const checkOn = state.lifecycle === 'READY' && settings !== null && settings.updateCheck !== false;
@@ -1575,6 +1612,7 @@ export const App = () => {
     const st = stateRef.current;
     const nav = webNavRef.current;
     if (editCancelRef.current) editCancelRef.current(); // Back while typing: cancel the edit only
+    else if (linkQrRef.current) setLinkQr(null); // Back on the QR link modal: close it
     else if (showUpdateRef.current) updateLater(); // Back on the update notice: Later
     else if (st.settingsOpen && (st.panelPage === 'settings' || st.panelPage === 'licenses')) dispatch({type: 'PANEL_PAGE', page: 'main'});
     else if (!st.settingsOpen && nav.url && !isLivePage(nav.url)) {
@@ -1668,8 +1706,16 @@ export const App = () => {
       )}
       {firstRun && <FirstRunScreen state={state} metrics={metrics} dispatch={dispatch} />}
       {state.settingsOpen && (
-        <SettingsPanel state={state} settings={settings} metrics={metrics} dispatch={dispatch} update={updateSettings} />
+        <SettingsPanel
+          state={state}
+          settings={settings}
+          metrics={metrics}
+          dispatch={dispatch}
+          update={updateSettings}
+          onShowQr={showQr}
+        />
       )}
+      {linkQr && <LinkQrModal title={linkQr.title} url={linkQr.url} metrics={metrics} onClose={() => setLinkQr(null)} />}
       {showUpdate && updateNotice && (
         <UpdateNotice
           version={updateNotice}
