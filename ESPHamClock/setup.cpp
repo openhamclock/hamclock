@@ -4167,6 +4167,10 @@ static bool validateStringPrompts (bool show_errors)
     if (!show_errors)
         return (n_badsids == 0);
 
+    // without a call sign others can be bad too, eg, the cluster login, so ask for just the call first
+    if (n_badsids > 0 && badsids[0] == CALL_SPR)
+        n_badsids = 1;
+
     // indicate one bad field, if any
     if (n_badsids > 0) {
 
