@@ -1,9 +1,12 @@
 package org.openhamclock.hamclock
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
@@ -37,7 +40,8 @@ class SettingsPanelController(private val activity: MainActivity) {
 
     enum class Page {
         MAIN,
-        SETTINGS
+        SETTINGS,
+        LICENSES
     }
 
     enum class EndpointTab(
@@ -121,6 +125,9 @@ class SettingsPanelController(private val activity: MainActivity) {
         val btnGoToSettings = dialogView.findViewById<Button>(R.id.btn_go_to_settings)
         val btnOpenSetup = dialogView.findViewById<Button>(R.id.btn_open_setup)
         val btnExitApp = dialogView.findViewById<Button>(R.id.btn_exit_app)
+        val btnPrivacyPolicy = dialogView.findViewById<Button>(R.id.btn_privacy_policy)
+        val btnSupport = dialogView.findViewById<Button>(R.id.btn_support)
+        val btnLicenses = dialogView.findViewById<Button>(R.id.btn_licenses)
         val llLanOffContainer = dialogView.findViewById<LinearLayout>(R.id.ll_lan_off_container)
         val llLanOnContainer = dialogView.findViewById<LinearLayout>(R.id.ll_lan_on_container)
         val btnTabLive = dialogView.findViewById<Button>(R.id.btn_tab_live)
@@ -158,6 +165,14 @@ class SettingsPanelController(private val activity: MainActivity) {
         val tvLocationSettingStatus = dialogView.findViewById<TextView>(R.id.tv_location_setting_status)
         val btnRefreshLocation = dialogView.findViewById<Button>(R.id.btn_refresh_location)
         val btnSettingsBack = dialogView.findViewById<Button>(R.id.btn_settings_back)
+        val btnLicensesBack = dialogView.findViewById<Button>(R.id.btn_licenses_back)
+        val tvLicensesBody = dialogView.findViewById<TextView>(R.id.tv_licenses_body)
+        if (activity.isFireTvOrTv()) {
+            // Avoid Fire OS's broken browser chooser on D-pad devices.
+            tvLicensesBody.autoLinkMask = 0
+            tvLicensesBody.movementMethod = null
+            tvLicensesBody.text = activity.getString(R.string.licenses_body)
+        }
 
         cbAutoUpdateRef = cbAutoUpdate
         btnUpdateOnRef = btnUpdateOn
@@ -260,6 +275,7 @@ class SettingsPanelController(private val activity: MainActivity) {
                     btnGoToSettings.nextFocusRightId = R.id.btn_tab_live
                     btnOpenSetup.nextFocusRightId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_tab_adif
                     btnExitApp.nextFocusRightId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_tab_parks
+                    btnLicenses.nextFocusRightId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_tab_parks
 
                     btnTabAdif.nextFocusDownId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_tab_adif
                     btnTabParks.nextFocusDownId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_tab_parks
@@ -271,17 +287,22 @@ class SettingsPanelController(private val activity: MainActivity) {
                     btnGoToSettings.nextFocusRightId = R.id.btn_go_to_settings
                     btnOpenSetup.nextFocusRightId = R.id.btn_open_setup
                     btnExitApp.nextFocusRightId = R.id.btn_exit_app
+                    btnLicenses.nextFocusRightId = R.id.btn_licenses
                 }
             } else {
                 // Portrait
                 if (lanAccessEnabled) {
-                    btnExitApp.nextFocusDownId = R.id.btn_tab_live
+                    btnPrivacyPolicy.nextFocusDownId = R.id.btn_tab_live
+                    btnSupport.nextFocusDownId = R.id.btn_tab_live
+                    btnLicenses.nextFocusDownId = R.id.btn_tab_live
                     btnTabAdif.nextFocusDownId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_resume
                     btnTabParks.nextFocusDownId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_resume
                     btnResume.nextFocusUpId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_tab_adif
                 } else {
-                    btnExitApp.nextFocusDownId = R.id.btn_resume
-                    btnResume.nextFocusUpId = R.id.btn_exit_app
+                    btnPrivacyPolicy.nextFocusDownId = R.id.btn_resume
+                    btnSupport.nextFocusDownId = R.id.btn_resume
+                    btnLicenses.nextFocusDownId = R.id.btn_resume
+                    btnResume.nextFocusUpId = R.id.btn_privacy_policy
                 }
             }
         }
@@ -471,17 +492,29 @@ class SettingsPanelController(private val activity: MainActivity) {
                 if (checkBackendChangeAndRestart()) return
             }
 
+            val fromLicenses = currentPage == Page.LICENSES
             currentPage = targetPage
-            flipper.displayedChild = if (targetPage == Page.MAIN) 0 else 1
+            flipper.displayedChild = when (targetPage) {
+                Page.MAIN -> 0
+                Page.SETTINGS -> 1
+                Page.LICENSES -> 2
+            }
 
-            if (targetPage == Page.MAIN) {
-                updateEngineStatusAndPorts()
-                updateLanCardAndToggle()
-                btnGoToSettings.post { btnGoToSettings.requestFocus() }
-            } else {
-                updateMdnsHelpText()
-                setupPage2FocusNavigation()
-                etMdnsName.post { etMdnsName.requestFocus() }
+            when (targetPage) {
+                Page.MAIN -> {
+                    updateEngineStatusAndPorts()
+                    updateLanCardAndToggle()
+                    if (fromLicenses) btnLicenses.post { btnLicenses.requestFocus() }
+                    else btnGoToSettings.post { btnGoToSettings.requestFocus() }
+                }
+                Page.SETTINGS -> {
+                    updateMdnsHelpText()
+                    setupPage2FocusNavigation()
+                    etMdnsName.post { etMdnsName.requestFocus() }
+                }
+                Page.LICENSES -> {
+                    btnLicensesBack.post { btnLicensesBack.requestFocus() }
+                }
             }
         }
 
@@ -790,6 +823,58 @@ class SettingsPanelController(private val activity: MainActivity) {
             switchToPage(Page.MAIN)
         }
 
+        fun showLinkQrDialog(title: String, url: String) {
+            val qrView = activity.layoutInflater.inflate(R.layout.dialog_link_qr, null)
+            qrView.findViewById<TextView>(R.id.tv_link_qr_title).text = title
+            qrView.findViewById<TextView>(R.id.tv_link_qr_url).text = url
+            qrView.findViewById<ImageView>(R.id.iv_link_qr)
+                .setImageBitmap(HamClockNative.generateQRCodeBitmap(url, scale = 5, border = 2))
+            val btnClose = qrView.findViewById<Button>(R.id.btn_link_qr_close)
+            val qrDlg = AlertDialog.Builder(activity, R.style.Theme_HamClock_SettingsDialog)
+                .setView(qrView)
+                .create()
+            btnClose.setOnClickListener { qrDlg.dismiss() }
+            qrDlg.setOnShowListener { btnClose.post { btnClose.requestFocus() } }
+            qrDlg.show()
+            qrDlg.window?.let { w ->
+                w.setBackgroundDrawableResource(android.R.color.transparent)
+                val dm = activity.resources.displayMetrics
+                w.setLayout((minOf(420f, dm.widthPixels / dm.density * 0.85f) * dm.density).toInt(), WindowManager.LayoutParams.WRAP_CONTENT)
+            }
+        }
+
+        fun openExternalUrl(title: String, url: String) {
+            if (activity.isFireTvOrTv()) {
+                showLinkQrDialog(title, url)
+                return
+            }
+            try {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (e: ActivityNotFoundException) {
+                showLinkQrDialog(title, url)
+            }
+        }
+
+        applyFocusZoom(btnPrivacyPolicy)
+        btnPrivacyPolicy.setOnClickListener {
+            openExternalUrl(activity.getString(R.string.btn_privacy_policy), activity.getString(R.string.privacy_policy_url))
+        }
+
+        applyFocusZoom(btnSupport)
+        btnSupport.setOnClickListener {
+            openExternalUrl(activity.getString(R.string.btn_support), activity.getString(R.string.support_url))
+        }
+
+        applyFocusZoom(btnLicenses)
+        btnLicenses.setOnClickListener {
+            switchToPage(Page.LICENSES)
+        }
+
+        applyFocusZoom(btnLicensesBack)
+        btnLicensesBack.setOnClickListener {
+            switchToPage(Page.MAIN)
+        }
+
         // Build AlertDialog
         val builder = AlertDialog.Builder(activity, R.style.Theme_HamClock_SettingsDialog)
         builder.setView(dialogView)
@@ -803,7 +888,7 @@ class SettingsPanelController(private val activity: MainActivity) {
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 if (event.action == KeyEvent.ACTION_UP) {
                     if (android.os.SystemClock.uptimeMillis() - dialogShownTime > 350L) {
-                        if (currentPage == Page.SETTINGS) {
+                        if (currentPage == Page.LICENSES || currentPage == Page.SETTINGS) {
                             switchToPage(Page.MAIN)
                         } else if (currentPage == Page.MAIN) {
                             dlg.dismiss()

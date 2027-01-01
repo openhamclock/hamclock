@@ -31,6 +31,7 @@ except ImportError:
 APP = 'HamClock Launcher (Universal/WebAssembly)'
 REPO = 'https://github.com/openhamclock/hamclock'
 README = REPO + '/blob/main/wasm/README.md'      # the browser build's guide
+LICENSES = REPO + '/blob/main/licenses/README.md'
 LATEST_RELEASE = REPO + '/releases/latest'        # has the user guide as a PDF of its own
 SIZES = ['800x480', '1600x960', '2400x1440', '3200x1920']
 BACKENDS = [                                # (setting, label, host:port)
@@ -182,6 +183,7 @@ class Launcher:
         helpm = tk.Menu(bar, tearoff=False)
         helpm.add_command(label='User Guide', command=self.open_user_guide)
         helpm.add_command(label='README on GitHub', command=lambda: webbrowser.open(README))
+        helpm.add_command(label='Licenses', command=lambda: webbrowser.open(LICENSES))
         helpm.add_command(label='About ' + APP, command=self.about)
         bar.add_cascade(label='Help', menu=helpm, underline=0)
         self.root.config(menu=bar)

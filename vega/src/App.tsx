@@ -469,14 +469,20 @@ function FocusButton(props: {
   fill?: boolean;
   /** Slightly smaller padding/font for dense tab grids. */
   compact?: boolean;
+  /** Forwarded ref to the underlying TouchableOpacity (for nextFocusDown targets). */
+  buttonRef?: (instance: React.Component<unknown, unknown> | null) => void;
+  /** Override D-pad Down target. */
+  nextFocusDown?: React.Component<unknown, unknown> | null;
 }) {
-  const {label, onPress, metrics: m, preferred, tone = 'default', selected, onFocus, fill, compact} = props;
+  const {label, onPress, metrics: m, preferred, tone = 'default', selected, onFocus, fill, compact, buttonRef, nextFocusDown} = props;
   const [focused, setFocused] = useState(false);
   return (
     <TouchableOpacity
+      ref={buttonRef as never}
       role="button"
       accessibilityHint={`Activates ${label}`}
       hasTVPreferredFocus={preferred}
+      nextFocusDown={nextFocusDown as never}
       onFocus={() => {
         setFocused(true);
         onFocus?.();
@@ -803,8 +809,12 @@ function PanelMain(props: {
   metrics: TvMetrics;
   dispatch: React.Dispatch<AppEvent>;
   update: UpdateSettings;
+  onShowQr: (buttonLabel: string, title: string, url: string) => void;
 }) {
-  const {state, metrics: m, dispatch, update} = props;
+  const {state, metrics: m, dispatch, update, onShowQr} = props;
+  const fieldCtx = useContext(FieldContext);
+  const returnTarget = fieldCtx?.lastEdited;
+  const [privacyTarget, setPrivacyTarget] = useState<React.Component<unknown, unknown> | null>(null);
   const s = state.status;
   const lan = s?.lanAccess ?? false;
   const [error, setError] = useState('');
@@ -823,7 +833,7 @@ function PanelMain(props: {
 
   return (
     <View style={styles.panelRow}>
-      <View style={{width: 440 * m.dp}}>
+      <View style={{width: 600 * m.dp}}>
         <Text style={[styles.panelTitle, {fontSize: 44 * m.dp}]}>HamClock</Text>
         <Text style={[styles.panelMeta, {fontSize: 24 * m.dp, marginTop: 8 * m.dp}]}>
           {s ? `Engine ${s.state}` : 'Engine unknown'}
@@ -850,7 +860,7 @@ function PanelMain(props: {
             }
             dispatch({type: 'CLOSE_SETTINGS'});
           }}
-          preferred
+          preferred={returnTarget !== 'Privacy' && returnTarget !== 'Support'}
         />
         <FocusButton
           metrics={m}
@@ -863,7 +873,45 @@ function PanelMain(props: {
         />
         <FocusButton metrics={m} label="Settings…" onPress={() => dispatch({type: 'PANEL_PAGE', page: 'settings'})} />
         <FocusButton metrics={m} label="Setup HamClock" onPress={openSetup} />
-        <FocusButton metrics={m} label="Exit HamClock" onPress={() => BackHandler.exitApp()} tone="danger" />
+        <FocusButton
+          metrics={m}
+          label="Exit HamClock"
+          onPress={() => BackHandler.exitApp()}
+          tone="danger"
+          nextFocusDown={privacyTarget}
+        />
+        <View style={[styles.stepRow, {columnGap: 12 * m.dp}]}>
+          <FocusButton
+            metrics={m}
+            label="Privacy"
+            buttonRef={setPrivacyTarget}
+            preferred={returnTarget === 'Privacy'}
+            compact
+            fill
+            onPress={() =>
+              onShowQr(
+                'Privacy',
+                'Privacy Policy',
+                'https://github.com/openhamclock/hamclock/blob/main/privacy-policy.md#fire-tv-vega-app',
+              )
+            }
+          />
+          <FocusButton
+            metrics={m}
+            label="Support"
+            preferred={returnTarget === 'Support'}
+            compact
+            fill
+            onPress={() => onShowQr('Support', 'Support', 'https://github.com/openhamclock/hamclock/issues')}
+          />
+          <FocusButton
+            metrics={m}
+            label="Licenses"
+            compact
+            fill
+            onPress={() => dispatch({type: 'PANEL_PAGE', page: 'licenses'})}
+          />
+        </View>
         {!!error && <Text style={[styles.fieldError, {fontSize: 22 * m.dp, marginTop: 12 * m.dp}]}>{error}</Text>}
       </View>
       <View style={[styles.panelSide, {marginLeft: 40 * m.dp}]}>
@@ -1146,12 +1194,101 @@ function PanelSettings(props: {
   );
 }
 
+const LICENSE_NOTICES = [
+  'HamClock — MIT License\nCopyright (c) 2026 OHB Team and contributors, (c) 2020-2025 Elwood Charles Downey\nhttps://github.com/openhamclock/hamclock',
+  'Third-party software, fonts and data in HamClock:',
+  '• Antenna patterns (David Strickland KR8X) — MIT License\n' +
+    '• wsServer (Davidson Francis) — GPL 3.0 or later\n' +
+    '  - Base64 (Jouni Malinen) — BSD\n' +
+    '  - UTF-8 decoder — MIT License\n' +
+    '• Mouse/touch search, based on evtest (Vojtech Pavlik) — GPL 2.0 or later\n' +
+    '• Adafruit BME280, LTR329, MCP23X17, RA8875 drivers — BSD 3-Clause\n' +
+    '• Adafruit GFX font format — BSD 2-Clause\n' +
+    '• Adafruit Sensor (The Android Open Source Project) — Apache 2.0\n' +
+    '• I2CDriver (James Bowman) — BSD 3-Clause\n' +
+    '• Courier Prime Sans font — SIL OFL 1.1\n' +
+    '• Germano font (Google / Cristiano Sobral) — Apache 2.0\n' +
+    '• Plan 13 satellite orbits (Mark VandeWettering) — BSD 2-Clause\n' +
+    '• Star list from d3-celestial (Olaf Frohn) — BSD 3-Clause\n' +
+    '• QR Code generator (Project Nayuki) — MIT License\n' +
+    '• Point in polygon test (Wm. Randolph Franklin) — MIT-style\n' +
+    '• stb_image_write (Sean Barrett) — MIT License\n' +
+    '• zlib (Jean-loup Gailly & Mark Adler) — zlib License\n' +
+    '• X11 clipboard (x11user, Stack Overflow) — CC BY-SA 3.0\n' +
+    '• Moon picture — NASA/GSFC/Arizona State University (CGI Moon Kit)\n' +
+    '• Time zone borders — Natural Earth (public domain)',
+  'Vega platform libraries:\n• React / React Native — MIT License\n• Amazon Kepler / WebView SDK (@amazon-devices/*)',
+  'Full license texts:\nhttps://github.com/openhamclock/hamclock/blob/main/licenses/README.md',
+];
+
+function PanelLicenses(props: {metrics: TvMetrics; dispatch: React.Dispatch<AppEvent>}) {
+  const {metrics: m, dispatch} = props;
+  return (
+    <ScrollView
+      style={[styles.panelSide, {marginHorizontal: -12 * m.dp}]}
+      contentContainerStyle={{paddingHorizontal: 12 * m.dp, paddingBottom: 24 * m.dp}}
+      showsVerticalScrollIndicator={false}>
+      <Text style={[styles.panelTitle, {fontSize: 44 * m.dp}]}>Open Source Licenses</Text>
+      <View style={[styles.stepRow, {marginTop: 12 * m.dp}]}>
+        <FocusButton
+          metrics={m}
+          label="Back"
+          onPress={() => dispatch({type: 'PANEL_PAGE', page: 'main'})}
+          preferred
+        />
+      </View>
+      {LICENSE_NOTICES.map((text, i) => (
+        <Text
+          key={i}
+          style={[styles.panelMeta, {color: C.text, fontSize: 22 * m.dp, lineHeight: 32 * m.dp, marginTop: 18 * m.dp}]}>
+          {text}
+        </Text>
+      ))}
+    </ScrollView>
+  );
+}
+
+function LinkQrModal(props: {title: string; url: string; metrics: TvMetrics; onClose: () => void}) {
+  const {title, url, metrics: m, onClose} = props;
+  const matrix = useQrMatrix(url);
+  const qrSize = 360 * m.dp;
+  const pad = Math.round(qrSize * 0.06);
+  return (
+    <View style={[styles.backdrop, styles.center]}>
+      <TVFocusGuideView
+        autoFocus
+        trapFocusUp
+        trapFocusDown
+        trapFocusLeft
+        trapFocusRight
+        style={[styles.statusCard, {width: 820 * m.dp, padding: 40 * m.dp, borderRadius: 24 * m.dp}]}>
+        <Text style={[styles.panelTitle, {fontSize: 40 * m.dp}]}>{title}</Text>
+        <Text style={[styles.panelMeta, styles.textCenter, {fontSize: 24 * m.dp, marginTop: 12 * m.dp}]}>
+          Scan with your phone or open this address:
+        </Text>
+        <View
+          style={[
+            styles.qrFrame,
+            {width: qrSize + 2 * pad, height: qrSize + 2 * pad, borderRadius: 20 * m.dp, marginTop: 24 * m.dp},
+          ]}>
+          {matrix.length > 0 && <QrCode matrix={matrix} size={qrSize} />}
+        </View>
+        <Text style={[styles.lanUrlAlt, styles.textCenter, {fontSize: 22 * m.dp, marginTop: 20 * m.dp}]}>{url}</Text>
+        <View style={{marginTop: 12 * m.dp}}>
+          <FocusButton metrics={m} label="Close" onPress={onClose} preferred />
+        </View>
+      </TVFocusGuideView>
+    </View>
+  );
+}
+
 function SettingsPanel(props: {
   state: AppState;
   settings: VegaSettings | null;
   metrics: TvMetrics;
   dispatch: React.Dispatch<AppEvent>;
   update: UpdateSettings;
+  onShowQr: (buttonLabel: string, title: string, url: string) => void;
 }) {
   const {state, metrics: m} = props;
   const fieldCtx = useContext(FieldContext);
@@ -1166,9 +1303,15 @@ function SettingsPanel(props: {
         trapFocusRight
         style={[
           styles.panel,
-          {width: 1120 * m.dp, right: m.safeX, top: m.safeY, bottom: m.safeY, padding: 40 * m.dp, borderRadius: 24 * m.dp},
+          {width: 1360 * m.dp, right: m.safeX, top: m.safeY, bottom: m.safeY, padding: 40 * m.dp, borderRadius: 24 * m.dp},
         ]}>
-        {state.panelPage === 'settings' ? <PanelSettings {...props} /> : <PanelMain {...props} />}
+        {state.panelPage === 'licenses' ? (
+          <PanelLicenses metrics={m} dispatch={props.dispatch} />
+        ) : state.panelPage === 'settings' ? (
+          <PanelSettings {...props} />
+        ) : (
+          <PanelMain {...props} />
+        )}
       </TVFocusGuideView>
     </View>
   );
@@ -1418,6 +1561,20 @@ export const App = () => {
   // every CHECK_INTERVAL_MS, ask the backend for the latest release; if it's newer than the
   // running HamClock, show UpdateNotice. "Later" snoozes that version for SNOOZE_MS (this run).
   const [updateNotice, setUpdateNotice] = useState<string | null>(null);
+  const [linkQr, setLinkQr] = useState<{title: string; url: string} | null>(null);
+  const linkQrRef = useRef(linkQr);
+  linkQrRef.current = linkQr;
+  const showQr = useCallback((buttonLabel: string, title: string, url: string) => {
+    setLastEdited(buttonLabel);
+    setLinkQr({title, url});
+  }, []);
+  const closeQr = useCallback(() => {
+    setLinkQr(null);
+    setPanelGen(g => g + 1); // remount SettingsPanel's TVFocusGuideView so Vega focus isn't stuck on unmounted Close
+  }, []);
+  useEffect(() => {
+    if (!state.settingsOpen) setLinkQr(null);
+  }, [state.settingsOpen]);
   const [canOpenStore, setCanOpenStore] = useState(false);
   const snoozeRef = useRef<{version: string; until: number} | null>(null);
   const checkOn = state.lifecycle === 'READY' && settings !== null && settings.updateCheck !== false;
@@ -1484,14 +1641,15 @@ export const App = () => {
     const st = stateRef.current;
     const nav = webNavRef.current;
     if (editCancelRef.current) editCancelRef.current(); // Back while typing: cancel the edit only
+    else if (linkQrRef.current) closeQr(); // Back on the QR link modal: close it
     else if (showUpdateRef.current) updateLater(); // Back on the update notice: Later
-    else if (st.settingsOpen && st.panelPage === 'settings') dispatch({type: 'PANEL_PAGE', page: 'main'});
+    else if (st.settingsOpen && (st.panelPage === 'settings' || st.panelPage === 'licenses')) dispatch({type: 'PANEL_PAGE', page: 'main'});
     else if (!st.settingsOpen && nav.url && !isLivePage(nav.url)) {
       debugLog(`[HCWEB] back from ${nav.url}`);
       if (nav.canGoBack) webRef.current?.goBack();
       else dispatch({type: 'WEB_RELOAD'});
     } else toggleSettings();
-  }, [toggleSettings, updateLater]);
+  }, [toggleSettings, updateLater, closeQr]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
@@ -1577,8 +1735,16 @@ export const App = () => {
       )}
       {firstRun && <FirstRunScreen state={state} metrics={metrics} dispatch={dispatch} />}
       {state.settingsOpen && (
-        <SettingsPanel state={state} settings={settings} metrics={metrics} dispatch={dispatch} update={updateSettings} />
+        <SettingsPanel
+          state={state}
+          settings={settings}
+          metrics={metrics}
+          dispatch={dispatch}
+          update={updateSettings}
+          onShowQr={showQr}
+        />
       )}
+      {linkQr && <LinkQrModal title={linkQr.title} url={linkQr.url} metrics={metrics} onClose={closeQr} />}
       {showUpdate && updateNotice && (
         <UpdateNotice
           version={updateNotice}
