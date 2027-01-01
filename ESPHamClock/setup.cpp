@@ -2628,7 +2628,13 @@ static bool s2char (SCoord &s, char &kbchar)
                     char norm_char = kp->normal;
                     if (norm_char) {
                         // actually use shifted char if in top half
-                        if (s.y < KB_Y0+row*KB_CHAR_H+KB_CHAR_H/2)
+                        bool top_half = s.y < KB_Y0+row*KB_CHAR_H+KB_CHAR_H/2;
+                      #if defined(_IS_IOS)
+                        // keys are tiny on an iPhone and call signs have no shifted chars: use the whole key
+                        if (cur_focus[cur_page].sp == &string_pr[CALL_SPR])
+                            top_half = false;
+                      #endif
+                        if (top_half)
                             kbchar = kp->shifted;
                         else
                             kbchar = norm_char;
