@@ -484,7 +484,8 @@ static void crackArgs (int ac, char *av[])
         const char *new_appdir = NULL;
         bool cl_set = false;
         int max_lw = 0;
-        // reset CLI-controlled globals for in-process restarts (Vega, iOS)
+        // reset CLI-controlled globals for in-process restarts (Vega, iOS);
+        // -T, -x, -m, -a, and -s are intentionally left alone
         static const char *const default_backend_host = backend_host;
         static const char *const default_software_host = software_host;
         static const int default_backend_port = backend_port;

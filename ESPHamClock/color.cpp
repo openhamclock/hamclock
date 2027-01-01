@@ -33,7 +33,7 @@ void rgbtohsv (uint8_t *h, uint8_t *s, uint8_t *v, uint8_t r, uint8_t g, uint8_t
     float sixths = 0;                           // grays have no hue
     if (range > 0)
         sixths = hi == r ? (float)(g - b)/range : hi == g ? 2 + (float)(b - r)/range : 4 + (float)(r - g)/range;
-    *h = (uint8_t) (lroundf (sixths*256/6) & 0xFF); // mask avoids negative float-to-uint8_t UB
+    *h = (uint8_t) lroundf (sixths*256/6);      // negative wraps, as the wheel does
 }
 
 /* handy function to get h, s, v from RGB565

@@ -4476,6 +4476,11 @@ static void initSetup()
     }
     bool_pr[I2CON_BPR].state = (i2c_on != 0);
 
+#if defined(NO_HW_IO)
+    // their switches are hidden, so a saved "on" could not be turned off
+    bool_pr[NMEAON_BPR].state = bool_pr[NMEAFOLLOW_BPR].state = bool_pr[I2CON_BPR].state = false;
+#endif
+
 
     // init rigctld host, port and option
 

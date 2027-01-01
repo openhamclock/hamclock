@@ -129,34 +129,8 @@ void WiFiUDP::beginPacket (const char *host, int port)
         socklen_t me_len = sizeof(me);
         if (sockfd >= 0 && getsockname (sockfd, (struct sockaddr *)&me, &me_len) == 0
                                 && me.ss_family != sa.ss_family) {
-            int lport = me.ss_family == AF_INET ? ntohs (((struct sockaddr_in *)&me)->sin_port)
-                                                : ntohs (((struct sockaddr_in6 *)&me)->sin6_port);
             stop();
             sockfd = ::socket (sa.ss_family, SOCK_DGRAM, 0);
-            if (sockfd >= 0 && lport > 0) {
-                #ifdef SO_REUSEPORT
-                int one = 1;
-                (void) setsockopt (sockfd, SOL_SOCKET, SO_REUSEPORT, &one, sizeof(one));
-                #endif
-                struct sockaddr_storage bind_sa;
-                socklen_t bind_len;
-                memset (&bind_sa, 0, sizeof(bind_sa));
-                bind_sa.ss_family = sa.ss_family;
-                if (sa.ss_family == AF_INET6) {
-                    ((struct sockaddr_in6 *)&bind_sa)->sin6_port = htons (lport);
-                    ((struct sockaddr_in6 *)&bind_sa)->sin6_addr = in6addr_any;
-                    bind_len = sizeof(struct sockaddr_in6);
-                } else {
-                    ((struct sockaddr_in *)&bind_sa)->sin_port = htons (lport);
-                    ((struct sockaddr_in *)&bind_sa)->sin_addr.s_addr = htonl (INADDR_ANY);
-                    bind_len = sizeof(struct sockaddr_in);
-                }
-                if (bind (sockfd, (struct sockaddr *)&bind_sa, bind_len) < 0) {
-                    printf ("UDP: bind(%d): %s\n", lport, strerror(errno));
-                    stop();
-                    return;
-                }
-            }
         }
         if (sockfd < 0) {
             printf ("UDP: socket(%s,%d): %s\n", host, port, strerror(errno));

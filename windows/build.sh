@@ -120,6 +120,7 @@ done
 sed 's/\r*$/\r/' ../LICENSE > $APP/licenses/HamClock-LICENSE.txt
 mkdir -p $APP/licenses/hamclock
 for f in ../licenses/*; do
+    grep -qF "hamclock\\$(basename "$f")\"" installer.wxs || { echo "installer.wxs lacks $f"; exit 1; }
     sed 's/\r*$/\r/' "$f" > "$APP/licenses/hamclock/$(basename "$f")"
 done
 sed 's/\r*$/\r/' /usr/share/licenses/gcc-libs/COPYING3 > $APP/licenses/GPL-3.txt
