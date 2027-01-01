@@ -41,12 +41,14 @@ targetTemplates:
         includes:
           - "*.cpp"
           - "ArduinoLib/*.cpp"
-          - "wsServer/src/*.cpp"
           - "zlib-hc/*.cpp"
       - path: HamClock/Engine
         includes:
+          - hc_ios_color.cpp
           - hc_ios_entry.cpp
+          - hc_ios_nearest.cpp
           - hc_ios_stubs.cpp
+          - hc_ios_ws.cpp          # not wsServer, which is GPL
           - PrivacyInfo.xcprivacy
     settings:
       base:
@@ -64,7 +66,6 @@ targetTemplates:
           - $(SRCROOT)/../vega/hcengine/kepler/engine
           - $(SRCROOT)/../ESPHamClock
           - $(SRCROOT)/../ESPHamClock/ArduinoLib
-          - $(SRCROOT)/../ESPHamClock/wsServer/include
           - $(SRCROOT)/../ESPHamClock/zlib-hc
         # iOS forbids system(), fork(), popen(), exec*(): see hc_ios_prefix.h
         OTHER_CPLUSPLUSFLAGS:
@@ -106,9 +107,6 @@ targets:
           - hc_ios_mdns.cpp
           - hc_ios_sockets.cpp
           - "*.h"
-      # the Licenses page shows it after HamClock/Licenses.txt
-      - path: ../ESPHamClock/wsServer/LICENSE
-        buildPhase: resources
       - path: Watch/Shared/WatchSettings.swift
       - path: ../ESPHamClock/version.cpp
       # shared with the Vega app, see HamClock/Engine/HamClockEngine.cpp

@@ -1,5 +1,4 @@
-// Checks ArduinoLib's Time.cpp against the C library. From the repo root:
-//   g++ -std=c++17 -IESPHamClock/ArduinoLib ios/test/time_test.cpp ESPHamClock/ArduinoLib/Time.cpp -o /tmp/time_test && /tmp/time_test
+// Checks ArduinoLib's Time.cpp against the C library: make test-time in ESPHamClock.
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>

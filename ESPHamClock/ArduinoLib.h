@@ -190,6 +190,9 @@
   #ifndef NO_SYSTEM_CONTROLS
     #define NO_SYSTEM_CONTROLS
   #endif
+  #ifndef USE_HC_REPLACEMENTS
+    #define USE_HC_REPLACEMENTS // our own colors and nearest point search, in place of CC BY-SA and GNU FDL code.
+  #endif                        // also needs hc_ios_color.cpp and hc_ios_nearest.cpp from ios/HamClock/Engine in the build
   #ifndef NO_EXIT
     #define NO_EXIT             // iOS apps don't
   #endif

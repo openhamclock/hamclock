@@ -381,11 +381,16 @@ clean clobber:
 	rm -rf *.o *.d *.dSYM hamclock hamclock-*
 
 
-.PHONY: test test-eeprom
+.PHONY: test test-eeprom test-time
 
-test: test-eeprom
+test: test-eeprom test-time
 
 test-eeprom:
 	$(PYTHON) ../tests/test_eeprom.py
+
+test-time:
+	$(CXX) -std=c++17 -IArduinoLib ../tests/time_test.cpp ArduinoLib/Time.cpp -o time_test
+	./time_test
+	rm -f time_test
 
 -include $(OBJS:.o=.d)

@@ -79,8 +79,8 @@ jobs:
           ./passes_test
           swiftc -parse-as-library ios/Watch/Shared/WatchSettings.swift ios/Watch/Shared/SpaceWeather.swift ios/Watch/App/Spots.swift ios/test/watch_data_test.swift -o watch_data_test
           ./watch_data_test
-          clang++ -std=c++17 -IESPHamClock/ArduinoLib ios/test/time_test.cpp ESPHamClock/ArduinoLib/Time.cpp -o time_test
-          ./time_test
+          clang++ -std=c++17 -Iios/HamClock/Engine -IESPHamClock/ArduinoLib ios/HamClock/Engine/hc_ios_ws.cpp ios/test/ws_test.cpp -o ws_test
+          ./ws_test
 
       # before the long build, to fail early
       - name: Run the watch app in the simulator
