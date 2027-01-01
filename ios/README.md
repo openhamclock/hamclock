@@ -43,8 +43,7 @@ What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
 - The settings panel links to the privacy policy and support, and shows the licenses in `HamClock/Licenses.txt`:
   add to it when HamClock includes new third-party code.
 - No GPL code, whose terms the App Store's conflict with. `HamClock/Engine/hc_ios_ws.cpp` (WebSockets) replaces
-  `wsServer`, which the other platforms use. For the same reason `hc_ios_color.cpp` replaces the CC BY-SA part of
-  `color.cpp`, and `hc_ios_nearest.cpp` the GNU FDL part of `kd3tree.cpp` (`USE_HC_REPLACEMENTS`).
+  `wsServer`, which the other platforms use.
 - The log and settings are never sent to the backend: no Post diagnostics (`NO_POST_DIAGS`).
 - The screen stays on while the app is open. iOS pauses the app in the background.
 

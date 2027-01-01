@@ -150,6 +150,9 @@
   #ifndef NO_HAMCLOCK_CONTROLS
     #define NO_HAMCLOCK_CONTROLS
   #endif
+  #ifndef NO_HW_IO
+    #define NO_HW_IO
+  #endif
   #ifndef NO_NTP
     #define NO_NTP
   #endif
@@ -172,6 +175,9 @@
   #ifndef NO_SYSTEM_CONTROLS
     #define NO_SYSTEM_CONTROLS
   #endif
+  #ifndef NO_HW_IO
+    #define NO_HW_IO
+  #endif
   #ifndef DEFAULT_NTP_OS
     #define DEFAULT_NTP_OS
   #endif
@@ -190,9 +196,6 @@
   #ifndef NO_SYSTEM_CONTROLS
     #define NO_SYSTEM_CONTROLS
   #endif
-  #ifndef USE_HC_REPLACEMENTS
-    #define USE_HC_REPLACEMENTS // our own colors and nearest point search, in place of CC BY-SA and GNU FDL code.
-  #endif                        // also needs hc_ios_color.cpp and hc_ios_nearest.cpp from ios/HamClock/Engine in the build
   #ifndef NO_EXIT
     #define NO_EXIT             // iOS apps don't
   #endif

@@ -1,13 +1,15 @@
 /* kd tree specifically for fast nearest-neighbor of lat and long.
  *
- * inspired by https://rosettacode.org/wiki/K-d_tree
+ * Each node splits the points below it in two halves, by x, y or z in turn.
  *
  * usage: call mkKD3NodeTree() once then nearestKD3Node() for each lookup; see unit test for usage.
  *
  * to build and run a stand-alone main test:
- *    g++ -Wall -O2 -D_UNIT_TEST -o x.kd3tree kd3tree.cpp && ./x.kd3tree 
+ *    g++ -Wall -O2 -std=c++17 -D_UNIT_TEST -o x.kd3tree kd3tree.cpp && ./x.kd3tree 
  */
 
+
+#include <algorithm>            // before HamClock.h, which redefines byte
 
 /* use HamClock.h but if unit test then define here what we need from it
  */
@@ -59,77 +61,20 @@ typedef struct kd_node_t KD3Node;
 
 #if defined(_IS_UNIX)
 
-#if !defined(USE_HC_REPLACEMENTS) // ios/HamClock/Engine/hc_ios_nearest.cpp instead: the GNU FDL doesn't suit the App Store
-// handy
-static float sqr(float a) { return (a*a); }
-
-
-/* return distance metric between two nodes
+/* transform an array of KD3Node into a proper kd3tree in place.
+ * initial call with axis 0.
  */
-static float kd3dist (const KD3Node *a, const KD3Node *b)
+KD3Node *mkKD3NodeTree (KD3Node *points, int n, int axis)
 {
-    float d2 = sqr(a->s[0] - b->s[0]);
-    d2 += sqr(a->s[1] - b->s[1]);
-    d2 += sqr(a->s[2] - b->s[2]);
-    return (d2);
+    if (n <= 0)
+        return (NULL);
+    KD3Node *mid = points + n/2;
+    std::nth_element (points, mid, points + n,
+        [axis] (const KD3Node &a, const KD3Node &b) { return (a.s[axis] < b.s[axis]); });
+    mid->left = mkKD3NodeTree (points, mid - points, (axis+1)%3);
+    mid->right = mkKD3NodeTree (mid + 1, points + n - (mid+1), (axis+1)%3);
+    return (mid);
 }
-
-static void kd3swap(KD3Node *x, KD3Node *y)
-{
-    KD3Node tmp = *x;
-    *x = *y;
-    *y = tmp;
-}
-
-static KD3Node* find_median(KD3Node *start, KD3Node *end, int level)
-{
-    if (end <= start) return NULL;
-    if (end == start + 1)
-        return start;
-
-    KD3Node *p, *store, *md = start + (end - start) / 2;
-
-    float pivot;
-    while (1) {
-        pivot = md->s[level];
- 
-        kd3swap(md, end - 1);
-        for (store = p = start; p < end; p++) {
-            if (p->s[level] < pivot) {
-                if (p != store)
-                    kd3swap(p, store);
-                store++;
-            }
-        }
-        kd3swap(store, end - 1);
- 
-        /* median has duplicate values */
-        if (store->s[level] == md->s[level])
-            return md;
- 
-        if (store > md) end = store;
-        else          start = store;
-    }
-}
- 
-/* transform and array of KD3Node into a proper kd3tree in place.
- * initial call with level 0.
- */
-KD3Node *mkKD3NodeTree (KD3Node *t, int len, int level)
-{
-    KD3Node *n;
- 
-    if (!len) return NULL;
- 
-    if ((n = find_median(t, t + len, level))) {
-        level = (level + 1) % 3;
-        n->left  = mkKD3NodeTree(t, n - t, level);
-        n->right = mkKD3NodeTree(n + 1, t + len - (n + 1), level);
-    }
-    return n;
-}
-
-#endif // !USE_HC_REPLACEMENTS
 
 /* free the given kd3 array and its data.
  * N.B. a is NOT the root node, it is the array of all nodes (the logical root could be anywhere)
@@ -143,35 +88,30 @@ void freeKD3NodeTree (KD3Node *a, int n_a)
 }
 
  
-#if !defined(USE_HC_REPLACEMENTS) // ios/HamClock/Engine/hc_ios_nearest.cpp instead: the GNU FDL doesn't suit the App Store
-/* given a kd3tree created with mkKD3NodeTree, find the closest entry to nd.
- * initial call with level 0.
+/* given a kd3tree created with mkKD3NodeTree, find the closest entry to target.
+ * initial call with axis 0 and *best NULL. *best_dist is the square of the distance, as nearestKD3Dist2Miles() wants.
  */
-void nearestKD3Node (const KD3Node *root, const KD3Node *nd, int level, const KD3Node **best, float *best_dist,
+void nearestKD3Node (const KD3Node *node, const KD3Node *target, int axis, const KD3Node **best, float *best_dist,
     int *n_visited)
 {
-    float d, dx, dx2;
-    
-    if (!root) return;
-    d = kd3dist (root, nd);
-    dx = root->s[level] - nd->s[level];
-    dx2 = dx * dx;
- 
-    (*n_visited)++;
- 
-    if (!*best || d < *best_dist) {
-        *best_dist = d;
-        *best = root;
+    if (!node)
+        return;
+    ++*n_visited;
+
+    float dist = 0;
+    for (int i = 0; i < 3; i++)
+        dist += (target->s[i] - node->s[i]) * (target->s[i] - node->s[i]);
+    if (!*best || dist < *best_dist) {
+        *best = node;
+        *best_dist = dist;
     }
 
-    level = (level + 1) % 3;
- 
-    nearestKD3Node(dx > 0 ? root->left : root->right, nd, level, best, best_dist, n_visited);
-    if (dx2 >= *best_dist) return;
-    nearestKD3Node(dx > 0 ? root->right : root->left, nd, level, best, best_dist, n_visited);
+    // the target's own half first, the other only if it reaches closer than the best so far
+    float past = target->s[axis] - node->s[axis];
+    nearestKD3Node (past < 0 ? node->left : node->right, target, (axis+1)%3, best, best_dist, n_visited);
+    if (past*past < *best_dist)
+        nearestKD3Node (past < 0 ? node->right : node->left, target, (axis+1)%3, best, best_dist, n_visited);
 }
-
-#endif // !USE_HC_REPLACEMENTS
 
 /* handy convert ll.lat/lng to KD3Node
  */

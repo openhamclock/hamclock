@@ -284,10 +284,6 @@ static void showDefines(void)
         _PR_MAC(NO_HAMCLOCK_CONTROLS);
     #endif
 
-    #if defined(USE_HC_REPLACEMENTS)
-        _PR_MAC(USE_HC_REPLACEMENTS);
-    #endif
-
     #if defined(NO_EXIT)
         _PR_MAC(NO_EXIT);
     #endif
