@@ -19,7 +19,7 @@
 #endif
 
 // iOS and iPadOS (iPhone, iPad): HamClock runs on a thread inside the app, see ../ios/.
-// _IS_APPLE means macOS only: its IOKit, airport and SMC code is not available on iOS.
+// _IS_APPLE means macOS only: its IOKit, CoreWLAN and SMC code is not available on iOS.
 #if defined(__APPLE__)
   #include <TargetConditionals.h>
   #if TARGET_OS_IPHONE && !defined(_IS_IOS)
