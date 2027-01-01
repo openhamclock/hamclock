@@ -1,5 +1,5 @@
 /* stars.h -- naked-eye star catalog for HamClock sky dome display.
- * Derived from d3-celestial (Olaf Frohn, ISC License), originally from
+ * Derived from d3-celestial (Olaf Frohn, BSD 3-Clause License), originally from
  * Yale Bright Star Catalog 5th Ed. (Hoffleit & Warren 1995, public domain).
  *
  * 921 stars V <= 4.5 — matches InstantTrack's 940-star database.
