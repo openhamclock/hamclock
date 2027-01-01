@@ -469,14 +469,20 @@ function FocusButton(props: {
   fill?: boolean;
   /** Slightly smaller padding/font for dense tab grids. */
   compact?: boolean;
+  /** Forwarded ref to the underlying TouchableOpacity (for nextFocusDown targets). */
+  buttonRef?: (instance: React.Component<unknown, unknown> | null) => void;
+  /** Override D-pad Down target. */
+  nextFocusDown?: React.Component<unknown, unknown> | null;
 }) {
-  const {label, onPress, metrics: m, preferred, tone = 'default', selected, onFocus, fill, compact} = props;
+  const {label, onPress, metrics: m, preferred, tone = 'default', selected, onFocus, fill, compact, buttonRef, nextFocusDown} = props;
   const [focused, setFocused] = useState(false);
   return (
     <TouchableOpacity
+      ref={buttonRef as never}
       role="button"
       accessibilityHint={`Activates ${label}`}
       hasTVPreferredFocus={preferred}
+      nextFocusDown={nextFocusDown as never}
       onFocus={() => {
         setFocused(true);
         onFocus?.();
@@ -803,9 +809,12 @@ function PanelMain(props: {
   metrics: TvMetrics;
   dispatch: React.Dispatch<AppEvent>;
   update: UpdateSettings;
-  onShowQr: (title: string, url: string) => void;
+  onShowQr: (buttonLabel: string, title: string, url: string) => void;
 }) {
   const {state, metrics: m, dispatch, update, onShowQr} = props;
+  const fieldCtx = useContext(FieldContext);
+  const returnTarget = fieldCtx?.lastEdited;
+  const [privacyTarget, setPrivacyTarget] = useState<React.Component<unknown, unknown> | null>(null);
   const s = state.status;
   const lan = s?.lanAccess ?? false;
   const [error, setError] = useState('');
@@ -851,7 +860,7 @@ function PanelMain(props: {
             }
             dispatch({type: 'CLOSE_SETTINGS'});
           }}
-          preferred
+          preferred={returnTarget !== 'Privacy' && returnTarget !== 'Support'}
         />
         <FocusButton
           metrics={m}
@@ -864,23 +873,36 @@ function PanelMain(props: {
         />
         <FocusButton metrics={m} label="Settings…" onPress={() => dispatch({type: 'PANEL_PAGE', page: 'settings'})} />
         <FocusButton metrics={m} label="Setup HamClock" onPress={openSetup} />
-        <FocusButton metrics={m} label="Exit HamClock" onPress={() => BackHandler.exitApp()} tone="danger" />
+        <FocusButton
+          metrics={m}
+          label="Exit HamClock"
+          onPress={() => BackHandler.exitApp()}
+          tone="danger"
+          nextFocusDown={privacyTarget}
+        />
         <View style={[styles.stepRow, {columnGap: 12 * m.dp}]}>
           <FocusButton
             metrics={m}
             label="Privacy"
+            buttonRef={setPrivacyTarget}
+            preferred={returnTarget === 'Privacy'}
             compact
             fill
             onPress={() =>
-              onShowQr('Privacy Policy', 'https://github.com/openhamclock/hamclock/blob/main/privacy-policy.md#fire-tv-vega-app')
+              onShowQr(
+                'Privacy',
+                'Privacy Policy',
+                'https://github.com/openhamclock/hamclock/blob/main/privacy-policy.md#fire-tv-vega-app',
+              )
             }
           />
           <FocusButton
             metrics={m}
             label="Support"
+            preferred={returnTarget === 'Support'}
             compact
             fill
-            onPress={() => onShowQr('Support', 'https://github.com/openhamclock/hamclock/issues')}
+            onPress={() => onShowQr('Support', 'Support', 'https://github.com/openhamclock/hamclock/issues')}
           />
           <FocusButton
             metrics={m}
@@ -1266,7 +1288,7 @@ function SettingsPanel(props: {
   metrics: TvMetrics;
   dispatch: React.Dispatch<AppEvent>;
   update: UpdateSettings;
-  onShowQr: (title: string, url: string) => void;
+  onShowQr: (buttonLabel: string, title: string, url: string) => void;
 }) {
   const {state, metrics: m} = props;
   const fieldCtx = useContext(FieldContext);
@@ -1542,7 +1564,10 @@ export const App = () => {
   const [linkQr, setLinkQr] = useState<{title: string; url: string} | null>(null);
   const linkQrRef = useRef(linkQr);
   linkQrRef.current = linkQr;
-  const showQr = useCallback((title: string, url: string) => setLinkQr({title, url}), []);
+  const showQr = useCallback((buttonLabel: string, title: string, url: string) => {
+    setLastEdited(buttonLabel);
+    setLinkQr({title, url});
+  }, []);
   const closeQr = useCallback(() => {
     setLinkQr(null);
     setPanelGen(g => g + 1); // remount SettingsPanel's TVFocusGuideView so Vega focus isn't stuck on unmounted Close
