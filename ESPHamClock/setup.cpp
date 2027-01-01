@@ -33,6 +33,7 @@ static bool good_wpa;
 #endif
 #ifdef _SHOW_ALL
     #undef NO_UPGRADE
+    #undef NO_HW_IO
     #undef _WIFI_NEVER
     #undef _WIFI_ASK
     #define _WIFI_ALWAYS
@@ -1802,10 +1803,13 @@ static bool boolIsRelevant (BoolPrompt *bp)
     if (bp == &bool_pr[X11_FULLSCRN_BPR] && !has_x11)
         return (false);
 
-#if defined(_IS_IOS)
-    // an app can't open serial or I2C devices, nor upgrade itself
-    if (bp == &bool_pr[NMEAON_BPR] || bp == &bool_pr[I2CON_BPR]
-                    || bp == &bool_pr[AUTOUPA_BPR] || bp == &bool_pr[AUTOUPB_BPR])
+#if defined(NO_HW_IO)
+    if (bp == &bool_pr[NMEAON_BPR] || bp == &bool_pr[I2CON_BPR])
+        return (false);
+#endif
+
+#if defined(NO_UPGRADE)
+    if (bp == &bool_pr[AUTOUPA_BPR] || bp == &bool_pr[AUTOUPB_BPR])
         return (false);
 #endif
 
@@ -2627,14 +2631,9 @@ static bool s2char (SCoord &s, char &kbchar)
                     const OneKBKey *kp = &qwerty[row][col];
                     char norm_char = kp->normal;
                     if (norm_char) {
-                        // actually use shifted char if in top half
-                        bool top_half = s.y < KB_Y0+row*KB_CHAR_H+KB_CHAR_H/2;
-                      #if defined(_IS_IOS)
-                        // keys are tiny on an iPhone and call signs have no shifted chars: use the whole key
-                        if (cur_focus[cur_page].sp == &string_pr[CALL_SPR])
-                            top_half = false;
-                      #endif
-                        if (top_half)
+                        // actually use shifted char if in top half, except call signs have none
+                        if (s.y < KB_Y0+row*KB_CHAR_H+KB_CHAR_H/2
+                                        && cur_focus[cur_page].sp != &string_pr[CALL_SPR])
                             kbchar = kp->shifted;
                         else
                             kbchar = norm_char;

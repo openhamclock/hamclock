@@ -430,7 +430,7 @@ static void initWiFi (bool verbose)
     uint16_t ndots = 0;                                 // progress counter
     char mac[30];
     strcpy (mac, WiFi.macAddress().c_str());
-#if !defined(_IS_IOS)           // made up, but looks like tracking
+#if !defined(VIRTUAL_MAC)       // made up
     tftMsg (verbose, 0, "MAC addr: %s", mac);
 #endif
 
@@ -487,7 +487,7 @@ static void initWiFi (bool verbose)
             tftMsg (verbose, 0, "Channel: %d", WiFi.channel());
         }
 
-#if !defined(_IS_IOS)           // made up, but looks like tracking
+#if !defined(VIRTUAL_MAC)       // made up
         tftMsg (verbose, 0, "S/N: %u", ESP.getChipId());
 #endif
     }
