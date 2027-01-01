@@ -518,6 +518,7 @@ static void crackArgs (int ac, char *av[])
             version_https=true;
         }
     #endif
+        skip_skip = false;              // reset for in-process restarts (Vega, iOS)
         while (--ac && **++av == '-') {
             char *s = *av;
             while (*++s) {
