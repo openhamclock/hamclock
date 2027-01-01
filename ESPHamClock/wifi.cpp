@@ -471,10 +471,12 @@ static void initWiFi (bool verbose)
         tftMsg (verbose, 0, "Public IP: %s", remote_addr);
         ip = WiFi.subnetMask();
         tftMsg (verbose, 0, "Mask: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
+#if !defined(_IS_IOS)           // apps can't look these up
         ip = WiFi.gatewayIP();
         tftMsg (verbose, 0, "GW: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
         ip = WiFi.dnsIP();
         tftMsg (verbose, 0, "DNS: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
+#endif
         tftMsg (verbose, 0, "BE: %s:%d", backend_host, backend_port);
         if (strcmp(backend_host,software_host) != 0)
             tftMsg (verbose, 0, "SE: %s", software_host);
