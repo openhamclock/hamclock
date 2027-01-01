@@ -472,6 +472,14 @@ char live_html[] =  R"_raw_html_(
                 console.log ("setting timer for " + func.name + " in " + UPDATE_MS + " ms");
         }
 
+)_raw_html_"
+#if defined(_IS_IOS)
+"        // allow a finger to move 10 points on the screen, as iOS apps do: 5 app units are just 2.5 on an iPhone\n"
+"        function tapJitter() { return (10/app_scale); }\n"
+#else
+"        function tapJitter() { return (MOUSE_JITTER); }\n"
+#endif
+R"_raw_html_(
         // given any pointer event return coords with respect to canvas scaled to application.
         // returns undefined if scaling factor is not yet known.
         function getAppCoords (event) {
@@ -918,7 +926,7 @@ char live_html[] =  R"_raw_html_(
                 }
 
                 // ignore if pointer moved so moves don't end with a tap
-                if (Math.abs(m.x-pointerdown_x) > MOUSE_JITTER || Math.abs(m.y-pointerdown_y) > MOUSE_JITTER){
+                if (Math.abs(m.x-pointerdown_x) > tapJitter() || Math.abs(m.y-pointerdown_y) > tapJitter()){
                     if (event_verbose)
                         console.log ('cancel pointerup because pointer moved');
                     return;
@@ -959,7 +967,7 @@ char live_html[] =  R"_raw_html_(
                 // cancel long press if pointer moves beyond jitter
                 const m = getAppCoords (event);
                 if (longpress_timer !== null && m) {
-                    if (Math.abs(m.x-pointerdown_x) > MOUSE_JITTER || Math.abs(m.y-pointerdown_y) > MOUSE_JITTER)
+                    if (Math.abs(m.x-pointerdown_x) > tapJitter() || Math.abs(m.y-pointerdown_y) > tapJitter())
                         cancelLongPress();
                 }
 
