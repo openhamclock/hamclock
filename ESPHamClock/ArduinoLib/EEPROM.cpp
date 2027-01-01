@@ -52,7 +52,7 @@ void EEPROM::begin (int s)
         end();
         if (rm_eeprom) {
             if (unlink (filename) < 0)
-                (void) truncate (filename, 0);
+                (void) !truncate (filename, 0);
             rm_eeprom = false;  // only once!
         }
         if (data_array) {
