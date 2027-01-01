@@ -377,12 +377,13 @@ Runs [`ios.yml`](.github/workflows/ios.yml) (`phase: upload`, `allow_upload_fail
 1. Sets up Docker Buildx and QEMU.
 2. Logs in to Docker Hub using `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
 3. Runs `./docker/build-image.sh -m` to build and push multi-platform images (`linux/amd64`, `linux/arm64`) tagged as `komacke/hamclock:$TAG` (and `latest` for stable releases).
+4. A login, build, or push failure logs a warning and does not abort the release workflow.
 
 ### Job 7: `linux` and `linux-repo` *(Optional - enabled by default)*
 
 *Can be skipped by passing `-f build_linux=false` via CLI or unchecking the box in the GitHub web UI.*
 
-`linux` runs [`linux.yml`](.github/workflows/linux.yml) in parallel with `build`, making the `.deb` and `.rpm` packages on amd64 and arm64 runners; its tests run on PRs/`main` pushes and are skipped on releases. A failure aborts the workflow before the tag is created. After `release`, `linux-repo` updates the [apt and dnf repositories](#linux-package-repositories). See [`linux/README.md`](linux/README.md).
+`linux` runs [`linux.yml`](.github/workflows/linux.yml) in parallel with `build`, making the `.deb` and `.rpm` packages on amd64 and arm64 runners; its tests run on PRs/`main` pushes and are skipped on releases. A failure aborts the workflow before the tag is created. After `release`, `linux-repo` updates the [apt and dnf repositories](#linux-package-repositories) with `allow_failure: true` (a failure logs a warning and does not abort the release workflow). See [`linux/README.md`](linux/README.md).
 
 ---
 
