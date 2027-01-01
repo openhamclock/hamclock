@@ -1543,6 +1543,10 @@ export const App = () => {
   const linkQrRef = useRef(linkQr);
   linkQrRef.current = linkQr;
   const showQr = useCallback((title: string, url: string) => setLinkQr({title, url}), []);
+  const closeQr = useCallback(() => {
+    setLinkQr(null);
+    setPanelGen(g => g + 1); // remount SettingsPanel's TVFocusGuideView so Vega focus isn't stuck on unmounted Close
+  }, []);
   useEffect(() => {
     if (!state.settingsOpen) setLinkQr(null);
   }, [state.settingsOpen]);
@@ -1612,7 +1616,7 @@ export const App = () => {
     const st = stateRef.current;
     const nav = webNavRef.current;
     if (editCancelRef.current) editCancelRef.current(); // Back while typing: cancel the edit only
-    else if (linkQrRef.current) setLinkQr(null); // Back on the QR link modal: close it
+    else if (linkQrRef.current) closeQr(); // Back on the QR link modal: close it
     else if (showUpdateRef.current) updateLater(); // Back on the update notice: Later
     else if (st.settingsOpen && (st.panelPage === 'settings' || st.panelPage === 'licenses')) dispatch({type: 'PANEL_PAGE', page: 'main'});
     else if (!st.settingsOpen && nav.url && !isLivePage(nav.url)) {
@@ -1620,7 +1624,7 @@ export const App = () => {
       if (nav.canGoBack) webRef.current?.goBack();
       else dispatch({type: 'WEB_RELOAD'});
     } else toggleSettings();
-  }, [toggleSettings, updateLater]);
+  }, [toggleSettings, updateLater, closeQr]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       onBack();
@@ -1715,7 +1719,7 @@ export const App = () => {
           onShowQr={showQr}
         />
       )}
-      {linkQr && <LinkQrModal title={linkQr.title} url={linkQr.url} metrics={metrics} onClose={() => setLinkQr(null)} />}
+      {linkQr && <LinkQrModal title={linkQr.title} url={linkQr.url} metrics={metrics} onClose={closeQr} />}
       {showUpdate && updateNotice && (
         <UpdateNotice
           version={updateNotice}
