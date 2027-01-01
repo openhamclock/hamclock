@@ -89,7 +89,7 @@ static void bye (const char *fmt, ...)
     vprintf (fmt, ap);
     va_end (ap);
 
-    exit(1);
+    exitFailure();
 }
 
 /* zlib deflator used by stb_image_write.h, see there for usage.
@@ -341,6 +341,13 @@ static void updateExistingClient (ws_cli_conn_t *client)
         if (locs[n_regns].l > 0) {
             n_regns++;
         }
+    }
+
+    // the client always expects an image, so if nothing changed resend the first block
+    if (n_regns == 0) {
+        locs[0].x = locs[0].y = 0;
+        locs[0].l = 1;
+        n_regns = n_bloks = 1;
     }
 
     // browsers fail to decode a sprite image this wide, eg one 128000 pixels wide for a Big dialog,

@@ -1127,7 +1127,8 @@ static void runONTASpotMenu (const SBox &box, const DXSpot &s)
         {MENU_LABEL, false, 0, 2, line1,                       NULL},         // 1
         {MENU_LABEL, false, 0, 2, line2,                       NULL},         // 2
         {MENU_LABEL, false, 0, 2, line3,                       NULL},         // 3
-        {MENU_TEXT,  false, 0, 2, cm_mt.label,                 &cm_mt},       // 4
+        {MENU_LABEL, false, 0, 2, "This will be public",       NULL},         // 4
+        {MENU_TEXT,  false, 0, 2, cm_mt.label,                 &cm_mt},       // 5
     };
     #define ONTASPOTMENU_N NARRAY(mitems)
 

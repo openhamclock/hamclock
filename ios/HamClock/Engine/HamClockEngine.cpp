@@ -25,8 +25,8 @@
  * (hc_ios_engine.h). A new size is loaded between two runs, as in the Vega app; the old one stays in
  * memory, because some of its threads may still be ending.
  *
- * Shared with the Vega app (../../../vega/hcengine/kepler/engine): port choice, LAN filter, the
- * location lookup before the first Setup, and the checks on what the user types in Settings.
+ * Shared with the Vega app (../../../vega/hcengine/kepler/engine): port choice, LAN filter, and
+ * the checks on what the user types in Settings.
  */
 
 #include "HamClockEngine.h"
@@ -224,26 +224,32 @@ void *engineMain (void *)
 
         bool clear, located;
         double lat_lng[2];
-        std::string be;
         {
             std::lock_guard<std::mutex> lk (mu);
             clear = clear_cache;
             located = have_location;
             lat_lng[0] = location_lat;
             lat_lng[1] = location_lng;
-            be = backend;
             clear_cache = have_location = false;
         }
         if (clear)
             clearCache();
 
         if (const HcIosEngine *hc = hamclock) {
-            hc->prepare (data_dir, be, located ? lat_lng : nullptr);
-            setPorts (args);
-            ++generation;
-            state = HC_STATE_RUNNING;
+            bool ready = false;
+            try {
+                hc->prepare (data_dir, located ? lat_lng : nullptr);
+                ready = true;
+            } catch (const EngineStop &) {
+                // exitHook: the settings file can't be opened
+            }
+            if (ready) {
+                setPorts (args);
+                ++generation;
+                state = HC_STATE_RUNNING;
 
-            runOnce (args);
+                runOnce (args);
+            }
 
             live_port = rest_port = 0;
             state = HC_STATE_RESTARTING;

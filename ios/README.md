@@ -34,8 +34,14 @@ What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
   (`Engine/hc_ios_sockets.cpp`). They stop while the app is in the background. When the app returns and
   the server is gone, it restarts HamClock.
 - The device's location becomes HamClock's DE each time the app opens, if you allow it.
-- No self-upgrade and no reboot or shutdown menu items (App Store rules). HamClock's Restart and Exit work.
+- No self-upgrade and no reboot or shutdown menu items (App Store rules). HamClock's
+  Restart works; there is no Exit.
 - "Big dialogs?" in Setup starts as Yes.
+- For App Review: no holiday surprises (`santa.cpp`), no release notes behind the version number, no Setup
+  fields for serial, I2C or upgrades, and no location lookup by IP address unless Setup's "IP Geolocate?" is on.
+- Maps and call sign pages that other versions embed open in Safari.
+- The settings panel links to the privacy policy and support, and shows the licenses in `HamClock/Licenses.txt`:
+  add to it when HamClock includes new third-party code.
 - The log and settings are never sent to the backend: no Post diagnostics (`NO_POST_DIAGS`).
 - The screen stays on while the app is open. iOS pauses the app in the background.
 
@@ -91,7 +97,7 @@ another unique name in reverse-domain style, such as `com.yourcall.hamclock`: an
    ticked and set to that group. They need no app record of their own: the watch app ships inside the iPhone app.
 2. <https://appstoreconnect.apple.com> > **Apps** > **+** > **New App**. Platform **iOS**, name (must be
    unique on the App Store; the OpenHamClock app is `HamClock by OHB Team`, so use something like `HamClock by YourCall`; for
-   TestFlight the name is only shown to your testers), language, the bundle ID from step 1, and any SKU
+   TestFlight the name is only shown to your testers. Keep your copy on TestFlight: Apple rejects near-copies from the App Store), language, the bundle ID from step 1, and any SKU
    (e.g. `hamclock-ios`). Create.
 
 ### 4. Create an App Store Connect API key (lets GitHub sign and upload for you)

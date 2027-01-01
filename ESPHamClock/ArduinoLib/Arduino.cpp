@@ -157,6 +157,18 @@ uint16_t analogRead(int pin)
     return (0);     // not supported on Pi, consider https://www.adafruit.com/product/1083
 }
 
+/* give up after an error that could not be shown. inside an app this ends HamClock, not the app.
+ */
+void exitFailure (void)
+{
+        if (hamclock_exit_hook) {
+            hamclock_exit_hook();                       // does not return on the main thread
+            for (;;)
+                sleep (60);
+        }
+        exit (1);
+}
+
 static void mvLog (const char *from, const char *to)
 {
         std::string from_path = our_dir + from;
@@ -166,7 +178,7 @@ static void mvLog (const char *from, const char *to)
         if (rename (from_fn, to_fn) < 0 && errno != ENOENT) {
             // fails for a reason other than from does not exist
             fprintf (stderr, "rename(%s,%s): %s\n", from_fn, to_fn, strerror(errno));
-            exit(1);
+            exitFailure();
         }
 }
 
@@ -185,7 +197,7 @@ static void makeDiagFile()
         int logfd = open (new_log_fn, O_WRONLY|O_CREAT, 0664);
         if (logfd < 0 || ::dup2(logfd, 1) < 0 || ::dup2(logfd, 2) < 0) {
             fprintf (stderr, "%s: %s\n", new_log_fn, strerror(errno));
-            exit(1);
+            exitFailure();
         }
         (void) !fchown (logfd, getuid(), getgid());
 
@@ -258,7 +270,7 @@ static void mkAppDir(const char *user_dir)
         if (mkpath (path, 0775) < 0 && errno != EEXIST) {
             // EEXIST just means it already exists
             fprintf (stderr, "%s: %s\n", path, strerror(errno));
-            exit(1);
+            exitFailure();
         }
 }
 
@@ -270,7 +282,7 @@ static void setUsrDateTime (const char *iso8601)
         int yr, mo, dy, hr, mn, sc;
         if (sscanf (iso8601, "%d-%d-%dT%d:%d:%d", &yr, &mo, &dy, &hr, &mn, &sc) != 6) {
             fprintf (stderr, "-s format not recognized\n");
-            exit(1);
+            exitFailure();
         }
 
         struct tm tms;

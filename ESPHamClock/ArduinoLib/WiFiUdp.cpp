@@ -115,16 +115,30 @@ IPAddress WiFiUDP::remoteIP()
 
 void WiFiUDP::beginPacket (const char *host, int port)
 {
-        struct sockaddr_in sa;
+        struct sockaddr_storage sa;
+        socklen_t sa_len;
 
         /* lookup host address */
-        if (!resolveIPv4 (host, port, &sa)) {
+        if (!resolveHost (host, port, &sa, &sa_len)) {
             stop();
             return;
         }
 
+        /* start over if the socket is for the other family: begin() makes an IPv4 one */
+        struct sockaddr_storage me;
+        socklen_t me_len = sizeof(me);
+        if (sockfd >= 0 && getsockname (sockfd, (struct sockaddr *)&me, &me_len) == 0
+                                && me.ss_family != sa.ss_family) {
+            stop();
+            sockfd = ::socket (sa.ss_family, SOCK_DGRAM, 0);
+        }
+        if (sockfd < 0) {
+            printf ("UDP: socket(%s,%d): %s\n", host, port, strerror(errno));
+            return;
+        }
+
         /* connect */
-        if (connect (sockfd, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+        if (connect (sockfd, (struct sockaddr *)&sa, sa_len) < 0) {
             printf ("UDP: connect(%s,%d): %s\n", host, port, strerror(errno));
             stop();
         }

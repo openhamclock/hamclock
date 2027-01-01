@@ -128,6 +128,7 @@ char live_html[] =  R"_raw_html_(
         // config
         const UPDATE_MS = 100;          // update interval
         const MOUSE_JITTER = 5;         // allow this much mouse motion for a touch
+        const TOUCH_JITTER = 10;        // same for a finger, in CSS pixels
         const LONGPRESS_MS = 500;       // press and hold duration in ms to trigger tooltip
         const APP_W = 800;              // app coord system width
         const nonan_chars =             // supported non-alnum chars
@@ -470,6 +471,13 @@ char live_html[] =  R"_raw_html_(
             upd_tid = setTimeout (function(){upd_tid = 0; func();}, UPDATE_MS);
             if (ws_verbose)
                 console.log ("setting timer for " + func.name + " in " + UPDATE_MS + " ms");
+        }
+
+        // return whether pointer at app coords m has moved too far since pointerdown to be a tap.
+        // a finger may move TOUCH_JITTER on the screen: in app units that is far more on a phone than on a tablet
+        function pointerMoved (event, m) {
+            const jitter = event.pointerType === 'touch' ? TOUCH_JITTER/app_scale : MOUSE_JITTER;
+            return (Math.abs(m.x-pointerdown_x) > jitter || Math.abs(m.y-pointerdown_y) > jitter);
         }
 
         // given any pointer event return coords with respect to canvas scaled to application.
@@ -918,7 +926,7 @@ char live_html[] =  R"_raw_html_(
                 }
 
                 // ignore if pointer moved so moves don't end with a tap
-                if (Math.abs(m.x-pointerdown_x) > MOUSE_JITTER || Math.abs(m.y-pointerdown_y) > MOUSE_JITTER){
+                if (pointerMoved (event, m)) {
                     if (event_verbose)
                         console.log ('cancel pointerup because pointer moved');
                     return;
@@ -959,7 +967,7 @@ char live_html[] =  R"_raw_html_(
                 // cancel long press if pointer moves beyond jitter
                 const m = getAppCoords (event);
                 if (longpress_timer !== null && m) {
-                    if (Math.abs(m.x-pointerdown_x) > MOUSE_JITTER || Math.abs(m.y-pointerdown_y) > MOUSE_JITTER)
+                    if (pointerMoved (event, m))
                         cancelLongPress();
                 }
 

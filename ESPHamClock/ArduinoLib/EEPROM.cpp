@@ -66,7 +66,7 @@ void EEPROM::begin (int s)
             fp = fopen (filename, "w+");
             if (!fp) {
                 fprintf (stderr, "%s: %s\n", filename, strerror(errno));
-                exit(1);
+                exitFailure();
             }
         }
         (void) !fchown (fileno(fp), getuid(), getgid());
@@ -75,7 +75,7 @@ void EEPROM::begin (int s)
         if (flock (fileno(fp), LOCK_EX|LOCK_NB) < 0) {
             fprintf (stderr, "Another instance of HamClock has been detected.\n"
                         "Only one at a time is allowed or use -d, -e and -w to make each unique.\n");
-            exit(1);
+            exitFailure();
         }
 
         // malloc memory, init as zeros

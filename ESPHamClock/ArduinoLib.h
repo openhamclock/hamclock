@@ -179,8 +179,8 @@
     #define NO_MAIN
   #endif
 #elif defined(_IS_IOS)
-  // apps may not replace their own code or control the device; HamClock's Restart and Exit
-  // stay, and the app handles them (ios/HamClock/Engine/HamClockEngine.cpp)
+  // apps may not replace their own code or control the device; HamClock's Restart
+  // stays, and the app handles it (ios/HamClock/Engine/HamClockEngine.cpp)
   #ifndef NO_POST_DIAGS
     #define NO_POST_DIAGS       // the log and settings hold personal data
   #endif
@@ -189,6 +189,18 @@
   #endif
   #ifndef NO_SYSTEM_CONTROLS
     #define NO_SYSTEM_CONTROLS
+  #endif
+  #ifndef NO_EXIT
+    #define NO_EXIT             // iOS apps don't
+  #endif
+  #ifndef NO_EASTER_EGGS
+    #define NO_EASTER_EGGS      // App Store rules: no hidden features
+  #endif
+  #ifndef NO_RELEASE_NOTES
+    #define NO_RELEASE_NOTES    // App Store rules: they name other platforms
+  #endif
+  #ifndef NO_HW_IO
+    #define NO_HW_IO            // apps can't open serial or I2C devices
   #endif
   #ifndef NO_MAIN
     #define NO_MAIN

@@ -284,6 +284,22 @@ static void showDefines(void)
         _PR_MAC(NO_HAMCLOCK_CONTROLS);
     #endif
 
+    #if defined(NO_EXIT)
+        _PR_MAC(NO_EXIT);
+    #endif
+
+    #if defined(NO_EASTER_EGGS)
+        _PR_MAC(NO_EASTER_EGGS);
+    #endif
+
+    #if defined(NO_RELEASE_NOTES)
+        _PR_MAC(NO_RELEASE_NOTES);
+    #endif
+
+    #if defined(NO_HW_IO)
+        _PR_MAC(NO_HW_IO);
+    #endif
+
     #if defined(NO_POST_DIAGS)
         _PR_MAC(NO_POST_DIAGS);
     #endif
@@ -345,6 +361,9 @@ void setup()
     // init record of stack
     char stack;
     stack_start = &stack;
+
+    // a run that ended with a menu open, eg, when the iOS app restarts HamClock, left its box behind
+    menuCoverBox (NULL);
 
     #if defined(_IS_LINUX) && !defined(_IS_VEGA)
         detectLinuxPlatform();
@@ -836,7 +855,9 @@ void loop()
         return;
 
     // always do these
+#if !defined(NO_EASTER_EGGS)
     drawFireworks();                    // only new years midnight
+#endif
     updateSatPass ();                   // just for the satellite LED
     checkDXCluster ();                  // collect new spots if running
     checkHamAlert ();                   // collect new alerts if running
@@ -1186,6 +1207,7 @@ static void checkTouch()
     } else if (!SHOWING_PANE_0() && dx_info_for_sat && inBox (s, dx_info_b)) {
         drawDXSatMenu(s);
 
+#if !defined(NO_RELEASE_NOTES)
     } else if (inBox (s, version_b)) {
 #if defined(NO_UPGRADE)
         askOTAupdate (NULL, false, false);
@@ -1200,6 +1222,7 @@ static void checkTouch()
         }
 #endif // NO_UPGRADE
         initScreen();
+#endif // !NO_RELEASE_NOTES
 
     } else if (inBox (s, wifi_b)) {
         // depends on what is currently displayed
@@ -2023,8 +2046,10 @@ void drawAllSymbols()
     drawFireWxOnMap();
     drawQuakesOnMap();
     drawSatPathAndFoot();
+#if !defined(NO_EASTER_EGGS)
     drawSanta ();
     drawEnterprise ();
+#endif
 
     updateClocks(false);
 }
@@ -2831,7 +2856,11 @@ static void runShutdownMenu(void)
 #endif
 #if !defined(NO_HAMCLOCK_CONTROLS)
         {locked ? MENU_IGNORE : MENU_01OFN,  false,         3, SHM_INDENT, "Restart HamClock", 0}, // SHM_RESTART_HC
+#if defined(NO_EXIT)
+        {MENU_IGNORE,                        false,         3, SHM_INDENT, "Exit HamClock", 0},
+#else
         {locked ? MENU_IGNORE : MENU_01OFN,  false,         3, SHM_INDENT, "Exit HamClock", 0},    // SHM_EXIT_HC
+#endif
         {locked ? MENU_IGNORE : MENU_01OFN,  false,         3, SHM_INDENT, "Factory reset", 0},    // SHM_RESET_HC
 #endif
 #if !defined(NO_SYSTEM_CONTROLS)

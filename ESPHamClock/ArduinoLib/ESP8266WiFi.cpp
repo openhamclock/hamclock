@@ -18,6 +18,7 @@
 #include <netdb.h>
 
 #include "ESP8266WiFi.h"
+#include "WiFiClient.h"
 #if defined(VIRTUAL_MAC)
 #include <pthread.h>
 #endif
@@ -153,44 +154,31 @@ IPAddress WiFi::localIP(void)
             return (a);
 
         // lookup host address, retry for several seconds in case network still coming up after host power-on
-        // N.B. must call freeaddrinfo(aip) after successful call before returning
-        struct addrinfo hints, *aip = NULL;
-        char port_str[16];
-        memset (&hints, 0, sizeof(hints));
-        hints.ai_family = AF_INET;
-        hints.ai_socktype = SOCK_STREAM;
-        snprintf (port_str, sizeof(port_str), "%d", backend_port);
-        int error = 1;
-        for (time_t start_t = time(NULL); error && time(NULL) < start_t + 10; ) {
-            error = ::getaddrinfo (backend_host, port_str, &hints, &aip);
-            if (error) {
-                printf ("getaddrinfo(%s:%d): %s\n", backend_host, backend_port, gai_strerror(error));
+        struct sockaddr_storage be;
+        socklen_t be_len;
+        bool found = false;
+        for (time_t start_t = time(NULL); !found && time(NULL) < start_t + 10; ) {
+            found = resolveHost (backend_host, backend_port, &be, &be_len);
+            if (!found)
                 usleep (1000000);
-                aip = NULL;
-            }
         }
-        if (!aip || error)
+        if (!found || be.ss_family != AF_INET)          // IPAddress only holds IPv4
             return (a);
 
         // create socket
         int sockfd;
-        sockfd = ::socket (aip->ai_family, aip->ai_socktype, aip->ai_protocol);
+        sockfd = ::socket (AF_INET, SOCK_STREAM, 0);
         if (sockfd < 0) {
-            freeaddrinfo (aip);
             printf ("socket(%s:%d): %s\n", backend_host, backend_port, strerror(errno));
             return (a);
         }
 
         // connect
-        if (::connect (sockfd, aip->ai_addr, aip->ai_addrlen) < 0) {
+        if (::connect (sockfd, (struct sockaddr *)&be, be_len) < 0) {
             printf ("connect(%s,%d): %s\n", backend_host, backend_port, strerror(errno));
-            freeaddrinfo (aip);
             close (sockfd);
             return (a);
         }
-
-        // finished with aip
-        freeaddrinfo (aip);
 
         // get local side ip
         struct sockaddr_in sa;
@@ -469,7 +457,7 @@ int WiFi::status(void)
 	    return (WL_OTHER);
 	}
 
-	// scan for any UP AF_INET with adder other than 127.0.0.1
+	// scan for any UP AF_INET with adder other than 127.0.0.1, or a public or private AF_INET6
 	bool ok = false;
 	for (struct ifaddrs *ifp = ifp0; ifp != NULL && !ok; ifp = ifp->ifa_next) {
 	    if (ifp->ifa_addr && ifp->ifa_addr->sa_family == AF_INET && (ifp->ifa_flags & IFF_UP)) {
@@ -479,6 +467,9 @@ int WiFi::status(void)
 		    // printf ("interface %s: addr %s\n", ifp->ifa_name, addr_a);
 		    ok = true;
 		}
+	    } else if (ifp->ifa_addr && ifp->ifa_addr->sa_family == AF_INET6 && (ifp->ifa_flags & IFF_UP)) {
+		struct in6_addr *a6 = &((struct sockaddr_in6 *)ifp->ifa_addr)->sin6_addr;
+		ok = !IN6_IS_ADDR_LOOPBACK(a6) && !IN6_IS_ADDR_LINKLOCAL(a6);
 	    }
 	}
 

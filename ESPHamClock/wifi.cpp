@@ -251,7 +251,7 @@ time_t nextRotation (PlotPane pp)
     // find latest of all currently scheduled rotations
     time_t latest_rot = 0;
     for (int i = 0; i < PANE_N; i++)
-        if ((isPaneRotating(pp) || isSpecialPaneRotating(pp)) && next_rotation[i] > latest_rot)
+        if ((isPaneRotating((PlotPane)i) || isSpecialPaneRotating((PlotPane)i)) && next_rotation[i] > latest_rot)
             latest_rot = next_rotation[i];
     if (BRBIsRotating() && brb_next_update > latest_rot)
         latest_rot = brb_next_update;
@@ -430,7 +430,9 @@ static void initWiFi (bool verbose)
     uint16_t ndots = 0;                                 // progress counter
     char mac[30];
     strcpy (mac, WiFi.macAddress().c_str());
+#if !defined(VIRTUAL_MAC)       // made up
     tftMsg (verbose, 0, "MAC addr: %s", mac);
+#endif
 
     // wait for connection
     if (myssid)
@@ -469,10 +471,12 @@ static void initWiFi (bool verbose)
         tftMsg (verbose, 0, "Public IP: %s", remote_addr);
         ip = WiFi.subnetMask();
         tftMsg (verbose, 0, "Mask: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
+#if !defined(_IS_IOS)           // apps can't look these up
         ip = WiFi.gatewayIP();
         tftMsg (verbose, 0, "GW: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
         ip = WiFi.dnsIP();
         tftMsg (verbose, 0, "DNS: %d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
+#endif
         tftMsg (verbose, 0, "BE: %s:%d", backend_host, backend_port);
         if (strcmp(backend_host,software_host) != 0)
             tftMsg (verbose, 0, "SE: %s", software_host);
@@ -483,7 +487,9 @@ static void initWiFi (bool verbose)
             tftMsg (verbose, 0, "Channel: %d", WiFi.channel());
         }
 
+#if !defined(VIRTUAL_MAC)       // made up
         tftMsg (verbose, 0, "S/N: %u", ESP.getChipId());
+#endif
     }
 }
 

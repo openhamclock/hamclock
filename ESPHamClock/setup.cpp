@@ -7,11 +7,6 @@
 
 #define BIGDIALOGS_ON   0xB6            // NV_BIGDIALOGS value for on, anything else is off
 
-/* defaults
- */
-#define DEF_SSID        "FiOS-9QRT4-Guest"
-#define DEF_PASS        "Veritium2017"
-
 #include <string.h>
 #include <errno.h>
 
@@ -38,6 +33,7 @@ static bool good_wpa;
 #endif
 #ifdef _SHOW_ALL
     #undef NO_UPGRADE
+    #undef NO_HW_IO
     #undef _WIFI_NEVER
     #undef _WIFI_ASK
     #define _WIFI_ALWAYS
@@ -329,7 +325,11 @@ static const char *lbl_styles[LBL_N] = {
 #undef X
 
 // tooltip usage
+#if defined(_IS_IOS)
+static const char tt_reminder[] = "Tap a label, or press and hold, to show a tooltip for most fields";
+#else
 static const char tt_reminder[] = "Tap a label, press-and-hold or right-click to show a tooltip for most fields";
+#endif
 
 // define a string prompt
 typedef struct {
@@ -1803,6 +1803,16 @@ static bool boolIsRelevant (BoolPrompt *bp)
     if (bp == &bool_pr[X11_FULLSCRN_BPR] && !has_x11)
         return (false);
 
+#if defined(NO_HW_IO)
+    if (bp == &bool_pr[NMEAON_BPR] || bp == &bool_pr[I2CON_BPR])
+        return (false);
+#endif
+
+#if defined(NO_UPGRADE)
+    if (bp == &bool_pr[AUTOUPA_BPR] || bp == &bool_pr[AUTOUPB_BPR])
+        return (false);
+#endif
+
     if (bp == &bool_pr[WIFI_BPR])
         return (wifi_ask ? good_wpa : false);
 
@@ -2621,8 +2631,9 @@ static bool s2char (SCoord &s, char &kbchar)
                     const OneKBKey *kp = &qwerty[row][col];
                     char norm_char = kp->normal;
                     if (norm_char) {
-                        // actually use shifted char if in top half
-                        if (s.y < KB_Y0+row*KB_CHAR_H+KB_CHAR_H/2)
+                        // actually use shifted char if in top half, except call signs have none
+                        if (s.y < KB_Y0+row*KB_CHAR_H+KB_CHAR_H/2
+                                        && cur_focus[cur_page].sp != &string_pr[CALL_SPR])
                             kbchar = kp->shifted;
                         else
                             kbchar = norm_char;
@@ -4092,13 +4103,10 @@ static bool validateStringPrompts (bool show_errors)
             badsids[n_badsids++] = BME77DP_SPR;
     }
 
-    // require ssid and pw if wifi
-    if (bool_pr[WIFI_BPR].state) {
-        if (strlen (string_pr[WIFISSID_SPR].v_str) == 0)
-            badsids[n_badsids++] = WIFISSID_SPR;
-        if (strlen (string_pr[WIFIPASS_SPR].v_str) == 0)
-            badsids[n_badsids++] = WIFIPASS_SPR;
-    }
+    // require pw if wifi has an ssid. without, leave the network as it is, eg, ethernet
+    if (bool_pr[WIFI_BPR].state && strlen (string_pr[WIFISSID_SPR].v_str) > 0
+                                && strlen (string_pr[WIFIPASS_SPR].v_str) == 0)
+        badsids[n_badsids++] = WIFIPASS_SPR;
 
     // require plausible gpsd host name if used
     if (bool_pr[GPSDON_BPR].state) {
@@ -4164,6 +4172,10 @@ static bool validateStringPrompts (bool show_errors)
     if (!show_errors)
         return (n_badsids == 0);
 
+    // without a call sign others can be bad too, eg, the cluster login, so ask for just the call first
+    if (n_badsids > 0 && badsids[0] == CALL_SPR)
+        n_badsids = 1;
+
     // indicate one bad field, if any
     if (n_badsids > 0) {
 
@@ -4194,6 +4206,8 @@ static bool validateStringPrompts (bool show_errors)
                     // flag erroneous field
                     if (err_msg && err_sid == bad_sid)
                         flagErrField (sp, true, err_msg);
+                    else if (bad_sid == CALL_SPR)
+                        flagErrField (sp, true, "Enter your call sign");
                     else
                         flagErrField (sp, true);
 
@@ -4336,15 +4350,10 @@ static void initSetup()
     // see if we have a known WPA format
     good_wpa = getWPACreds();
 
-    if (!good_wpa && !NVReadString(NV_WIFI_SSID, wifi_ssid)) {
-        good_wpa = true;        // for Veritium
-        strncpy (wifi_ssid, DEF_SSID, NV_WIFI_SSID_LEN-1);
-        NVWriteString(NV_WIFI_SSID, wifi_ssid);
-    }
-    if (!NVReadString(NV_WIFI_PASSWD, wifi_pw) && !NVReadString(NV_WIFI_PASSWD_OLD, wifi_pw)) {
-        strncpy (wifi_pw, DEF_PASS, NV_WIFI_PW_LEN-1);
-        NVWriteString(NV_WIFI_PASSWD, wifi_pw);
-    }
+    if (!good_wpa)
+        NVReadString(NV_WIFI_SSID, wifi_ssid);
+    if (!NVReadString(NV_WIFI_PASSWD, wifi_pw))
+        NVReadString(NV_WIFI_PASSWD_OLD, wifi_pw);
 
 
 
@@ -6176,7 +6185,7 @@ const char *getWiFiSSID()
 {
     // don't try to set linux wifi while testing
     #ifndef _SHOW_ALL
-        if (bool_pr[WIFI_BPR].state)
+        if (bool_pr[WIFI_BPR].state && wifi_ssid[0])
             return (wifi_ssid);
         else
     #endif // !_SHOW_ALL

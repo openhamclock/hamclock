@@ -1,8 +1,6 @@
 /* HamClock's side of hc_ios_engine.h; part of each HCEngine framework. */
 
 #include "hc_ios_engine.h"
-#include "EngineHost.h"         // vega: firstRunPresets()
-
 #include "HamClock.h"           // last: its byte macro breaks standard headers
 
 static const HcIosHost *host;
@@ -37,15 +35,12 @@ static void presetLocation (double lat, double lng)
     NVWriteTZ (NV_DE_TZ, de_tz);
 }
 
-static void prepare (const std::string &data_dir, const std::string &backend, const double *lat_lng)
+static void prepare (const std::string &data_dir, const double *lat_lng)
 {
     our_dir = data_dir + "/";
     hamclock_run_count++;           // nvram.cpp: read the file again, another size may have changed it
     if (lat_lng)
         presetLocation (lat_lng[0], lat_lng[1]);
-    else
-        for (const std::string &note : hcengine::firstRunPresets (data_dir, backend))   // if none yet
-            printf ("iOS: %s\n", note.c_str());
 }
 
 /* unlock the settings file: EEPROM.begin() of another size exits if it is locked */
