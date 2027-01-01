@@ -41,6 +41,10 @@ static Adafruit_LTR329 ltr = Adafruit_LTR329();
 
 #if defined(_IS_UNIX)
 #include <sys/wait.h>
+#if defined(_USE_FB0)
+#include <linux/fb.h>
+#include <sys/ioctl.h>
+#endif
 #endif
 
 bool found_phot;                                // set if either real phot or ltr329 discovered
@@ -107,6 +111,27 @@ static void engageDisplayBrightness(bool log);
 
 
 
+#if defined(_USE_FB0)
+/* blank or unblank the frame buffer. unlike the external commands this needs neither X, Wayland
+ * nor vcgencmd.
+ */
+static void setFB0Blank(bool want_on, bool log)
+{
+    int fbfd = open ("/dev/fb0", O_RDWR);
+    if (fbfd < 0) {
+        Serial.printf ("BR: /dev/fb0: %s\n", strerror(errno));
+        return;
+    }
+
+    if (ioctl (fbfd, FBIOBLANK, want_on ? FB_BLANK_UNBLANK : FB_BLANK_POWERDOWN) < 0)
+        Serial.printf ("BR: FBIOBLANK: %s\n", strerror(errno));
+    else if (log)
+        Serial.printf ("BR: FBIOBLANK %s\n", want_on ? "on" : "off");
+
+    close (fbfd);
+}
+#endif // _USE_FB0
+
 #if !defined(_IS_ESP8266)
 /* turn display on or off using OS-specific commands.
  */
@@ -126,6 +151,10 @@ static void setDisplayOnOff(bool want_on, bool log)
         static bool been_here;
         if (log)
             Serial.printf ("BR: bpwm %d turning %s\n", bpwm, want_on ? "on" : "off");
+
+        #if defined(_USE_FB0)
+            setFB0Blank (want_on, log);
+        #endif
 
         // try lots of ways to control HDMI on or off
         // N.B. can't use system() because we need to retain suid root
