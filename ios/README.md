@@ -44,7 +44,8 @@ What differs from the desktop build (`ESPHamClock/ArduinoLib.h`, `_IS_IOS`):
   add to it when HamClock includes new third-party code.
 - No GPL code, whose terms the App Store's conflict with. `HamClock/Engine/hc_ios_ws.cpp` (WebSockets) and
   `hc_ios_line.cpp` (lines) replace `wsServer` and part of `Adafruit_RA8875.cpp`, which the other platforms use.
-  For the same reason `hc_ios_color.cpp` replaces the CC BY-SA part of `color.cpp`.
+  For the same reason `hc_ios_color.cpp` replaces the CC BY-SA part of `color.cpp`,
+  and `hc_ios_nearest.cpp` the GNU FDL part of `kd3tree.cpp`.
 - The Moon picture is NASA's, in `hc_ios_moon.cpp`. The other platforms have a Lick Observatory photograph.
 - The log and settings are never sent to the backend: no Post diagnostics (`NO_POST_DIAGS`).
 - The screen stays on while the app is open. iOS pauses the app in the background.
