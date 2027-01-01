@@ -18,6 +18,7 @@ HamClock is under the [MIT License](../LICENSE). It includes the following softw
 | Adafruit Sensor, The Android Open Source Project, Copyright (C) 2008 | [Apache 2.0](Apache-2.0.txt) | `ESPHamClock/ArduinoLib/Adafruit_Sensor.h` |
 | I2CDriver, James Bowman | [BSD 3-Clause](I2CDriver.txt) | `ESPHamClock/ArduinoLib/i2cdriver.*` |
 | Courier Prime Sans font | [SIL OFL 1.1](Courier-Prime-Sans.txt) | `ESPHamClock/ArduinoLib/CourierPrimeSans6.cpp` |
+| Germano font, from Google's Open Sans Condensed | [Apache 2.0](Apache-2.0.txt), [notice](Germano.txt) | `ESPHamClock/Germano-*.cpp` |
 | Plan 13 satellite orbits, Mark VandeWettering | [BSD 2-Clause](Plan13.txt) | `ESPHamClock/P13.*` |
 | Star list from d3-celestial, Olaf Frohn | [BSD 3-Clause](d3-celestial.txt) | `ESPHamClock/stars.h` |
 | QR Code generator, Project Nayuki | [MIT](qrcodegen.txt) | `ESPHamClock/qrcodegen.*` |
@@ -30,7 +31,7 @@ HamClock is under the [MIT License](../LICENSE). It includes the following softw
 **Programs built with the GPL code above must follow the GPL as a whole when given to others**, although the rest of
 HamClock is MIT.
 
-Origin not known: the Germano fonts (`ESPHamClock/Germano-*.cpp`) and the Moon pictures (`ESPHamClock/moon_imgs.cpp`).
+Origin not known: the Moon pictures (`ESPHamClock/moon_imgs.cpp`).
 
 The Windows installer adds the licenses of the programs it brings along, see [windows/licenses](../windows/licenses/README.txt).
 
