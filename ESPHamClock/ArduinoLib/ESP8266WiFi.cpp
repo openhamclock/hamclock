@@ -30,6 +30,11 @@
 #include <sys/ioctl.h>
 #endif
 
+#if defined(_IS_APPLE)
+#include <dlfcn.h>
+#include <objc/runtime.h>
+#endif
+
 class WiFi WiFi;
 
 /* run shell cmd and return the first line of response.
@@ -286,6 +291,46 @@ IPAddress WiFi::dnsIP(void)
 	return (a);
 }
 
+#if defined(_IS_APPLE)
+/* get WiFi signal strength from CoreWLAN, as [[[CWWiFiClient sharedWiFiClient] interface] rssiValue].
+ * this replaces the airport command, which stopped working in macOS 14.4.
+ * N.B. loading CoreWLAN here, not linking with it, needs no Objective-C source or Makefile change.
+ * return whether there is one: not if WiFi is off, not connected or this Mac has none.
+ */
+static bool appleRSSI (int &dbm)
+{
+    static void *cw = dlopen ("/System/Library/Frameworks/CoreWLAN.framework/CoreWLAN", RTLD_LAZY);
+    static auto getClass = (Class (*)(const char *)) dlsym (RTLD_DEFAULT, "objc_getClass");
+    static auto getSel = (SEL (*)(const char *)) dlsym (RTLD_DEFAULT, "sel_registerName");
+    static auto poolPush = (void *(*)(void)) dlsym (RTLD_DEFAULT, "objc_autoreleasePoolPush");
+    static auto poolPop = (void (*)(void *)) dlsym (RTLD_DEFAULT, "objc_autoreleasePoolPop");
+    static void *msg = dlsym (RTLD_DEFAULT, "objc_msgSend");
+
+    if (!cw || !getClass || !getSel || !poolPush || !poolPop || !msg) {
+        if (debugLevel (DEBUG_WIFI, 1))
+            printf ("CoreWLAN not available\n");
+        return (false);
+    }
+
+    // objc_msgSend must be called as the type of the method it calls
+    auto sendObj = (id (*)(id, SEL)) msg;
+    auto sendInt = (long (*)(id, SEL)) msg;
+
+    // a missing object just gives 0
+    void *pool = poolPush();
+    id client = sendObj ((id) getClass ("CWWiFiClient"), getSel ("sharedWiFiClient"));
+    id iface = sendObj (client, getSel ("interface"));
+    long rssi = sendInt (iface, getSel ("rssiValue"));
+    poolPop (pool);
+
+    if (rssi == 0)
+        return (false);
+
+    dbm = (int) rssi;
+    return (true);
+}
+#endif // _IS_APPLE
+
 /* pass back RSSI and whether it was dBm or percentage.
  * return whether values are valid.
  */
@@ -397,18 +442,9 @@ bool WiFi::RSSI(int &value, bool &is_dbm)
 
 #if defined(_IS_APPLE)
 
-        static const char cmd[] =
-            "/System/Library/PrivateFrameworks/Apple80211.framework/Versions/Current/Resources/airport -I";
-        char ret[2048];
-
-        if (getCommand (cmd, ret, sizeof(ret))) {
-            int apple_rssi;
-            char *rssi_kw = strstr (ret, "agrCtlRSSI: ");
-            if (rssi_kw && sscanf (rssi_kw+11, "%d", &apple_rssi) == 1 && apple_rssi != 0) {
-                value = apple_rssi;
-                is_dbm = true;
-                ok = true;
-            }
+        if (appleRSSI (value)) {
+            is_dbm = true;
+            ok = true;
         }
 
         if (debugLevel(DEBUG_WIFI, 1) && !ok)
