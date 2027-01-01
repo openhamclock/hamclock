@@ -96,7 +96,7 @@ Name: hamclock
 Version: $version
 Release: 1
 Summary: $summary
-License: MIT AND LGPL-2.1-or-later AND GPL-2.0-or-later AND GPL-3.0-or-later
+License: MIT AND LGPL-2.1-or-later AND GPL-2.0-or-later AND GPL-3.0-or-later AND BSD-3-Clause AND BSD-2-Clause AND Apache-2.0 AND OFL-1.1 AND Zlib AND CC-BY-SA-3.0
 URL: https://github.com/openhamclock/hamclock
 Requires: curl
 Recommends: xdg-utils

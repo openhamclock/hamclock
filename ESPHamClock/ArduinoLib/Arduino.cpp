@@ -484,6 +484,21 @@ static void crackArgs (int ac, char *av[])
         const char *new_appdir = NULL;
         bool cl_set = false;
         int max_lw = 0;
+        // reset CLI-controlled globals for in-process restarts (Vega, iOS)
+        rm_eeprom = false;
+        ignore_x11geom = false;
+        version_https = false;
+        pw_file = NULL;
+        max_cpu_usage = DEF_CPU_USAGE;
+        skip_skip = false;
+        setup_now = false;
+        want_kbcursor = false;
+        init_iploc = false;
+        init_locip = NULL;
+        restful_port = RESTFUL_PORT;
+        liveweb_rw_port = LIVEWEB_RW_PORT;
+        liveweb_ro_port = LIVEWEB_RO_PORT;
+        liveweb_to = 0;
 // process build variables before processing command options that override them
     #if defined(_T)
         {
@@ -518,7 +533,6 @@ static void crackArgs (int ac, char *av[])
             version_https=true;
         }
     #endif
-        skip_skip = false;              // reset for in-process restarts (Vega, iOS)
         while (--ac && **++av == '-') {
             char *s = *av;
             while (*++s) {
@@ -536,7 +550,7 @@ static void crackArgs (int ac, char *av[])
                         *debug_level++ = '\0';                          // terminate name and advance to level
                         if (!setDebugLevel (debug_name, atoi(debug_level))) {
                             prDebugs();
-                            exit(1);
+                            exitFailure();
                         }
                         free (debug_name);
                         ac--;

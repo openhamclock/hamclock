@@ -5,7 +5,7 @@ HamClock is under the [MIT License](../LICENSE). This folder covers the software
 
 What a platform adds of its own belongs with that platform: see [windows/licenses](../windows/licenses/README.txt), and
 [linux/build.sh](../linux/build.sh) for libgpiod. Non-`ESPHamClock/` platforms:
-- `android/`: AndroidX (`core-ktx`, `appcompat`, `webkit`) and Material Components (Apache 2.0), plus Google Play In-App Updates (`play:app-update`).
+- `android/`: AndroidX (`core-ktx`, `appcompat`, `webkit`) and Material Components (Apache 2.0), plus Google Play In-App Updates (`play:app-update`, `play:app-update-ktx`; Google Play / Android SDK terms).
 - `pebble/`: no runtime third-party dependencies in `pebble/package.json`.
 - `vega/`: React / React Native (MIT), plus Amazon Kepler / WebView SDK packages (`@amazon-devices/*`).
 - `wasm/`: builds from `ESPHamClock/` with no additional vendored libraries (Emscripten runtime is MIT/NCSA).
