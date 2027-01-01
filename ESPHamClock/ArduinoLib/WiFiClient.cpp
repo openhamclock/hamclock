@@ -25,31 +25,69 @@
 struct DNSLookup {
     bool done = false;
     int err = 0;
-    struct sockaddr_in sa;
+    struct sockaddr_storage sa;
 };
 struct DNSState {
     std::mutex lock;
     std::condition_variable cv;
-    std::map<std::string, struct sockaddr_in> good;                     // last good address per host
+    std::map<std::string, struct sockaddr_storage> good;                // last good address per host
     std::map<std::string, std::shared_ptr<DNSLookup>> pending;          // lookups still running
     std::map<std::string, bool> failing;                                // last lookup failed or was slow
     std::map<std::string, bool> unreachable;                            // last connect to host failed
 };
 static DNSState &dns = *new DNSState;           // never freed: lookup threads may outlast exit()
 
-static void dnsLookupThread (std::string host, std::shared_ptr<DNSLookup> lu)
+/* return whether this IPv4 address can be reached from here at all. On an IPv6-only network there is no route
+ * to it, or only from a self-assigned address. Connecting a UDP socket finds out without sending anything.
+ */
+static bool haveIPv4Route (struct sockaddr_in to)
+{
+    int fd = ::socket (AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0)
+        return (false);
+    to.sin_port = htons (53);                                           // any will do
+    struct sockaddr_in from;
+    socklen_t len = sizeof(from);
+    bool ok = ::connect (fd, (struct sockaddr *)&to, sizeof(to)) == 0
+                && ::getsockname (fd, (struct sockaddr *)&from, &len) == 0;
+    close (fd);
+    auto selfAssigned = [](const struct sockaddr_in &sa) {
+        return ((ntohl (sa.sin_addr.s_addr) >> 16) == 0xA9FE);          // 169.254.x.x
+    };
+    return (ok && (!selfAssigned (from) || selfAssigned (to)));
+}
+
+/* look up host in the given family. return getaddrinfo() error
+ */
+static int lookupFamily (const char *host, int family, struct sockaddr_storage *sa)
 {
     struct addrinfo hints, *aip = NULL;
     memset (&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
-    int err = ::getaddrinfo (host.c_str(), NULL, &hints, &aip);
+    hints.ai_family = family;
+    int err = ::getaddrinfo (host, NULL, &hints, &aip);
+    if (!err) {
+        memset (sa, 0, sizeof(*sa));
+        memcpy (sa, aip->ai_addr, aip->ai_addrlen);
+        freeaddrinfo (aip);
+    }
+    return (err);
+}
+
+static void dnsLookupThread (std::string host, std::shared_ptr<DNSLookup> lu)
+{
+    // IPv6 only where IPv4 can't work
+    struct sockaddr_storage sa, sa6;
+    int err = lookupFamily (host.c_str(), AF_INET, &sa);
+    if ((err || !haveIPv4Route (*(struct sockaddr_in *)&sa)) && !lookupFamily (host.c_str(), AF_INET6, &sa6)) {
+        sa = sa6;
+        err = 0;
+    }
 
     std::lock_guard<std::mutex> g (dns.lock);
     lu->err = err;
     if (!err) {
-        memcpy (&lu->sa, aip->ai_addr, sizeof(lu->sa));
-        dns.good[host] = lu->sa;
-        freeaddrinfo (aip);
+        lu->sa = sa;
+        dns.good[host] = sa;
     }
     dns.failing[host] = err != 0;
     lu->done = true;
@@ -57,7 +95,7 @@ static void dnsLookupThread (std::string host, std::shared_ptr<DNSLookup> lu)
     dns.cv.notify_all();
 }
 
-bool resolveIPv4 (const char *host, int port, struct sockaddr_in *sa)
+bool resolveHost (const char *host, int port, struct sockaddr_storage *sa, socklen_t *sa_len)
 {
     std::string h (host);
     std::unique_lock<std::mutex> lk (dns.lock);
@@ -95,7 +133,13 @@ bool resolveIPv4 (const char *host, int port, struct sockaddr_in *sa)
             printf ("DNS: %s: lookup timed out\n", host);
         return (false);
     }
-    sa->sin_port = htons (port);
+    if (sa->ss_family == AF_INET6) {
+        ((struct sockaddr_in6 *)sa)->sin6_port = htons (port);
+        *sa_len = sizeof(struct sockaddr_in6);
+    } else {
+        ((struct sockaddr_in *)sa)->sin_port = htons (port);
+        *sa_len = sizeof(struct sockaddr_in);
+    }
     return (true);
 }
 
@@ -266,7 +310,8 @@ bool WiFiClient::connect(const char *host, int port)
 
 bool WiFiClient::connectHost(const char *host, int port)
 {
-    struct sockaddr_in sa;
+    struct sockaddr_storage sa;
+    socklen_t sa_len;
     int sockfd;
     /* connect is not a command pipe so clear pipe information */
     m_isPipe = false;
@@ -276,18 +321,18 @@ bool WiFiClient::connectHost(const char *host, int port)
     return (wasmConnectHost (host, port));
 #endif
     /* lookup host address */
-    if (!resolveIPv4 (host, port, &sa))
+    if (!resolveHost (host, port, &sa, &sa_len))
         return (false);
 
     /* create socket */
-    sockfd = ::socket (AF_INET, SOCK_STREAM, 0);
+    sockfd = ::socket (sa.ss_family, SOCK_STREAM, 0);
     if (sockfd < 0) {
         printf ("WiFiCl: socket(%s:%d): %s\n", host, port, strerror(errno));
         return (false);
     }
 
     /* connect */
-    if (connect_to (sockfd, (struct sockaddr *)&sa, sizeof(sa), 8000) < 0) {
+    if (connect_to (sockfd, (struct sockaddr *)&sa, sa_len, 8000) < 0) {
         printf ("WiFiCl: connect(%s:%d): %s\n", host, port, strerror(errno));
         close (sockfd);
         return (false);

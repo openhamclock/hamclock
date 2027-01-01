@@ -251,7 +251,7 @@ time_t nextRotation (PlotPane pp)
     // find latest of all currently scheduled rotations
     time_t latest_rot = 0;
     for (int i = 0; i < PANE_N; i++)
-        if ((isPaneRotating(pp) || isSpecialPaneRotating(pp)) && next_rotation[i] > latest_rot)
+        if ((isPaneRotating((PlotPane)i) || isSpecialPaneRotating((PlotPane)i)) && next_rotation[i] > latest_rot)
             latest_rot = next_rotation[i];
     if (BRBIsRotating() && brb_next_update > latest_rot)
         latest_rot = brb_next_update;
@@ -430,7 +430,9 @@ static void initWiFi (bool verbose)
     uint16_t ndots = 0;                                 // progress counter
     char mac[30];
     strcpy (mac, WiFi.macAddress().c_str());
+#if !defined(_IS_IOS)           // made up, but looks like tracking
     tftMsg (verbose, 0, "MAC addr: %s", mac);
+#endif
 
     // wait for connection
     if (myssid)
@@ -483,7 +485,9 @@ static void initWiFi (bool verbose)
             tftMsg (verbose, 0, "Channel: %d", WiFi.channel());
         }
 
+#if !defined(_IS_IOS)           // made up, but looks like tracking
         tftMsg (verbose, 0, "S/N: %u", ESP.getChipId());
+#endif
     }
 }
 

@@ -27,7 +27,7 @@ struct HcIosEngine {
     int (*run) (int ac, char *av[]);        // hamclock_main()
     volatile bool *stop_requested;
     // before a run: lat_lng is the device's location, or NULL if not known
-    void (*prepare) (const std::string &data_dir, const std::string &backend, const double *lat_lng);
+    void (*prepare) (const std::string &data_dir, const double *lat_lng);
     void (*finish) (void);                  // after a run
 };
 

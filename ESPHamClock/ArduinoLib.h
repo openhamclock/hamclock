@@ -179,8 +179,8 @@
     #define NO_MAIN
   #endif
 #elif defined(_IS_IOS)
-  // apps may not replace their own code or control the device; HamClock's Restart and Exit
-  // stay, and the app handles them (ios/HamClock/Engine/HamClockEngine.cpp)
+  // apps may not replace their own code or control the device; HamClock's Restart
+  // stays, and the app handles it (ios/HamClock/Engine/HamClockEngine.cpp)
   #ifndef NO_POST_DIAGS
     #define NO_POST_DIAGS       // the log and settings hold personal data
   #endif

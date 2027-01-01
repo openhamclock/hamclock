@@ -33,8 +33,8 @@
 #include "IPAddress.h"
 #include "timeout.h"
 
-// look up host as IPv4 without blocking long; see WiFiClient.cpp
-extern bool resolveIPv4 (const char *host, int port, struct sockaddr_in *sa);
+// look up host without blocking long, as IPv6 only if IPv4 can't work here; see WiFiClient.cpp
+extern bool resolveHost (const char *host, int port, struct sockaddr_storage *sa, socklen_t *sa_len);
 
 // whether the most recent WiFiClient::connect() to host, from any thread, failed
 extern bool hostUnreachable (const char *host);

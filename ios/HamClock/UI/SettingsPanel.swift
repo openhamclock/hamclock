@@ -50,6 +50,7 @@ struct SettingsPanel: View {
 
     @ObservedObject private var engine = EngineController.shared
     @State private var onSettingsPage = false
+    @State private var onLicensesPage = false
     // "-open_watch YES" at launch: for the screenshot in .github/workflows/ios.yml
     @State private var onWatchPage = UserDefaults.standard.bool(forKey: "open_watch")
 
@@ -62,6 +63,8 @@ struct SettingsPanel: View {
                     Group {
                         if onSettingsPage {
                             SettingsPage { onSettingsPage = false }
+                        } else if onLicensesPage {
+                            LicensesPage { onLicensesPage = false }
                         } else if onWatchPage {
                             WatchPage { onWatchPage = false }
                         } else if wide {
@@ -126,6 +129,13 @@ struct SettingsPanel: View {
                 close()
             }
             .buttonStyle(PanelButton())
+            HStack(spacing: 8) {
+                Link("Privacy Policy", destination: URL(string:
+                    "https://github.com/openhamclock/hamclock/blob/main/privacy-policy.md#iphone-and-ipad-app")!)
+                Link("Support", destination: URL(string: "https://github.com/openhamclock/hamclock/issues")!)
+                Button("Licenses") { onLicensesPage = true }
+            }
+            .buttonStyle(PanelButton(compact: true))
         }
     }
 

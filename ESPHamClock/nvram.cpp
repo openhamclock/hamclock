@@ -274,7 +274,10 @@ void NVWriteInt8 (NV_Name e, int8_t i)
  */
 void NVWriteString (NV_Name e, const char *str)
 {
-    nvramWriteBytes (e, (uint8_t*)str, 0);
+    // all bytes of the element are written, so str may be too short to read them from
+    char buf[256] = "";                                 // nv_sizes are uint8_t
+    strncpy (buf, str, sizeof(buf)-1);
+    nvramWriteBytes (e, (uint8_t*)buf, 0);
 }
 
 /* write the given time zone to the given NV_name

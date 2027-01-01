@@ -45,8 +45,8 @@ void hc_set_platform_handlers (hc_open_url_fn open_url, hc_clipboard_fn clipboar
  */
 bool hc_engine_start (const char *data_dir, const char *backend);
 
-/* Use this location as HamClock's DE in the next run, once. Without it, an install with no location
- * yet looks one up from its IP address (the backend's service), so that Setup starts near the user.
+/* Use this location as HamClock's DE in the next run, once. Without it, HamClock keeps its
+ * own stored or default location.
  */
 void hc_engine_set_location (double lat, double lng);
 

@@ -84,22 +84,10 @@ class HamClockViewController: UIViewController, WKNavigationDelegate, WKUIDelega
                                                                 forMainFrameOnly: true))
         config.userContentController.add(self, name: "hcOpen")
 
-        // ADS-B Exchange needs a partitioned cookie, which WebKit before 26.2 refuses in live.html's embedded
-        // frame. Always on a Mac, where it was seen to fail (#670)
-        var embedsADSB = false
-        if #available(iOS 26.2, *) { embedsADSB = !ProcessInfo.processInfo.isiOSAppOnMac }
-        if !embedsADSB {
-            let adsbSource = """
-            (function () {
-                var embed = window.showEmbed;
-                window.showEmbed = function (u) {
-                    if (u.startsWith('https://globe.adsbexchange.com/')) window.open(u); else embed(u);
-                };
-            })();
-            """
-            config.userContentController.addUserScript(WKUserScript(source: adsbSource, injectionTime: .atDocumentEnd,
-                                                                    forMainFrameOnly: true))
-        }
+        // pages that live.html would embed (wind and ADS-B maps, call sign lookups) go to Safari too: some
+        // show the station's location to their site, and ADS-B Exchange can't set its cookie in a frame (#670)
+        config.userContentController.addUserScript(WKUserScript(source: "window.showEmbed = function (u) { window.open(u); };",
+                                                                injectionTime: .atDocumentEnd, forMainFrameOnly: true))
 
         webView = WKWebView(frame: view.bounds, configuration: config)
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -313,7 +301,7 @@ class HamClockViewController: UIViewController, WKNavigationDelegate, WKUIDelega
         statusLabel.isHidden = true
     }
 
-    /// HamClock's own page, and what it embeds (wind and ADS-B maps), stay here; other pages go to Safari
+    /// HamClock's own page stays here; other pages go to Safari
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url

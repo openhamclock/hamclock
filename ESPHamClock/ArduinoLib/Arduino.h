@@ -78,6 +78,7 @@ extern void (*hamclock_stop_hook) (void);
 // Optional platform hooks and run counter; standalone builds leave hooks NULL.
 extern unsigned hamclock_run_count;
 extern void (*hamclock_exit_hook) (void);
+extern void exitFailure (void) __attribute__((noreturn));     // exit(1), or the hook if set
 extern void (*hamclock_open_url_hook) (const char *url);
 extern bool (*hamclock_get_clipboard_hook) (char *buf, size_t buf_len);
 extern bool (*hamclock_pick_adif_hook) (char *path, size_t path_len);     // ask user for a log, false if none
