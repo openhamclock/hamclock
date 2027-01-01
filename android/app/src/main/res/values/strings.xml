@@ -130,7 +130,12 @@
     <string name="location_updated">Station location updated</string>
     <string name="location_unavailable">Location unavailable on this device</string>
 
-    <!-- Open Source Licenses -->
+    <!-- Footer Links & Open Source Licenses -->
+    <string name="btn_privacy_policy">Privacy</string>
+    <string name="btn_support">Support</string>
+    <string name="privacy_policy_url">https://github.com/openhamclock/hamclock/blob/main/privacy-policy.md#android-app</string>
+    <string name="support_url">https://github.com/openhamclock/hamclock/issues</string>
+    <string name="no_browser_found">No web browser found on this device.</string>
     <string name="btn_licenses">Licenses</string>
     <string name="licenses_title">Open Source Licenses</string>
     <string name="licenses_body">HamClock\nMIT License — Copyright (c) 2026 Dave Koberstein, (c) 2020-2025 Elwood Charles Downey\nhttps://github.com/openhamclock/hamclock\n\nThird-party software, fonts and data in HamClock:\n\n• Antenna patterns (David Strickland KR8X) — MIT License\n• wsServer (Davidson Francis) — GPL 3.0 or later\n  - Base64 (Jouni Malinen) — BSD\n  - UTF-8 decoder — MIT License\n• Mouse/touch search, based on evtest (Vojtech Pavlik) — GPL 2.0 or later\n• Adafruit BME280, LTR329, MCP23X17, RA8875 drivers — BSD 3-Clause\n• Adafruit GFX font format — BSD 2-Clause\n• Adafruit Sensor (The Android Open Source Project) — Apache 2.0\n• I2CDriver (James Bowman) — BSD 3-Clause\n• Courier Prime Sans font — SIL OFL 1.1\n• Germano font (Google / Cristiano Sobral) — Apache 2.0\n• Plan 13 satellite orbits (Mark VandeWettering) — BSD 2-Clause\n• Star list from d3-celestial (Olaf Frohn) — BSD 3-Clause\n• QR Code generator (Project Nayuki) — MIT License\n• Point in polygon test (Wm. Randolph Franklin) — MIT-style\n• stb_image_write (Sean Barrett) — MIT License\n• zlib (Jean-loup Gailly &amp; Mark Adler) — zlib License\n• X11 clipboard (x11user, Stack Overflow) — CC BY-SA 3.0\n• Moon picture — NASA/GSFC/Arizona State University (CGI Moon Kit)\n• Time zone borders — Natural Earth (public domain)\n\nAndroid platform libraries:\n• AndroidX (core-ktx, appcompat, webkit) &amp; Material Components — Apache 2.0\n• Google Play In-App Updates — Google Play / Android SDK terms\n\nFull license texts:\nhttps://github.com/openhamclock/hamclock/tree/main/licenses</string>

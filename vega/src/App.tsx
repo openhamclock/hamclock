@@ -622,12 +622,6 @@ function FirstRunScreen(props: {state: AppState; metrics: TvMetrics; dispatch: R
             preferred={!!s?.lanAccess && !state.settingsOpen}
           />
           <FocusButton metrics={m} label="Exit HamClock" onPress={() => BackHandler.exitApp()} tone="danger" />
-        <FocusButton
-          metrics={m}
-          label="Licenses"
-          compact
-          onPress={() => dispatch({type: 'PANEL_PAGE', page: 'licenses'})}
-        />
         </TVFocusGuideView>
       </View>
 
@@ -870,12 +864,37 @@ function PanelMain(props: {
         <FocusButton metrics={m} label="Settings…" onPress={() => dispatch({type: 'PANEL_PAGE', page: 'settings'})} />
         <FocusButton metrics={m} label="Setup HamClock" onPress={openSetup} />
         <FocusButton metrics={m} label="Exit HamClock" onPress={() => BackHandler.exitApp()} tone="danger" />
-        <FocusButton
-          metrics={m}
-          label="Licenses"
-          compact
-          onPress={() => dispatch({type: 'PANEL_PAGE', page: 'licenses'})}
-        />
+        <View style={[styles.stepRow, {columnGap: 10 * m.dp}]}>
+          <FocusButton
+            metrics={m}
+            label="Privacy"
+            compact
+            fill
+            onPress={() => {
+              Linking.openURL('https://github.com/openhamclock/hamclock/blob/main/privacy-policy.md#fire-tv-vega-app').catch(
+                e => console.warn(`[HCAPP] privacy URL failed: ${String(e)}`),
+              );
+            }}
+          />
+          <FocusButton
+            metrics={m}
+            label="Support"
+            compact
+            fill
+            onPress={() => {
+              Linking.openURL('https://github.com/openhamclock/hamclock/issues').catch(e =>
+                console.warn(`[HCAPP] support URL failed: ${String(e)}`),
+              );
+            }}
+          />
+          <FocusButton
+            metrics={m}
+            label="Licenses"
+            compact
+            fill
+            onPress={() => dispatch({type: 'PANEL_PAGE', page: 'licenses'})}
+          />
+        </View>
         {!!error && <Text style={[styles.fieldError, {fontSize: 22 * m.dp, marginTop: 12 * m.dp}]}>{error}</Text>}
       </View>
       <View style={[styles.panelSide, {marginLeft: 40 * m.dp}]}>

@@ -1,9 +1,12 @@
 package org.openhamclock.hamclock
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
@@ -122,6 +125,8 @@ class SettingsPanelController(private val activity: MainActivity) {
         val btnGoToSettings = dialogView.findViewById<Button>(R.id.btn_go_to_settings)
         val btnOpenSetup = dialogView.findViewById<Button>(R.id.btn_open_setup)
         val btnExitApp = dialogView.findViewById<Button>(R.id.btn_exit_app)
+        val btnPrivacyPolicy = dialogView.findViewById<Button>(R.id.btn_privacy_policy)
+        val btnSupport = dialogView.findViewById<Button>(R.id.btn_support)
         val btnLicenses = dialogView.findViewById<Button>(R.id.btn_licenses)
         val llLanOffContainer = dialogView.findViewById<LinearLayout>(R.id.ll_lan_off_container)
         val llLanOnContainer = dialogView.findViewById<LinearLayout>(R.id.ll_lan_on_container)
@@ -280,13 +285,17 @@ class SettingsPanelController(private val activity: MainActivity) {
             } else {
                 // Portrait
                 if (lanAccessEnabled) {
+                    btnPrivacyPolicy.nextFocusDownId = R.id.btn_tab_live
+                    btnSupport.nextFocusDownId = R.id.btn_tab_live
                     btnLicenses.nextFocusDownId = R.id.btn_tab_live
                     btnTabAdif.nextFocusDownId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_resume
                     btnTabParks.nextFocusDownId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_resume
                     btnResume.nextFocusUpId = if (copyVisible) R.id.btn_copy_local_url else R.id.btn_tab_adif
                 } else {
+                    btnPrivacyPolicy.nextFocusDownId = R.id.btn_resume
+                    btnSupport.nextFocusDownId = R.id.btn_resume
                     btnLicenses.nextFocusDownId = R.id.btn_resume
-                    btnResume.nextFocusUpId = R.id.btn_licenses
+                    btnResume.nextFocusUpId = R.id.btn_privacy_policy
                 }
             }
         }
@@ -805,6 +814,24 @@ class SettingsPanelController(private val activity: MainActivity) {
         applyFocusZoom(btnSettingsBack)
         btnSettingsBack.setOnClickListener {
             switchToPage(Page.MAIN)
+        }
+
+        fun openExternalUrl(url: String) {
+            try {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (e: ActivityNotFoundException) {
+                Toast.makeText(activity, activity.getString(R.string.no_browser_found), Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        applyFocusZoom(btnPrivacyPolicy)
+        btnPrivacyPolicy.setOnClickListener {
+            openExternalUrl(activity.getString(R.string.privacy_policy_url))
+        }
+
+        applyFocusZoom(btnSupport)
+        btnSupport.setOnClickListener {
+            openExternalUrl(activity.getString(R.string.support_url))
         }
 
         applyFocusZoom(btnLicenses)
