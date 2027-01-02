@@ -5287,6 +5287,7 @@ static const CmdTble command_table[] = {
 static bool roCommandOk (const char *cmd)
 {
     return (strncmp (cmd, "get_", 4) == 0
+                    || strncmp (cmd, "list_antennas", 13) == 0
                     || strncmp (cmd, "adif.html", 9) == 0
                     || strncmp (cmd, "parks.html", 10) == 0
                     || strncmp (cmd, "antennas.html", 13) == 0
@@ -5298,6 +5299,33 @@ static bool roCommandOk (const char *cmd)
                     || strncmp (cmd, "restart", 7) == 0
                     || strncmp (cmd, "postDiags", 9) == 0
                     || strncmp (cmd, "exit", 4) == 0);
+}
+
+/* return whether cmd, the text after the leading "/", starts with a command in command_table[]
+ */
+static bool isKnownCommand (const char *cmd)
+{
+    for (int i = 0; i < N_CMDTABLE; i++)
+        if (strncmp (cmd, command_table[i].command, strlen (command_table[i].command)) == 0)
+            return (true);
+    return (false);
+}
+
+/* read and discard the rest of the request's content, if any, as given by content_length, for at
+ * most 2 s so a stalled rejected upload cannot freeze the clock UI.
+ */
+static void discardContent (WiFiClient &client)
+{
+    uint8_t buf[1024];
+    uint32_t t0 = millis();
+    long left = content_length;
+    while (left > 0 && !timesUp (&t0, 2000)) {
+        int n = client.readArray (buf, left < (long)sizeof(buf) ? left : (long)sizeof(buf));
+        if (n <= 0)
+            break;
+        left -= n;
+    }
+    content_length = 0;
 }
 
 /* run the given web server command.
@@ -5337,11 +5365,13 @@ static bool runWebserverCommand (WiFiClient &client, bool ro, char *command, siz
         }
     }
 
-    // return a clear error for the upload/antenna pages' write calls instead of dumping help
-    if (ro && (strncmp (command, "set_adif?", 9) == 0
-                || strncmp (command, "set_parks?", 10) == 0
-                || strncmp (command, "set_antennas?", 13) == 0)) {
-        sendHTTPError (client, "HamClock is busy (menu, Setup, or stopwatch is open). Close it and try again.\n");
+    // a known command that must wait for HamClock's main loop, still not run after REST_DEFER_MS:
+    // say so clearly rather than list the help. Read any upload first, or closing the connection
+    // with it unread can lose this reply.
+    if (ro && isKnownCommand (command)) {
+        discardContent (client);
+        sendHTTPError (client, "HamClock is busy (a menu, Setup or the stopwatch may be open). "
+                                "Close it, or wait a moment, and try again.\n");
         return (true);
     }
 
@@ -5367,26 +5397,26 @@ static bool isGET (const char *line)
     return (strncmp (line, "GET /", 5) == 0);
 }
 
-/* service remote restful connection.
- * if ro, only accept the get commands and a few more as listed in roCommandOk().
+// longest request line, probably set_sattle with %20s
+#define REST_LINE_LEN   (TLE_LINEL*4)
+
+/* read a remote restful request line and its header, leaving any content (eg an upload) unread.
+ * fill line[] and set content_length, else reply with an error and return false.
  * N.B. caller must close client, we don't.
  */
-static void serveRemote(WiFiClient &client, bool ro)
+static bool readRESTRequest (WiFiClient &client, char line[], size_t line_len)
 {
-    StackMalloc line_mem(TLE_LINEL*4);          // accommodate longest query, probably set_sattle with %20s
-    char *line = (char *) line_mem.getMem();    // handy access to malloced buffer
-
     // read query
-    if (!getTCPLine (client, line, line_mem.getSize(), NULL)) {
+    if (!getTCPLine (client, line, line_len, NULL)) {
         sendHTTPError (client, "empty RESTful query\n");
-        return;
+        return (false);
     }
 
     // first line must be the GET except a few can be POST
     if (!isGET(line) && !isPOST(line)) {
         sendHTTPError (client, "Method must be GET or selected POST:\n");
         Serial.println (line);
-        return;
+        return (false);
     }
     // Serial.printf ("web: %s\n", line);
 
@@ -5397,7 +5427,7 @@ static void serveRemote(WiFiClient &client, bool ro)
         content_length = atol (cl_str);
     else {
         Serial.printf ("bogus header after %s\n", line);
-        return;
+        return (false);
     }
 
     // log sender
@@ -5405,21 +5435,40 @@ static void serveRemote(WiFiClient &client, bool ro)
     if (content_length)
         Serial.printf ("Content-Length: %ld\n", content_length);
 
+    return (true);
+}
+
+/* return whether the request line from readRESTRequest() must wait for HamClock's main loop:
+ * a known command that isn't allowed while HamClock is busy.
+ */
+static bool mustWaitForMainLoop (const char *line)
+{
+    const char *cmd = strchr (line, '/') + 1;           // readRESTRequest ensured there is a /
+    return (!roCommandOk (cmd) && isKnownCommand (cmd));
+}
+
+/* service the remote restful request line[] read by readRESTRequest(), with content_length set
+ * and any content still unread.
+ * if ro, only accept the get commands and a few more as listed in roCommandOk().
+ * N.B. caller must close client, we don't.
+ */
+static void serveRemote (WiFiClient &client, bool ro, char line[], size_t line_len)
+{
     // find beginning just after first -- we aleady know there is a /
     char *cmd_start = strchr (line,'/')+1;
 
     // run command
-    if (runWebserverCommand (client, ro, cmd_start, line + line_mem.getSize() - cmd_start))
+    if (runWebserverCommand (client, ro, cmd_start, line + line_len - cmd_start))
         return;
 
     // if get here, command was not found but client is still open for help
     startPlainText(client);
     if (liveweb_rw_port > 0) {
-        snprintf (line, line_mem.getSize(), "HamClock Live is R/W on port %d\r\n", liveweb_rw_port);
+        snprintf (line, line_len, "HamClock Live is R/W on port %d\r\n", liveweb_rw_port);
         client.print (line);
     }
     if (liveweb_ro_port > 0) {
-        snprintf (line, line_mem.getSize(), "HamClock Live is R/O on port %d\r\n", liveweb_ro_port);
+        snprintf (line, line_len, "HamClock Live is R/O on port %d\r\n", liveweb_ro_port);
         client.print (line);
     }
     for (uint8_t i = 0; i < N_CMDTABLE-N_UNDOC_CMD; i++) {
@@ -5433,7 +5482,7 @@ static void serveRemote(WiFiClient &client, bool ro)
         const int indent = 22;
         int cmd_len = strlen (ctp->command);
         client.print (ctp->command);
-        snprintf (line, line_mem.getSize(), "%*s", indent-cmd_len, "");
+        snprintf (line, line_len, "%*s", indent-cmd_len, "");
         client.print (line);
         client.println (ctp->help);
 
@@ -5446,8 +5495,8 @@ static void serveRemote(WiFiClient &client, bool ro)
             for (int i = 0; i < PLOT_CH_N; i++) {
                 if (plotChoiceIsAvailable ((PlotChoice)i)) {
                     if (ll == 0)
-                        ll = snprintf (line, line_mem.getSize(), "%s", indent);
-                    ll += snprintf (line+ll, line_mem.getSize()-ll, " %s", plot_names[i]);
+                        ll = snprintf (line, line_len, "%s", indent);
+                    ll += snprintf (line+ll, line_len-ll, " %s", plot_names[i]);
                     if (ll > max_w) {
                         client.println (line);
                         ll = 0;
@@ -5461,13 +5510,23 @@ static void serveRemote(WiFiClient &client, bool ro)
 
 // Accepted REST clients waiting for their first request bytes so idle browser preconnects
 // neither stall the main loop nor receive unsolicited HTTP 400 responses.
+// Also requests put aside while HamClock is busy (a menu, Setup, the stopwatch, or any wdDelay(),
+// such as a DX Cluster or HamAlert login): a command that changes something must not run in the
+// middle of those, so it waits, its request line read and any upload still unread, until the main
+// loop's checkWebServer(false) runs it, or REST_DEFER_MS passes and it gets a busy reply.
 struct PendingRestClient {
     WiFiClient client;
     uint32_t accepted_ms;
+    bool waiting;                               // request read, waiting for the main loop
+    std::string line;                           // its request line
+    long content_length;                        // and its content length, content still unread
 };
 static std::vector<PendingRestClient> pending_rest;
 static const size_t MAX_PENDING_REST = 16;
 static const uint32_t PENDING_REST_IDLE_MS = 30000;
+#ifndef REST_DEFER_MS
+#define REST_DEFER_MS   60000U                  // N.B. less than wasm/devserver.py's REST_WAIT
+#endif
 
 static void clearPendingRestClients()
 {
@@ -5498,26 +5557,72 @@ void checkWebServer(bool ro)
         if (!c)
             break;
         if (pending_rest.size() >= MAX_PENDING_REST) {
-            pending_rest.front().client.stop();
-            pending_rest.erase(pending_rest.begin());
+            // make room, preferably by dropping an idle preconnect rather than a waiting request
+            size_t drop = 0;
+            for (size_t i = 0; i < pending_rest.size(); i++) {
+                if (!pending_rest[i].waiting) {
+                    drop = i;
+                    break;
+                }
+            }
+            pending_rest[drop].client.stop();
+            pending_rest.erase(pending_rest.begin() + drop);
         }
-        pending_rest.push_back({c, now_ms});
+        pending_rest.push_back({c, now_ms, false, std::string(), 0});
     }
 
-    // Drop closed or stale idle sockets silently; service the first socket with incoming bytes.
+    // Drop closed or stale idle sockets silently; service the first request that may run now.
+    StackMalloc line_mem(REST_LINE_LEN);
+    char *line = (char *) line_mem.getMem();
     for (size_t i = 0; i < pending_rest.size(); ) {
-        if (pending_rest[i].client.available(0) > 0) {
-            WiFiClient ready = pending_rest[i].client;
+        PendingRestClient &pr = pending_rest[i];
+
+        // a request put aside earlier: run it now if HamClock is free, else once it has waited
+        // long enough, when it gets the busy reply
+        if (pr.waiting) {
+            if (!ro || (uint32_t)(now_ms - pr.accepted_ms) >= REST_DEFER_MS) {
+                WiFiClient ready = pr.client;
+                snprintf (line, line_mem.getSize(), "%s", pr.line.c_str());
+                content_length = pr.content_length;
+                pending_rest.erase(pending_rest.begin() + i);
+                bypass_pw = true;
+                serveRemote(ready, ro, line, line_mem.getSize());
+                bypass_pw = false;
+                ready.stop();
+                break;
+            }
+            i++;
+            continue;
+        }
+
+        // a new request: read it, then run it now, or put it aside until HamClock is free
+        if (pr.client.available(0) > 0) {
+            WiFiClient ready = pr.client;
+            if (!readRESTRequest (ready, line, line_mem.getSize())) {
+                pending_rest.erase(pending_rest.begin() + i);
+                ready.stop();
+                break;
+            }
+            if (ro && mustWaitForMainLoop (line)) {
+                Serial.printf ("RESTful command waits until HamClock is free\n");
+                pr.client = ready;                      // N.B. with what it read ahead
+                pr.waiting = true;
+                pr.accepted_ms = now_ms;                // REST_DEFER_MS counts from now
+                pr.line = line;
+                pr.content_length = content_length;
+                i++;
+                continue;
+            }
             pending_rest.erase(pending_rest.begin() + i);
             bypass_pw = true;
-            serveRemote(ready, ro);
+            serveRemote(ready, ro, line, line_mem.getSize());
             bypass_pw = false;
             ready.stop();
             break;
         }
-        if (!pending_rest[i].client.connected()
-                || (uint32_t)(now_ms - pending_rest[i].accepted_ms) >= PENDING_REST_IDLE_MS) {
-            pending_rest[i].client.stop();
+        if (!pr.client.connected()
+                || (uint32_t)(now_ms - pr.accepted_ms) >= PENDING_REST_IDLE_MS) {
+            pr.client.stop();
             pending_rest.erase(pending_rest.begin() + i);
             continue;
         }
