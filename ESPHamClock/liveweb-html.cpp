@@ -32,6 +32,13 @@ char live_html[] =  R"_raw_html_(
     
     <style>
 
+        /* nothing to select here: without this an iPad may take a touch for its text magnifier */
+        body {
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+
         #hamclock-cvs {
             touch-action: pinch-zoom; /* allow both 1-finger moves and multi-touch p-z */
         }
@@ -913,6 +920,10 @@ char live_html[] =  R"_raw_html_(
                 event.preventDefault();
                 cancelLongPress();
 
+                // the iOS app finds finger and Pencil taps itself, see nativeTap()
+                if (window.native_taps && event.pointerType !== 'mouse')
+                    return;
+
                 if (longpress_fired) {
                     longpress_fired = false;
                     return;
@@ -942,6 +953,22 @@ char live_html[] =  R"_raw_html_(
                 let msg = 'set_touch?x=' + m.x + '&y=' + m.y + '&button=' + button;
                 sendWSMsg (msg);
             });
+
+            // the iOS app calls this for each finger or Pencil tap, at x,y of its web view
+            window.nativeTap = function (x, y) {
+                cancelLongPress();
+                if (longpress_fired) {
+                    longpress_fired = false;
+                    return;
+                }
+
+                // pinched in, the web view shows only part of the page
+                const vv = window.visualViewport;
+                const at = {clientX: x/vv.scale + vv.offsetLeft, clientY: y/vv.scale + vv.offsetTop};
+                const m = getAppCoords (at);
+                if (m && document.elementFromPoint (at.clientX, at.clientY) === cvs)
+                    sendWSMsg ('set_touch?x=' + m.x + '&y=' + m.y + '&button=0');
+            };
 
             // helper to paste string into HamClock
             function pasteString(str) {

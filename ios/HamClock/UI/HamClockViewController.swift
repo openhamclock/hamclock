@@ -10,7 +10,8 @@ import SwiftUI
 import UIKit
 import WebKit
 
-class HamClockViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+class HamClockViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler,
+                               UIGestureRecognizerDelegate {
 
     private var webView: WKWebView!
     private let activityIndicator = UIActivityIndicatorView(style: .large)
@@ -63,6 +64,7 @@ class HamClockViewController: UIViewController, WKNavigationDelegate, WKUIDelega
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        config.preferences.isTextInteractionEnabled = false     // no text here, only its magnifier taking touches
 
         // Page background and margin styling (viewport and pinch-pan live in liveweb-html.cpp)
         let source = """
@@ -89,6 +91,10 @@ class HamClockViewController: UIViewController, WKNavigationDelegate, WKUIDelega
         config.userContentController.addUserScript(WKUserScript(source: "window.showEmbed = function (u) { window.open(u); };",
                                                                 injectionTime: .atDocumentEnd, forMainFrameOnly: true))
 
+        // on one tester's iPad the page never saw a tap end, yet our own buttons worked: find taps here (webTapped)
+        config.userContentController.addUserScript(WKUserScript(source: "window.native_taps = true;",
+                                                                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+
         webView = WKWebView(frame: view.bounds, configuration: config)
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.navigationDelegate = self
@@ -104,7 +110,23 @@ class HamClockViewController: UIViewController, WKNavigationDelegate, WKUIDelega
         #if DEBUG
         if #available(iOS 16.4, *) { webView.isInspectable = true }
         #endif
+        let tap = UITapGestureRecognizer(target: self, action: #selector(webTapped(_:)))
+        tap.allowedTouchTypes = [UITouch.TouchType.direct, .pencil].map { NSNumber(value: $0.rawValue) }
+        tap.cancelsTouchesInView = false                    // the page still handles holds, drags and pinches
+        tap.delegate = self
+        webView.addGestureRecognizer(tap)
         view.addSubview(webView)
+    }
+
+    @objc private func webTapped(_ gesture: UITapGestureRecognizer) {
+        let p = gesture.location(in: webView)
+        webView.evaluateJavaScript("window.nativeTap && nativeTap(\(p.x), \(p.y))")
+    }
+
+    // alongside the web view's own recognizers, which would otherwise win
+    func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        return true
     }
 
     private func setupOverlayUI() {

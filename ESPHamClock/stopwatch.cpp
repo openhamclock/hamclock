@@ -2375,6 +2375,9 @@ static bool onetimeAlarmIsOver(void)
  */
 void initStopwatch()
 {
+    // iOS restarts us in the same process, perhaps from one of our own pages
+    sws_display = SWD_NONE;
+
     // read values from NV
     loadSWNV();
 
