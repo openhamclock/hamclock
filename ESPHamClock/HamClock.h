@@ -52,7 +52,19 @@
 
 // full res app, map, moon and running man sizes
 // N.B. RUNNER sizes must match runner.pl
-#if defined(_CLOCK_1600x960)
+#if defined(_AUTO_SIZE)
+
+// chosen at run time, see dpyTier()
+#define HC_MAP_W (660*dpyTier())
+#define HC_MAP_H (330*dpyTier())
+#define HC_MOON_W (148*dpyTier())
+#define HC_MOON_H (148*dpyTier())
+#define HC_RUNNER_W (11*dpyTier())
+#define HC_RUNNER_H (13*dpyTier())
+#define BUILD_W (800*dpyTier())
+#define BUILD_H (480*dpyTier())
+
+#elif defined(_CLOCK_1600x960)
 
 #define HC_MAP_W (660*2)
 #define HC_MAP_H (330*2)
@@ -662,11 +674,7 @@ extern SBox sensor_b;
 #define LISTING_DY      14              // listing row separation
 
 // rect offset above listing text
-#if BUILD_W==800
-#define LISTING_OS      2               // listing row rect offset
-#else
-#define LISTING_OS      3               // listing row rect offset
-#endif
+#define LISTING_OS      (BUILD_W==800 ? 2 : 3)  // listing row rect offset
 
 extern SBox clock_b;                    // main time
 extern SBox auxtime_b;                  // extra time 
@@ -2409,7 +2417,11 @@ extern bool waitForUser (UserInput &ui);
  */
 
 extern void updateMoonPane (const SBox &box);
+#if defined(_AUTO_SIZE)
+extern const uint16_t *moon_image;                      // set by setDisplayTier()
+#else
 extern const uint16_t moon_image[HC_MOON_W*HC_MOON_H] PROGMEM;
+#endif
 extern bool checkMoonTouch (const SCoord &s, const SBox &box);
 
 
@@ -2936,7 +2948,11 @@ extern void checkRSSTouch(void);
  * runner.cpp
  *
  */
+#if defined(_AUTO_SIZE)
+extern const uint16_t *runner;                          // set by setDisplayTier()
+#else
 extern const uint16_t runner[HC_RUNNER_W*HC_RUNNER_H] PROGMEM;
+#endif
 
 
 
@@ -3221,9 +3237,16 @@ extern bool isSDORotating(void);
  */
 
 
+#if defined(_AUTO_SIZE)
+// filled with the chosen size by setDisplayTier()
+extern GFXfont Germano_Regular16pt7b;
+extern GFXfont Germano_Bold16pt7b;
+extern GFXfont Germano_Bold30pt7b;
+#else
 extern const GFXfont Germano_Regular16pt7b PROGMEM;
 extern const GFXfont Germano_Bold16pt7b PROGMEM;
 extern const GFXfont Germano_Bold30pt7b PROGMEM;
+#endif
 
 typedef enum {
     BOLD_FONT,

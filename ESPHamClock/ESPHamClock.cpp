@@ -2443,34 +2443,34 @@ void drawMapTag (const char *tag, const SBox &box, uint16_t txt_color, uint16_t 
     uint16_t x0 = box.x+1;
     uint16_t y0 = box.y+1;
 
-#if BUILD_W > 800
+    if (BUILD_W > 800) {
 
-    // draw background by shifting O's around
-    int tag_len = strlen(tag);
-    StackMalloc bkg_str(tag_len+1);
-    char *bkg = (char*) bkg_str.getMem();
-    memset (bkg, 'O', tag_len);
-    bkg[tag_len] = '\0';
-    tft.setTextColor (bg_color);
-    for (int16_t dx = -1; dx <= 1; dx++) {
-        for (int16_t dy = -1; dy <= 1; dy++) {
-            if (dx || dy) {
-                tft.setCursor (x0+dx, y0+dy);
-                tft.print(bkg);
+        // draw background by shifting O's around
+        int tag_len = strlen(tag);
+        StackMalloc bkg_str(tag_len+1);
+        char *bkg = (char*) bkg_str.getMem();
+        memset (bkg, 'O', tag_len);
+        bkg[tag_len] = '\0';
+        tft.setTextColor (bg_color);
+        for (int16_t dx = -1; dx <= 1; dx++) {
+            for (int16_t dy = -1; dy <= 1; dy++) {
+                if (dx || dy) {
+                    tft.setCursor (x0+dx, y0+dy);
+                    tft.print(bkg);
+                }
             }
         }
-    }
 
-    // avoid some bit turds in the center of the Os
-    for (unsigned i = 0; i < strlen(tag); i++)
-        tft.fillRect (x0+i*6,y0,5,7,bg_color);
+        // avoid some bit turds in the center of the Os
+        for (unsigned i = 0; i < strlen(tag); i++)
+            tft.fillRect (x0+i*6,y0,5,7,bg_color);
 
-#else
+    } else {
 
-    // just too small for finessing
-    fillSBox (box, bg_color);
+        // just too small for finessing
+        fillSBox (box, bg_color);
     
-#endif
+    }
 
     // draw text
     tft.setTextColor (txt_color);
@@ -3203,3 +3203,54 @@ uint16_t getGoodTextColor (uint16_t bg_col)
     uint16_t text_col = perceived_brightness > 70 ? RA8875_BLACK : RA8875_WHITE;
     return (text_col);
 }
+
+
+#if defined(_AUTO_SIZE)
+
+/* fonts and images of each size, see the Makefile for how these are built
+ */
+#define SIZED_EXTERN(n) \
+    extern const GFXfont Germano_Regular16pt7b_x##n, Germano_Bold16pt7b_x##n, Germano_Bold30pt7b_x##n; \
+    extern const GFXfont Courier_Prime_Sans6pt7b_x##n; \
+    extern const uint16_t moon_image_x##n[], runner_x##n[], santa_colors_x##n[]; \
+    extern const uint8_t santa_zip_x##n[]; \
+    extern const int santa_nzip_x##n;
+
+SIZED_EXTERN(1)
+SIZED_EXTERN(2)
+SIZED_EXTERN(3)
+SIZED_EXTERN(4)
+
+// the set in use
+GFXfont Germano_Regular16pt7b, Germano_Bold16pt7b, Germano_Bold30pt7b, Courier_Prime_Sans6pt7b;
+const uint16_t *moon_image, *runner, *santa_colors;
+const uint8_t *santa_zip;
+int santa_nzip;
+
+#define SIZED_USE(n) \
+    Germano_Regular16pt7b = Germano_Regular16pt7b_x##n; \
+    Germano_Bold16pt7b = Germano_Bold16pt7b_x##n; \
+    Germano_Bold30pt7b = Germano_Bold30pt7b_x##n; \
+    Courier_Prime_Sans6pt7b = Courier_Prime_Sans6pt7b_x##n; \
+    moon_image = moon_image_x##n; \
+    runner = runner_x##n; \
+    santa_colors = santa_colors_x##n; \
+    santa_zip = santa_zip_x##n; \
+    santa_nzip = santa_nzip_x##n;
+
+/* choose the drawing size, 1..4 times 800x480, and its fonts and images.
+ * N.B. call once before anything uses a size
+ */
+void setDisplayTier (int tier)
+{
+    dpy_tier = tier;
+    switch (tier) {
+    case 1: SIZED_USE(1); break;
+    case 2: SIZED_USE(2); break;
+    case 3: SIZED_USE(3); break;
+    case 4: SIZED_USE(4); break;
+    default: fatalError ("Bug! no drawing size %d", tier);
+    }
+}
+
+#endif // _AUTO_SIZE

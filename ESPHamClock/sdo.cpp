@@ -47,6 +47,18 @@ static const char *sdo_filenames[SDOT_N] = {
     "1024_0304.mp4",
 };
 
+#if defined(_AUTO_SIZE)
+
+// one set for each size, see dpyTier()
+#define SDO_FILES(n) { "f_211_193_171_" n ".bmp", "latest_" n "_HMIB.bmp", "latest_" n "_HMIIC.bmp", \
+                       "f_131_" n ".bmp", "f_193_" n ".bmp", "f_211_" n ".bmp", "f_304_" n ".bmp" }
+static const char *sdo_file_by_size[4][SDOT_N] = {
+    SDO_FILES("170"), SDO_FILES("340"), SDO_FILES("510"), SDO_FILES("680")
+};
+#define sdo_file        (sdo_file_by_size[dpyTier()-1])
+
+#else
+
 static const char *sdo_file[SDOT_N] = {
     #if defined(_CLOCK_1600x960) 
         "f_211_193_171_340.bmp",
@@ -82,6 +94,8 @@ static const char *sdo_file[SDOT_N] = {
         "f_304_170.bmp",
     #endif
 };
+
+#endif
 
 // state
 #define _SDO_ROT_INIT   10

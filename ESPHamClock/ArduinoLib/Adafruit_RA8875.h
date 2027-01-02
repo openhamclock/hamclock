@@ -40,7 +40,11 @@ struct fb_var_screeninfo {
 
 
 #include "gfxfont.h"
+#if defined(_AUTO_SIZE)
+extern GFXfont Courier_Prime_Sans6pt7b;                 // filled by setDisplayTier()
+#else
 extern const GFXfont Courier_Prime_Sans6pt7b;
+#endif
 
 #define	RA8875_800x480 1
 #define RA8875_PWM_CLK_DIV1024 1
@@ -249,7 +253,12 @@ class Adafruit_RA8875 {
 
     private:
 
-#if defined(_CLOCK_1600x960)
+#if defined(_AUTO_SIZE)
+
+	#define FB_XRES (800*dpyTier())
+	#define FB_YRES (480*dpyTier())
+
+#elif defined(_CLOCK_1600x960)
 
 	#define FB_XRES 1600
 	#define FB_YRES 960
@@ -360,6 +369,17 @@ class Adafruit_RA8875 {
 	const GFXfont *current_font;
 	int FB_X0;
 	int FB_Y0;
+
+        // where the canvas is drawn on the screen when stretched to some other size
+        bool scaled;
+        int out_x, out_y, out_w, out_h;
+        int fb_stride;                  // screen pixels from one row to the next
+
+        // convert between hardware screen coords and canvas coords
+        int hw2canvasX (int x);
+        int hw2canvasY (int y);
+        int canvas2hwX (int x);
+        int canvas2hwY (int y);
 
         // full res helpers
 	fbpix_t grayfb (fbpix_t color);

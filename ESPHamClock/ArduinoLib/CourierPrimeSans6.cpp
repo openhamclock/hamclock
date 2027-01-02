@@ -1,4 +1,5 @@
 #include "Adafruit_RA8875.h"
+#if !defined(_AUTO_SIZE)
 #if defined(_CLOCK_1600x960)
 const uint8_t Courier_Prime_Sans6pt7bBitmaps[] PROGMEM = {
   0x00, 0x77, 0x77, 0x77, 0x77, 0x77, 0x70, 0x6F, 0x60, 0xE7, 0xE7, 0xE7,
@@ -1338,3 +1339,4 @@ const GFXfont Courier_Prime_Sans6pt7b PROGMEM = {
 
 // Approx. 1004 bytes
 #endif
+#endif // !_AUTO_SIZE

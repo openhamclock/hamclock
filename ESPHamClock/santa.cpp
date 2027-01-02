@@ -10,7 +10,9 @@
  * SANTA_PIX says which one to use, ie, how many of its pixels fit in one map pixel of the original 800x480 size.
  * to make him larger or smaller than usual, set it to 1, 2, 3 or 4 by hand.
  */
-#if defined(_CLOCK_1600x960)
+#if defined(_AUTO_SIZE)
+#define SANTA_PIX       (dpyTier())
+#elif defined(_CLOCK_1600x960)
 #define SANTA_PIX       2
 #elif defined(_CLOCK_2400x1440)
 #define SANTA_PIX       3
@@ -27,15 +29,29 @@
 #define SLEIGH_R        (22*SANTA_PIX)  // radius of circle around santa in his sleigh, pixels
 #define SANTA_SOLID     15              // opacity of a picture pixel goes from 0, clear, to this
 
+#if defined(_AUTO_SIZE)
+extern const uint16_t *santa_colors;    // RGB565
+extern const uint8_t *santa_zip;        // zlib of an index into santa_colors for each pixel, then opacity of each pixel
+extern int santa_nzip;                  // n bytes in santa_zip
+#else
 extern const uint16_t santa_colors[];   // RGB565
 extern const uint8_t santa_zip[];       // zlib of an index into santa_colors for each pixel, then opacity of each pixel
 extern const int santa_nzip;            // n bytes in santa_zip
+#endif
+
+#if !defined(SANTA_ART_ONLY)
 
 
 // boundary box in map pixels, not full res
 #define SANTA_SZ        (BUILD_W/800)   // same as tft.SCALESZ
+#if defined(_AUTO_SIZE)
+// same as below for every size, but must be constant to initialize santa_b
+#define SANTA_WMAP      140
+#define SANTA_HMAP      53
+#else
 #define SANTA_WMAP      ((SANTA_WPIX+SANTA_SZ-1)/SANTA_SZ)
 #define SANTA_HMAP      ((SANTA_HPIX+SANTA_SZ-1)/SANTA_SZ)
+#endif
 SBox santa_b = {0, 0, SANTA_WMAP, SANTA_HMAP};
 
 /* return the unpacked picture: color index of each pixel followed by opacity of each pixel, or NULL if trouble.
@@ -1122,8 +1138,14 @@ void drawEnterprise()
 
 
 
+#endif // !SANTA_ART_ONLY
+
+
 /* pictures of santa for each SANTA_PIX. drawn just for HamClock, see getSantaPicture() for how they are packed.
+ * N.B. auto size builds compile these once for each size, see the Makefile
  */
+
+#if !defined(_AUTO_SIZE)
 
 #if SANTA_PIX == 1
 
@@ -3324,3 +3346,5 @@ const uint8_t santa_zip[] PROGMEM = {
 #endif
 
 const int santa_nzip = sizeof(santa_zip);
+
+#endif // !_AUTO_SIZE

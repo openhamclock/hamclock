@@ -37,6 +37,7 @@
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/mman.h>
+#include <time.h>
 
 #include <algorithm>
 
@@ -254,6 +255,19 @@ void Adafruit_RA8875::initFBLockAndThread(void)
 	}
 }
 
+#if defined(_AUTO_SIZE) && defined(_USE_FB0)
+/* return the smallest drawing size that need not be enlarged on a screen of the given size.
+ * filling needs both directions covered, keeping the shape needs only the tighter one.
+ */
+static int tierForScreen (int w, int h)
+{
+        int tier = 1;
+        while (tier < 4 && (fill_screen ? (800*tier < w || 480*tier < h) : (800*tier < w && 480*tier < h)))
+            tier++;
+        return (tier);
+}
+#endif
+
 bool Adafruit_RA8875::begin (int not_used)
 {
         (void)not_used;
@@ -280,6 +294,10 @@ bool Adafruit_RA8875::begin (int not_used)
         web_begun = true;
 
         // minimal environment to support fbThread
+
+#if defined(_AUTO_SIZE)
+        setDisplayTier (tier_override ? tier_override : 2);
+#endif
 
         fb_si.xres = FB_XRES;
         fb_si.yres = FB_YRES;
@@ -467,13 +485,8 @@ bool Adafruit_RA8875::begin (int not_used)
 	}
 	mouse_downs = mouse_ups = 0;
 
-	// start mouse thread
 	pthread_t tid;
-	int e = pthread_create (&tid, NULL, mouseThreadHelper, this);
-	if (e) {
-	    ::printf ("mouseThreadhelper: %s\n", strerror(e));
-	    exit(1);
-	}
+	int e;
 
 	// init kb lock
 	if (pthread_mutex_init (&kb_lock, NULL)) {
@@ -506,23 +519,61 @@ bool Adafruit_RA8875::begin (int not_used)
 	    close(fb_fd);
 	    exit(1);
 	}
-        ::printf ("fb0 is %d x %d x %d\n", fb_si.xres, fb_si.yres, fb_si.bits_per_pixel);
-	if (fb_si.xres < FB_XRES || fb_si.yres < FB_YRES || fb_si.bits_per_pixel != BITSPFBPIX) {
-	    ::printf ("Sorry, frame buffer must be at least %u x %u with %u bits per pixel\n",
-				FB_XRES, FB_YRES, BITSPFBPIX);
+        struct fb_fix_screeninfo fb_fix;
+        if (ioctl(fb_fd, FBIOGET_FSCREENINFO, &fb_fix) < 0) {
+	    ::printf ("FBIOGET_FSCREENINFO: %s\n", strerror(errno));
+	    close(fb_fd);
 	    exit(1);
 	}
+        ::printf ("fb0 is %d x %d x %d\n", fb_si.xres, fb_si.yres, fb_si.bits_per_pixel);
+#if defined(_AUTO_SIZE)
+        setDisplayTier (tier_override ? tier_override : tierForScreen (fb_si.xres, fb_si.yres));
+        scaled = true;
+#else
+        scaled = fill_screen;
+#endif
+        const unsigned min_w = scaled ? APP_WIDTH : FB_XRES;
+        const unsigned min_h = scaled ? APP_HEIGHT : FB_YRES;
+	if (fb_si.xres < min_w || fb_si.yres < min_h || fb_si.bits_per_pixel != BITSPFBPIX) {
+	    ::printf ("Sorry, frame buffer must be at least %u x %u with %u bits per pixel\n",
+				min_w, min_h, BITSPFBPIX);
+	    exit(1);
+	}
+        fb_stride = fb_fix.line_length/BYTESPFBPIX;
 
 	// set scale, borders and initial mouse
         SCALESZ = FB_XRES / APP_WIDTH;
         FB_CURSOR_SZ = FB_CURSOR_W*SCALESZ;
-        FB_X0 = (fb_si.xres - FB_XRES)/2;
-        FB_Y0 = (fb_si.yres - FB_YRES)/2;
-	mouse_x = FB_X0;
-	mouse_y = FB_Y0;
+        if (scaled) {
+            // fill the screen, or else the largest rectangle of the same shape, centered
+            out_w = fb_si.xres;
+            out_h = fb_si.yres;
+            if (!fill_screen) {
+                if (out_w*FB_YRES > out_h*FB_XRES)
+                    out_w = out_h*FB_XRES/FB_YRES;
+                else
+                    out_h = out_w*FB_YRES/FB_XRES;
+            }
+            out_x = (fb_si.xres - out_w)/2;
+            out_y = (fb_si.yres - out_h)/2;
+            FB_X0 = FB_Y0 = 0;
+            ::printf ("drawing %d x %d scaled to %d x %d\n", FB_XRES, FB_YRES, out_w, out_h);
+        } else {
+            FB_X0 = (fb_si.xres - FB_XRES)/2;
+            FB_Y0 = (fb_si.yres - FB_YRES)/2;
+        }
+	mouse_x = canvas2hwX(0);
+	mouse_y = canvas2hwY(0);
+
+	// start mouse thread, it needs the geometry
+	e = pthread_create (&tid, NULL, mouseThreadHelper, this);
+	if (e) {
+	    ::printf ("mouseThreadhelper: %s\n", strerror(e));
+	    exit(1);
+	}
 
 	// map fb to our address space
-        size_t si_bytes = BYTESPFBPIX * fb_si.xres * fb_si.yres;
+        size_t si_bytes = (size_t)fb_fix.line_length * fb_si.yres;
         fb_fb = (fbpix_t*) mmap (NULL, si_bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fb_fd, 0);
 	if (fb_fb == MAP_FAILED) {
 	    ::printf ("mmap(%d,%ux%ux%u=%u): %s\n", fb_fd, BYTESPFBPIX, fb_si.xres, fb_si.yres,
@@ -1017,23 +1068,63 @@ bool Adafruit_RA8875::touched(void)
 	return (report_down);
 }
 
+/* convert between hardware screen coords and canvas coords.
+ * only fb0 can rescale, everyone else is just offset by the border.
+ */
+int Adafruit_RA8875::hw2canvasX (int x)
+{
+#if defined(_USE_FB0)
+        if (scaled)
+            return ((int)((int64_t)(x-out_x)*FB_XRES/out_w));
+#endif
+        return (x - FB_X0);
+}
+
+int Adafruit_RA8875::hw2canvasY (int y)
+{
+#if defined(_USE_FB0)
+        if (scaled)
+            return ((int)((int64_t)(y-out_y)*FB_YRES/out_h));
+#endif
+        return (y - FB_Y0);
+}
+
+// N.B. rounds up so hw2canvas of the result returns the original value
+int Adafruit_RA8875::canvas2hwX (int x)
+{
+#if defined(_USE_FB0)
+        if (scaled)
+            return (out_x + (int)(((int64_t)x*out_w + FB_XRES - 1)/FB_XRES));
+#endif
+        return (x + FB_X0);
+}
+
+int Adafruit_RA8875::canvas2hwY (int y)
+{
+#if defined(_USE_FB0)
+        if (scaled)
+            return (out_y + (int)(((int64_t)y*out_h + FB_YRES - 1)/FB_YRES));
+#endif
+        return (y + FB_Y0);
+}
+
 void Adafruit_RA8875::touchRead (uint16_t *x, uint16_t *y, int *button)
 {
 	// mouse is in fb_si coords return in app coords
 	pthread_mutex_lock(&mouse_lock);
-	    *x = (mouse_x-FB_X0)/SCALESZ;
-	    *y = (mouse_y-FB_Y0)/SCALESZ;
+	    *x = hw2canvasX(mouse_x)/SCALESZ;
+	    *y = hw2canvasY(mouse_y)/SCALESZ;
             if (button)
                 *button = mouse_button;
 
             // clamp the impossible
             if (*x >= APP_WIDTH) {
                 *x = APP_WIDTH/2;
-                mouse_x = *x * SCALESZ + FB_X0;
+                mouse_x = canvas2hwX(*x * SCALESZ);
             }
             if (*y >= APP_HEIGHT) {
                 *y = APP_HEIGHT/2;
-                mouse_y = *y * SCALESZ + FB_Y0;
+                mouse_y = canvas2hwY(*y * SCALESZ);
             }
 
             // ::printf ("touchRead D %d U %d -> ", mouse_downs, mouse_ups);
@@ -1069,8 +1160,8 @@ bool Adafruit_RA8875::getMouse (uint16_t *x, uint16_t *y)
 
             bool ok = mouse_idle <= MOUSE_FADE && mouse_x >= 0;
             if (ok) {
-                *x = (mouse_x-FB_X0)/SCALESZ;
-                *y = (mouse_y-FB_Y0)/SCALESZ;
+                *x = hw2canvasX(mouse_x)/SCALESZ;
+                *y = hw2canvasY(mouse_y)/SCALESZ;
             }
 
 	pthread_mutex_unlock(&mouse_lock);
@@ -1084,8 +1175,8 @@ void Adafruit_RA8875::setMouse (int x, int y)
 {
         pthread_mutex_lock(&mouse_lock);
 
-            mouse_x = x*SCALESZ + FB_X0;
-            mouse_y = y*SCALESZ + FB_Y0;
+            mouse_x = canvas2hwX(x*SCALESZ);
+            mouse_y = canvas2hwY(y*SCALESZ);
             gettimeofday (&mouse_tv, NULL);
 
         pthread_mutex_unlock(&mouse_lock);
@@ -2653,14 +2744,16 @@ void Adafruit_RA8875::mouseThread (void)
 
                     if (fb_dirty) {
                         // insure in range
-                        if (mouse_x < FB_X0)
-                            mouse_x = FB_X0;
-                        if (mouse_x >= FB_X0 + SCALESZ*width())
-                            mouse_x = FB_X0 + SCALESZ*width()-1;
-                        if (mouse_y < FB_Y0)
-                            mouse_y = FB_Y0;
-                        if (mouse_y >= FB_Y0 + SCALESZ*height())
-                            mouse_y = FB_Y0 + SCALESZ*height()-1;
+                        const int min_x = canvas2hwX(0), max_x = canvas2hwX(SCALESZ*width()) - 1;
+                        const int min_y = canvas2hwY(0), max_y = canvas2hwY(SCALESZ*height()) - 1;
+                        if (mouse_x < min_x)
+                            mouse_x = min_x;
+                        if (mouse_x > max_x)
+                            mouse_x = max_x;
+                        if (mouse_y < min_y)
+                            mouse_y = min_y;
+                        if (mouse_y > max_y)
+                            mouse_y = max_y;
 
                         // record time of mouse situation change for cursor drawing
                         gettimeofday (&mouse_tv, NULL);
@@ -2691,26 +2784,25 @@ void Adafruit_RA8875::mouseThread (void)
 // _USE_FB0
 bool Adafruit_RA8875::warpCursor (char dir, unsigned n, int *xp, int *yp)
 {
-        int new_x = mouse_x, new_y = mouse_y;
+        int new_x = hw2canvasX(mouse_x), new_y = hw2canvasY(mouse_y);
+        const int step = n*SCALESZ;
 
         // move by n app positions
         switch (dir) {
-        case CHAR_LEFT:  new_x = mouse_x-n*SCALESZ; break;
-        case CHAR_DOWN:  new_y = mouse_y+n*SCALESZ; break;
-        case CHAR_UP:    new_y = mouse_y-n*SCALESZ; break;
-        case CHAR_RIGHT: new_x = mouse_x+n*SCALESZ; break;
+        case CHAR_LEFT:  new_x -= step; break;
+        case CHAR_DOWN:  new_y += step; break;
+        case CHAR_UP:    new_y -= step; break;
+        case CHAR_RIGHT: new_x += step; break;
         default: break;
         }
 
         // beware wrap
-        new_x = FB_X0 + ((new_x-FB_X0 + FB_XRES)%FB_XRES);
-        new_y = FB_Y0 + ((new_y-FB_Y0 + FB_YRES)%FB_YRES);
-
-        // ::printf ("warp from %d %d  to  %d %d\n", mouse_x, mouse_y, new_x, new_y);
+        new_x = (new_x + FB_XRES)%FB_XRES;
+        new_y = (new_y + FB_YRES)%FB_YRES;
 
         // convert to app coords
-        int new_x_app = (new_x-FB_X0)/SCALESZ;
-        int new_y_app = (new_y-FB_Y0)/SCALESZ;
+        int new_x_app = new_x/SCALESZ;
+        int new_y_app = new_y/SCALESZ;
 
         // update cursor location; we've already insured the move will be in bounds
         setMouse (new_x_app, new_y_app);
@@ -2778,6 +2870,190 @@ void Adafruit_RA8875::kbThread ()
 	}
 }
 
+/* pixel conversion to and from 0x00RRGGBB for filtering
+ */
+static inline uint32_t pixToRGB (fbpix_t p)
+{
+#if defined(_16BIT_FB)
+        uint32_t r = (p >> 11) & 0x1F, g = (p >> 5) & 0x3F, b = p & 0x1F;
+        return ((((r << 3) | (r >> 2)) << 16) | (((g << 2) | (g >> 4)) << 8) | ((b << 3) | (b >> 2)));
+#else
+        return (p & 0x00FFFFFF);
+#endif
+}
+
+static inline fbpix_t rgbToPix (uint32_t c)
+{
+#if defined(_16BIT_FB)
+        return ((fbpix_t)(((c >> 8) & 0xF800) | ((c >> 5) & 0x07E0) | ((c >> 3) & 0x001F)));
+#else
+        return ((fbpix_t)c);
+#endif
+}
+
+/* resize the FB_XRES x FB_YRES image into a rectangle of the screen: bilinear when enlarging,
+ * average of the covered area when shrinking. only screen rows whose source rows changed are
+ * redrawn, plus a periodic full repaint in case something else wrote on the frame buffer.
+ */
+class ScreenScaler
+{
+    public:
+
+        void draw (const fbpix_t *src, fbpix_t *dst, int stride, int screen_h,
+                        int x0, int y0, int w, int h)
+        {
+            time_t now = time (NULL);
+            bool resized = prev.empty() || w != out_w || h != out_h;
+            if (resized) {
+                out_w = w;
+                out_h = h;
+                prev.resize (FB_XRES*FB_YRES);
+                changed.resize (FB_YRES);
+                line.resize (w);
+                for (int i = 0; i < NCACHE; i++) {
+                    hrow[i].resize (w);
+                    hrow_y[i] = -1;
+                }
+                x_taps.build (FB_XRES, w);
+                y_taps.build (FB_YRES, h);
+            }
+
+            // periodically repaint everything. N.B. only ever blank outside the picture, else it flashes
+            bool all = resized || now - full_t >= 5;
+            if (all) {
+                full_t = now;
+                for (int y = 0; y < screen_h; y++) {
+                    fbpix_t *row = dst + (size_t)y*stride;
+                    if (y < y0 || y >= y0+h) {
+                        memset (row, 0, stride*BYTESPFBPIX);
+                    } else {
+                        memset (row, 0, x0*BYTESPFBPIX);
+                        memset (row+x0+w, 0, (stride-x0-w)*BYTESPFBPIX);
+                    }
+                }
+            }
+
+            // find changed source rows
+            for (int y = 0; y < FB_YRES; y++) {
+                const fbpix_t *s_row = src + y*FB_XRES;
+                fbpix_t *p_row = &prev[y*FB_XRES];
+                changed[y] = all || memcmp (p_row, s_row, FB_XRES*BYTESPFBPIX) != 0;
+                if (changed[y]) {
+                    memcpy (p_row, s_row, FB_XRES*BYTESPFBPIX);
+                    if (hrow_y[y%NCACHE] == y)
+                        hrow_y[y%NCACHE] = -1;                  // cached copy is stale
+                }
+            }
+
+            for (int y = 0; y < h; y++) {
+                const Tap &t = y_taps.tap[y];
+                bool redraw = false;
+                for (int i = 0; i < t.n; i++)
+                    redraw = redraw || changed[t.first+i];
+                if (!redraw)
+                    continue;
+
+                // weighted sum of the horizontally resized source rows
+                const uint32_t *rows[NCACHE];
+                const uint16_t *wt = &y_taps.weight[t.at];
+                for (int i = 0; i < t.n; i++)
+                    rows[i] = resizedRow (src, t.first+i);
+                for (int x = 0; x < w; x++) {
+                    uint32_t rb = 0, g = 0;
+                    for (int i = 0; i < t.n; i++) {
+                        rb += (rows[i][x] & 0x00FF00FF) * wt[i];
+                        g += (rows[i][x] & 0x0000FF00) * wt[i];
+                    }
+                    line[x] = rgbToPix (((rb >> 8) & 0x00FF00FF) | ((g >> 8) & 0x0000FF00));
+                }
+                memcpy (dst + (size_t)(y0+y)*stride + x0, &line[0], w*BYTESPFBPIX);
+            }
+        }
+
+    private:
+
+        // most source pixels that can contribute to one screen pixel, ie, shrink factor up to 6
+        static const int NCACHE = 8;
+
+        // source pixels contributing to one screen pixel, weights sum to 256
+        struct Tap { int first, n, at; };
+        struct Taps {
+            std::vector<Tap> tap;
+            std::vector<uint16_t> weight;
+
+            void build (int src_n, int dst_n)
+            {
+                tap.resize (dst_n);
+                weight.clear();
+                for (int d = 0; d < dst_n; d++) {
+                    Tap &t = tap[d];
+                    t.at = weight.size();
+                    if (dst_n >= src_n) {
+                        // align pixel centers, 8 bit fraction
+                        int pos = (int)(((int64_t)(2*d+1)*src_n*128)/dst_n) - 128;
+                        if (pos < 0)
+                            pos = 0;
+                        t.first = pos >> 8;
+                        int frac = pos & 255;
+                        if (t.first >= src_n-1) {
+                            t.first = src_n-1;
+                            frac = 0;
+                        }
+                        t.n = frac ? 2 : 1;
+                        weight.push_back (256 - frac);
+                        if (frac)
+                            weight.push_back (frac);
+                    } else {
+                        // coverage of source [d*src_n/dst_n, (d+1)*src_n/dst_n), units of 1/dst_n
+                        int64_t a = (int64_t)d*src_n, b = a + src_n;
+                        t.first = (int)(a/dst_n);
+                        t.n = (int)((b-1)/dst_n) - t.first + 1;
+                        int prev_w = 0;
+                        for (int i = 0; i < t.n; i++) {
+                            int64_t end = (int64_t)(t.first+i+1)*dst_n;
+                            if (end > b)
+                                end = b;
+                            int sum_w = (int)((end - a)*256/src_n);
+                            weight.push_back (sum_w - prev_w);
+                            prev_w = sum_w;
+                        }
+                    }
+                }
+            }
+        };
+
+        // return source row y resized to the output width, as 0x00RRGGBB
+        const uint32_t *resizedRow (const fbpix_t *src, int y)
+        {
+            int slot = y % NCACHE;
+            uint32_t *out = &hrow[slot][0];
+            if (hrow_y[slot] != y) {
+                const fbpix_t *s_row = src + y*FB_XRES;
+                for (int x = 0; x < out_w; x++) {
+                    const Tap &t = x_taps.tap[x];
+                    const uint16_t *wt = &x_taps.weight[t.at];
+                    uint32_t rb = 0, g = 0;
+                    for (int i = 0; i < t.n; i++) {
+                        uint32_t c = pixToRGB (s_row[t.first+i]);
+                        rb += (c & 0x00FF00FF) * wt[i];
+                        g += (c & 0x0000FF00) * wt[i];
+                    }
+                    out[x] = ((rb >> 8) & 0x00FF00FF) | ((g >> 8) & 0x0000FF00);
+                }
+                hrow_y[slot] = y;
+            }
+            return (out);
+        }
+
+        std::vector<fbpix_t> prev, line;
+        std::vector<uint8_t> changed;
+        std::vector<uint32_t> hrow[NCACHE];
+        int hrow_y[NCACHE];
+        Taps x_taps, y_taps;
+        int out_w = 0, out_h = 0;
+        time_t full_t = 0;
+};
+
 // _USE_FB0
 void *Adafruit_RA8875::fbThreadHelper(void *me)
 {
@@ -2795,8 +3071,8 @@ void Adafruit_RA8875::setCursorIfVis (uint16_t row, uint16_t col, fbpix_t color)
 {
         // rely on unsigned wrap detect negative values
 
-        row += mouse_y - FB_Y0;
-        col += mouse_x - FB_X0;
+        row += hw2canvasY(mouse_y);
+        col += hw2canvasX(mouse_x);
         if (row < FB_YRES && col < FB_XRES)
             fb_cursor[row*FB_XRES + col] = color;
 }
@@ -2838,6 +3114,9 @@ void Adafruit_RA8875::fbThread ()
 {
         // init cursor timeout off soon
         gettimeofday (&mouse_tv, NULL);
+
+        // used only when scaled
+        static ScreenScaler scaler;
 
         // update screen periodically
 	for (;;) {
@@ -2894,20 +3173,29 @@ void Adafruit_RA8875::fbThread ()
                 // if (ioctl(fb_fd, FBIO_WAITFORVSYNC, &zero) < 0)
                     // ::printf ("FBIO_WAITFORVSYNC: %s\n", strerror(errno));
 
-                // black top border
-                const uint32_t fb_rowbytes = fb_si.xres*BYTESPFBPIX;
-                memset (fb_fb, 0, FB_Y0*fb_rowbytes);
+                if (scaled) {
 
-                // copy cursor area to screen, and blacken left and right borders
-                for (int y = 0; y < FB_YRES; y++) {
-                    fbpix_t *fb_row0 = fb_fb + (FB_Y0+y)*fb_si.xres;
-                    memset (fb_row0, 0, FB_X0*BITSPFBPIX);              // left border
-                    memcpy (fb_row0+FB_X0, fb_cursor+y*FB_XRES, FB_XRES*BYTESPFBPIX);
-                    memset (fb_row0+FB_X0+FB_XRES, 0, FB_X0*2);         // right border
+                    scaler.draw (fb_cursor, fb_fb, fb_stride, fb_si.yres, out_x, out_y, out_w, out_h);
+
+                } else {
+
+                    // black top border
+                    const uint32_t fb_rowbytes = fb_stride*BYTESPFBPIX;
+                    memset (fb_fb, 0, FB_Y0*fb_rowbytes);
+
+                    // copy cursor area to screen, and blacken left and right borders
+                    for (int y = 0; y < FB_YRES; y++) {
+                        fbpix_t *fb_row0 = fb_fb + (FB_Y0+y)*fb_stride;
+                        memset (fb_row0, 0, FB_X0*BYTESPFBPIX);         // left border
+                        memcpy (fb_row0+FB_X0, fb_cursor+y*FB_XRES, FB_XRES*BYTESPFBPIX);
+                        memset (fb_row0+FB_X0+FB_XRES, 0,               // right border
+                                        (fb_si.xres-FB_X0-FB_XRES)*BYTESPFBPIX);
+                    }
+
+                    // black bottom border
+                    memset (fb_fb+(FB_Y0+FB_YRES)*fb_stride, 0,
+                                        (fb_si.yres-FB_Y0-FB_YRES)*fb_rowbytes);
                 }
-
-                // black bottom border
-                memset (fb_fb+(FB_Y0+FB_YRES)*fb_si.xres, 0, FB_Y0*fb_rowbytes);
             }
 
 	    // no need to go crazy

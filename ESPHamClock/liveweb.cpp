@@ -272,6 +272,8 @@ static void updateExistingClient (ws_cli_conn_t *client)
     #define BLOK_NBYTES (BLOK_NPIX*LIVE_BYPPIX)         // size of 1 block, bytes
     #define BLOK_WBYTES (BLOK_W*LIVE_BYPPIX)            // width of 1 block, bytes
     #define MAX_REGNS   (BLOK_NCOLS*BLOK_NROWS)         // worse case number of regions
+    // N.B. auto size can not be checked here, but every size it may choose is within these limits
+    #if !defined(_AUTO_SIZE)
     #if BLOK_NCOLS > 255                                // insure fits into uint8_t
         #error too many block columns
     #endif
@@ -280,6 +282,7 @@ static void updateExistingClient (ws_cli_conn_t *client)
     #endif
     #if MAX_REGNS > 65535                               // insure fits into uint16_t
         #error too many live regions
+    #endif
     #endif
 
     // time block creation
