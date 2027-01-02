@@ -1400,10 +1400,12 @@ static void drawAllVisAPRSSpots (const SBox &box)
     tft.fillRect (box.x+1, y0-LISTING_OS, box.w-2, box.h - (y0-box.y-LISTING_OS+1), RA8875_BLACK);
 
     if (!useAPRSCluster()) {
+        const char *msg = "Configure APRS in Setup";
         selectFontStyle (LIGHT_FONT, FAST_FONT);
         tft.setTextColor (RGB565(180,140,60));
-        tft.setCursor (box.x+3, y0);
-        tft.print ("Configure APRS in Setup");
+        uint16_t tw = getTextWidth (msg);
+        tft.setCursor (tw < box.w ? box.x + (box.w - tw)/2 : box.x + 3, y0);
+        tft.print (msg);
         return;
     }
 
