@@ -64,6 +64,7 @@ class HamClockViewController: UIViewController, WKNavigationDelegate, WKUIDelega
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        config.preferences.isTextInteractionEnabled = false     // no text here, only its magnifier taking touches
 
         // Page background and margin styling (viewport and pinch-pan live in liveweb-html.cpp)
         let source = """

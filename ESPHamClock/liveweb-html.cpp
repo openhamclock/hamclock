@@ -32,6 +32,13 @@ char live_html[] =  R"_raw_html_(
     
     <style>
 
+        /* nothing to select here: without this an iPad may take a touch for its text magnifier */
+        body {
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+
         #hamclock-cvs {
             touch-action: pinch-zoom; /* allow both 1-finger moves and multi-touch p-z */
         }
