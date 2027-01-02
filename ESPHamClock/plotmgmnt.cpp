@@ -474,6 +474,7 @@ static const char *accordionAbbrev (const char *label)
     if (!strcmp (label, "DXPeditions")) return "DXPeditns";    // 2 letters shorter, still reads
     if (!strcmp (label, "Live_Spots")) return "LiveSpots";     // one word -- the trailing "s"
                                                                 // was getting cut off
+    if (!strcmp (label, "Nearby_APRS")) return "APRS";
     return label;
 }
 
