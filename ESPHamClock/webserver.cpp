@@ -5287,6 +5287,9 @@ static const CmdTble command_table[] = {
 static bool roCommandOk (const char *cmd)
 {
     return (strncmp (cmd, "get_", 4) == 0
+                    || strncmp (cmd, "adif.html", 9) == 0
+                    || strncmp (cmd, "parks.html", 10) == 0
+                    || strncmp (cmd, "antennas.html", 13) == 0
                     || strncmp (cmd, "set_daily_alarm", 15) == 0
                     || strncmp (cmd, "set_once_alarm", 14) == 0
                     || strncmp (cmd, "set_stopwatch", 13) == 0
@@ -5332,6 +5335,14 @@ static bool runWebserverCommand (WiFiClient &client, bool ro, char *command, siz
                 return (true);
             }
         }
+    }
+
+    // return a clear error for the upload/antenna pages' write calls instead of dumping help
+    if (ro && (strncmp (command, "set_adif?", 9) == 0
+                || strncmp (command, "set_parks?", 10) == 0
+                || strncmp (command, "set_antennas?", 13) == 0)) {
+        sendHTTPError (client, "HamClock is busy (menu, Setup, or stopwatch is open). Close it and try again.\n");
+        return (true);
     }
 
     // not found (or allowed) -- but leave client open
