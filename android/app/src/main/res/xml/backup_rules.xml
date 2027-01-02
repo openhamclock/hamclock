@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <include domain="file" path="."/>
+    <include domain="file" path="hamclock_data/eeprom"/>
+    <include domain="file" path="hamclock_data/configurations"/>
+    <include domain="sharedpref" path="hamclock_prefs.xml"/>
 </full-backup-content>
